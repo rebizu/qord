@@ -58,7 +58,7 @@ checkpoints, git notes). All paths repo-relative.
   - `@qord/protocol`: verb builders/parsers mirroring the C# framing, sid
     envelope writer, WebSocket session helper; node-runnable unit tests
     (esbuild, same harness pattern as the selftest).
-- [ ] Task: apps/web Svelte 5 + Vite chat shell
+- [x] Task: apps/web Svelte 5 + Vite chat shell
   - Minimal Discord-shaped shell (server rail/channel list/main pane/user panel
     placeholders), chat view (message list + composer) over `@qord/protocol`;
     loads history on join; no media code yet.

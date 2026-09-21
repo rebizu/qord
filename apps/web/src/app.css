@@ -1,0 +1,71 @@
+/* qord — calm dark theme: monochrome + one accent, no decorative animation.
+   Product guidelines: Discord-shaped layout, honest quality surfaces. */
+:root {
+  --bg-0: #0b0d10;
+  --bg-1: #111418;
+  --bg-2: #171b21;
+  --bg-3: #1f252d;
+  --fg-0: #e6e9ed;
+  --fg-1: #9aa3ad;
+  --fg-2: #5c6670;
+  --accent: #4f8cff;
+  --danger: #ff5f56;
+  --line: #232a33;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-0);
+  color: var(--fg-0);
+}
+
+button {
+  font: inherit;
+  background: var(--bg-3);
+  color: var(--fg-0);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+input {
+  font: inherit;
+  background: var(--bg-2);
+  color: var(--fg-0);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+input:focus,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,278 @@
+<script lang="ts">
+  import type { SfuConnection } from '@qord/protocol';
+
+  let {
+    connection,
+    me,
+    room,
+    onLeave,
+  }: {
+    connection: SfuConnection;
+    me: string;
+    room: string;
+    onLeave: () => void;
+  } = $props();
+
+  interface ChatEntry {
+    id: number;
+    from: string;
+    tsMs: number;
+    text: string;
+  }
+
+  let messages = $state<ChatEntry[]>([]);
+  let members = $state<string[]>([me]);
+  let status = $state('joined');
+  let composer = $state('');
+  let listEl: HTMLUListElement | undefined = $state();
+  let nextId = 1;
+
+  connection.events.add((ev) => {
+    switch (ev.kind) {
+      case 'msg':
+        messages.push({ id: nextId++, from: ev.from, tsMs: ev.tsMs, text: ev.text });
+        messages = messages;
+        queueMicrotask(scrollToBottom);
+        break;
+      case 'joined':
+        if (!members.includes(ev.name)) {
+          members.push(ev.name);
+          members = members;
+        }
+        break;
+      case 'left':
+        members = members.filter((m) => m !== ev.name);
+        break;
+      case 'err':
+        status = `error: ${ev.reason}`;
+        break;
+      case 'ok':
+        break;
+    }
+  });
+
+  connection.status.add((s) => {
+    if (s === 'closed') status = 'closed';
+  });
+
+  function scrollToBottom() {
+    listEl?.scrollTo({ top: listEl.scrollHeight });
+  }
+
+  function send(event: SubmitEvent) {
+    event.preventDefault();
+    const text = composer.trim();
+    if (text.length === 0) return;
+    try {
+      connection.sendMessage(text);
+      composer = '';
+    } catch {
+      status = 'closed';
+    }
+  }
+
+  function clockTime(tsMs: number): string {
+    const d = new Date(tsMs);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+</script>
+
+<div class="shell">
+  <aside class="rail" title="qord">
+    <span class="mark">q</span>
+  </aside>
+
+  <nav class="channels">
+    <h2>{room}</h2>
+    <ul class="channel-list">
+      <li class="active"># general</li>
+      <li class="muted">🔊 voice (m1)</li>
+    </ul>
+    <div class="members">
+      <h3>online — {members.length}</h3>
+      <ul>
+        {#each members as member (member)}
+          <li>{member}{member === me ? ' (you)' : ''}</li>
+        {/each}
+      </ul>
+    </div>
+    <div class="me">
+      <span>{me}</span>
+      <button type="button" onclick={onLeave}>leave</button>
+    </div>
+  </nav>
+
+  <main class="pane">
+    <header>
+      <span># {room}</span>
+      <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
+    </header>
+
+    <ul class="messages" bind:this={listEl}>
+      {#each messages as message (message.id)}
+        <li>
+          <span class="who">{message.from}</span>
+          <span class="when">{clockTime(message.tsMs)}</span>
+          <span class="text">{message.text}</span>
+        </li>
+      {:else}
+        <li class="empty">no messages yet — say hi</li>
+      {/each}
+    </ul>
+
+    <form class="composer" onsubmit={send}>
+      <input
+        bind:value={composer}
+        placeholder="message # {room}"
+        aria-label="message"
+        maxlength="2000"
+      />
+      <button class="primary" type="submit" disabled={composer.trim().length === 0}>send</button>
+    </form>
+  </main>
+</div>
+
+<style>
+  .shell {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 64px 220px 1fr;
+  }
+  .rail {
+    background: var(--bg-0);
+    border-right: 1px solid var(--line);
+    display: grid;
+    place-items: start center;
+    padding-top: 18px;
+  }
+  .mark {
+    color: var(--accent);
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .channels {
+    background: var(--bg-1);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 12px 0;
+  }
+  h2 {
+    margin: 0 14px 10px;
+    font-size: 15px;
+  }
+  .channel-list,
+  .members ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .channel-list li {
+    padding: 6px 14px;
+    color: var(--fg-1);
+    cursor: default;
+  }
+  .channel-list li.active {
+    background: var(--bg-3);
+    color: var(--fg-0);
+    border-radius: 6px;
+    margin: 0 8px;
+    padding: 6px;
+  }
+  .channel-list li.muted {
+    color: var(--fg-2);
+  }
+  .members {
+    margin-top: auto;
+    border-top: 1px solid var(--line);
+    padding: 10px 14px 0;
+  }
+  .members h3 {
+    margin: 0 0 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-2);
+  }
+  .members li {
+    color: var(--fg-1);
+    font-size: 13px;
+    padding: 2px 0;
+  }
+  .me {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+  }
+  .me span {
+    font-size: 13px;
+    color: var(--fg-0);
+  }
+  .me button {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .pane {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-width: 0;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .status {
+    color: var(--fg-2);
+    font-size: 12px;
+  }
+  .status.closed {
+    color: var(--danger);
+  }
+  .messages {
+    list-style: none;
+    margin: 0;
+    padding: 14px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .messages li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-size: 14px;
+  }
+  .messages .who {
+    color: var(--accent);
+    font-weight: 600;
+    min-width: 0;
+  }
+  .messages .when {
+    color: var(--fg-2);
+    font-size: 11px;
+  }
+  .messages .text {
+    color: var(--fg-0);
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .messages .empty {
+    color: var(--fg-2);
+    justify-content: center;
+  }
+  .composer {
+    display: flex;
+    gap: 10px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--line);
+  }
+  .composer input {
+    flex: 1;
+  }
+</style>
