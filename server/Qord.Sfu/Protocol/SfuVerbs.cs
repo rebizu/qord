@@ -12,6 +12,9 @@ public static class SfuVerbs
     public const string Unsubscribe = "UNSUBSCRIBE";
     public const string Keyframe = "KEYFRAME";
     public const string Msg = "MSG";
+    public const string Members = "MEMBERS";
+    public const string Presence = "PRESENCE";
+    public const string Speaking = "SPEAKING";
     public const string Bye = "BYE";
     public const string Pong = "PONG";
 }
@@ -63,6 +66,16 @@ public static class SfuLines
     public static string Keyframe(uint frameId) => $"KEYFRAME frame_id={frameId}";
 
     public static string Msg(string text) => $"MSG text={Uri.EscapeDataString(text)}";
+
+    /// <summary>All current members, escaped and comma-joined.</summary>
+    public static string Members(IEnumerable<string> names)
+        => $"MEMBERS names={string.Join(",", names.Select(Uri.EscapeDataString))}";
+
+    public static string Presence(string name, bool muted, bool deafened)
+        => $"PRESENCE name={Uri.EscapeDataString(name)} muted={(muted ? "true" : "false")} deafened={(deafened ? "true" : "false")}";
+
+    public static string Speaking(string name, bool on)
+        => $"SPEAKING name={Uri.EscapeDataString(name)} state={(on ? "on" : "off")}";
 
     public static string Bye() => "BYE";
 

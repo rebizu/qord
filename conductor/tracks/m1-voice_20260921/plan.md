@@ -6,12 +6,12 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Protocol + server — presence, members backfill, speaking relay
 
-- [ ] Task: Write failing xUnit tests for MEMBERS backfill + PRESENCE relay
+- [~] Task: Write failing xUnit tests for MEMBERS backfill + PRESENCE relay
   - After AUTH OK the server sends `MEMBERS names=<escaped,list>`; `PRESENCE
     name=… muted=… deafened=…` relays to all members and persists in room
     state; presence backfilled in MEMBERS (`PRESENCE` lines follow MEMBERS on
     join); pre-AUTH rejection cases.
-- [ ] Task: Implement members/presence to green (C#)
+- [x] Task: Implement members/presence to green (C#)
   - Room member list snapshot + per-member presence state; broadcast on change;
     MEMBERS + PRESENCE replay after AUTH (before chat history).
 - [ ] Task: Extend @qord/protocol (builders + parsers) and golden fixture

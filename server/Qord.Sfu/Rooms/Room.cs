@@ -62,6 +62,13 @@ public sealed class Publication
 /// recorded in M0; the rung picker consumes it from M2 on (v1: 2 rungs).</summary>
 public readonly record struct Subscription(ISfuSession Session, RungSelection Rung);
 
+/// <summary>A member's audio presence state (mute/deafen). Defaults are
+/// false; state lives with membership and disappears on leave.</summary>
+public readonly record struct PresenceState(bool Muted, bool Deafened)
+{
+    public static readonly PresenceState Default = new(false, false);
+}
+
 /// <summary>One room: members, publications per sid, subscriptions. Thread-safe
 /// via a single lock — conference-room scale makes this a non-issue and keeps
 /// fan-out state coherent.</summary>
@@ -70,6 +77,7 @@ public sealed class Room
     private readonly object _gate = new();
     private readonly List<ISfuSession> _members = new();
     private readonly Dictionary<byte, Publication> _publications = new();
+    private readonly Dictionary<ISfuSession, PresenceState> _presence = new();
 
     internal Room(string name) => Name = name;
 
@@ -147,6 +155,38 @@ public sealed class Room
         }
     }
 
+    /// <summary>Sets the member's presence and returns it. Requires membership.</summary>
+    public PresenceState SetPresence(ISfuSession session, bool muted, bool deafened)
+    {
+        lock (_gate)
+        {
+            RequireMember(session);
+            var state = new PresenceState(muted, deafened);
+            _presence[session] = state;
+            return state;
+        }
+    }
+
+    public PresenceState GetPresence(ISfuSession session)
+    {
+        lock (_gate)
+        {
+            return _presence.TryGetValue(session, out var state) ? state : PresenceState.Default;
+        }
+    }
+
+    /// <summary>Snapshot of member names with presence, in join order
+    /// (drives the MEMBERS + PRESENCE backfill after AUTH).</summary>
+    public List<(string Name, PresenceState Presence)> MemberPresence()
+    {
+        lock (_gate)
+        {
+            return _members
+                .Select(m => (Name: m.Name, Presence: _presence.TryGetValue(m, out var p) ? p : PresenceState.Default))
+                .ToList();
+        }
+    }
+
     public Publication? FindPublication(byte sid)
     {
         lock (_gate)
@@ -184,6 +224,7 @@ public sealed class Room
         {
             foreach (var pub in _publications.Values)
                 pub.RemoveSubscriber(session);
+            _presence.Remove(session);
             var removed = _members.Remove(session);
             if (removed)
                 Event?.Invoke(new RoomEvent(RoomEventKind.MemberLeft, Name, session.Name, Member: session));

@@ -53,6 +53,16 @@ public class SessionLoopbackTests : IAsyncDisposable
 
     private async Task<string> TokenAsync(string room) => _host.MintToken(room);
 
+    /// <summary>Reads the post-AUTH backfill: MEMBERS + one PRESENCE per member.</summary>
+    private static async Task ConsumeBackfillAsync(WebSocket ws)
+    {
+        var members = await ReadLineAsync(ws);
+        Assert.StartsWith("MEMBERS names=", members);
+        var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
+        for (int i = 0; i < count; i++)
+            Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
+    }
+
     [Fact]
     public async Task JoinThenAuthGatesTheSession()
     {
@@ -72,6 +82,7 @@ public class SessionLoopbackTests : IAsyncDisposable
         Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {token}");
         Assert.Equal("OK", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
 
         // Now publishing is accepted.
         await SendLineAsync(ws, "PUBLISH 3 video");
@@ -105,12 +116,14 @@ public class SessionLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(alice));
         await SendLineAsync(alice, $"AUTH {token}");
         Assert.Equal("OK", await ReadLineAsync(alice));
+        await ConsumeBackfillAsync(alice);
 
         var bob = await ConnectAsync(wsUrl);
         await SendLineAsync(bob, "JOIN general name=bob");
         Assert.Equal("OK", await ReadLineAsync(bob));
         await SendLineAsync(bob, $"AUTH {token}");
         Assert.Equal("OK", await ReadLineAsync(bob));
+        await ConsumeBackfillAsync(bob);
         await ReadLineAsync(alice); // JOINED name=bob
 
         await SendLineAsync(alice, "PUBLISH 3 video");
@@ -180,6 +193,7 @@ public class SessionLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {token}");
         Assert.Equal("OK", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
 
         await SendLineAsync(ws, "BYE");
         Assert.Equal("OK", await ReadLineAsync(ws));

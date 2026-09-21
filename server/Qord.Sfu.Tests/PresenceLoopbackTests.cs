@@ -95,8 +95,13 @@ public class PresenceLoopbackTests : IAsyncDisposable
         await SendLineAsync(alice, "PRESENCE muted=true deafened=false");
         Assert.StartsWith("PRESENCE name=alice muted=true", await ReadLineAsync(alice)); // echo
 
-        var bob = await JoinAuthAsync(wsUrl, "bob");
-        Assert.Equal("JOINED name=alice", await ReadLineAsync(bob)); // bob's backfill of alice's earlier join
+        var bob = new ClientWebSocket();
+        await bob.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        _sockets.Add(bob);
+        await SendLineAsync(bob, "JOIN general name=bob");
+        Assert.Equal("OK", await ReadLineAsync(bob));
+        await SendLineAsync(bob, $"AUTH {_host.MintToken("general")}");
+        Assert.Equal("OK", await ReadLineAsync(bob));
 
         var members = await ReadLineAsync(bob);
         Assert.StartsWith("MEMBERS names=", members);
@@ -117,6 +122,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var wsUrl = await StartHostAsync();
         var alice = await JoinAuthAsync(wsUrl, "alice");
         var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice)); // alice owes bob's join broadcast
 
         await SendLineAsync(alice, "PRESENCE muted=true deafened=false");
         var aliceEcho = await ReadLineAsync(alice);
@@ -133,6 +139,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var wsUrl = await StartHostAsync();
         var alice = await JoinAuthAsync(wsUrl, "alice");
         var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice)); // alice owes bob's join broadcast
 
         await SendLineAsync(alice, "SPEAKING state=on");
         Assert.Equal("SPEAKING name=alice state=on", await ReadLineAsync(alice));

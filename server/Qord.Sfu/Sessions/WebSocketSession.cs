@@ -157,7 +157,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     ? SfuLines.Ok()
                     : SfuLines.Error("invalid token"), ct);
                 if (Authenticated)
+                {
+                    await SendPresenceBackfillAsync(ct);
                     await ReplayHistoryAsync(ct);
+                }
                 break;
 
             case SfuVerbs.Publish:
@@ -205,6 +208,22 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 await _chat.AppendAsync(RoomName!, Name, plain, tsMs);
                 await ChatRelay.RelayAsync(_rooms, RoomName!, Name, plain, tsMs);
+                break;
+
+            case SfuVerbs.Presence:
+                RequireAuthenticated();
+                var muted = ParseFlag(control, "muted");
+                var deafened = ParseFlag(control, "deafened");
+                var presence = Room().SetPresence(this, muted, deafened);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Presence(Name, presence.Muted, presence.Deafened));
+                break;
+
+            case SfuVerbs.Speaking:
+                RequireAuthenticated();
+                var state = control.Args.TryGetValue("state", out var st) ? st : "";
+                if (state != "on" && state != "off")
+                    throw new ControlLineFormatException("SPEAKING requires state=on|off");
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Speaking(Name, state == "on"));
                 break;
 
             case SfuVerbs.Pong:
@@ -272,6 +291,17 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
     }
 
+    /// <summary>Post-AUTH state backfill: MEMBERS then one PRESENCE per
+    /// member, before the chat history replay.</summary>
+    private async ValueTask SendPresenceBackfillAsync(CancellationToken ct)
+    {
+        var room = Room();
+        var members = room.MemberPresence();
+        await SendLineAsync(SfuLines.Members(members.Select(m => m.Name)), ct);
+        foreach (var m in members)
+            await SendLineAsync(SfuLines.Presence(m.Name, m.Presence.Muted, m.Presence.Deafened), ct);
+    }
+
     private async ValueTask ReplayHistoryAsync(CancellationToken ct)
     {
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
@@ -301,6 +331,18 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         RequireJoined();
         if (!Authenticated)
             throw new InvalidOperationException("AUTH required");
+    }
+
+    private static bool ParseFlag(ControlLine control, string key)
+    {
+        if (!control.Args.TryGetValue(key, out var raw))
+            throw new ControlLineFormatException($"PRESENCE requires {key}=true|false");
+        return raw switch
+        {
+            "true" => true,
+            "false" => false,
+            _ => throw new ControlLineFormatException($"PRESENCE {key} '{raw}' is not true|false"),
+        };
     }
 
     private static byte ParseSid(ControlLine control)
