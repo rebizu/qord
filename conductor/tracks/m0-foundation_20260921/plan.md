@@ -62,15 +62,15 @@ checkpoints, git notes). All paths repo-relative.
   - Minimal Discord-shaped shell (server rail/channel list/main pane/user panel
     placeholders), chat view (message list + composer) over `@qord/protocol`;
     loads history on join; no media code yet.
-- [ ] Task: Minimal golden control-line transcript test (TS vs C#)
+- [x] Task: Minimal golden control-line transcript test (TS vs C#)
   - Shared transcript fixture (a recorded verb/envelope sequence) executed
     against `@qord/protocol` and `Qord.Sfu` so drift fails a gate (handoff §7
     mitigation, minimal form).
-- [ ] Task: M0 gate verification
+- [x] Task: M0 gate verification
   - **Command:** `npm run selftest` (exit 0), `dotnet test server/Qord.sln`,
     `pnpm -r build`; then two-browser-window live chat check with a scripted
     WebSocket client standing in for the second window where browser automation
     is unavailable, plus manual steps recorded for the owner.
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md) — M0 gate
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) — M0 gate
   - Confirm gate criteria from spec.md; attach verification report as git note;
     stop for owner review.

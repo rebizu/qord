@@ -1,6 +1,7 @@
 <script lang="ts">
   import Chat from './lib/Chat.svelte';
-  import { SfuConnection } from '@qord/protocol';
+  import Login from './lib/Login.svelte';
+  import type { SfuConnection } from '@qord/protocol';
 
   type View =
     | { mode: 'login' }
@@ -21,7 +22,7 @@
 </script>
 
 {#if view.mode === 'login'}
-  <Login on:start={handleStart} />
+  <Login onStart={handleStart} />
 {:else}
-  <Chat connection={view.connection} me={view.name} room={view.room} on:leave={handleLeave} />
+  <Chat connection={view.connection} me={view.name} room={view.room} onLeave={handleLeave} />
 {/if}

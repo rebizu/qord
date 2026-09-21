@@ -29,6 +29,12 @@ export class SfuConnection {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
 
+    const opened = new Promise<void>((resolve, reject) => {
+      socket.onopen = () => resolve();
+      socket.onerror = () => reject(new Error('WebSocket connection failed'));
+    });
+    await opened;
+
     socket.onmessage = (ev) => {
       if (typeof ev.data !== 'string') return;
       for (const line of ev.data.split('\n')) {
