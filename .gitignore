@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# C# / .NET
+bin/
+obj/
+*.user
+server/*.db
+server/*.db-journal
+
+# local env / scratch
+.env
+*.local
+TempDiag/

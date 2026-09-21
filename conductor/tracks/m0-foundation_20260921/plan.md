@@ -6,7 +6,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Monorepo scaffold + packages/qov extraction + selftest green
 
-- [ ] Task: Scaffold pnpm workspace per handoff §1
+- [~] Task: Scaffold pnpm workspace per handoff §1
   - Root `package.json` (workspaces via `pnpm-workspace.yaml`), root scripts
     (`selftest`, `build`), base `tsconfig.json` (ES2020, strict, bundler
     resolution, allowImportingTsExtensions — matching qov-sp),
