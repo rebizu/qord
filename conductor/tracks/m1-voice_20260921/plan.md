@@ -49,7 +49,7 @@ checkpoints, git notes). All paths repo-relative.
     settings object); PRESENCE broadcasts wired to both views.
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: M1 gate verification
+## Phase 4: M1 gate verification [checkpoint: 21450c8]
 
 - [x] Task: 3-way audio live check
   - Three windows in one voice channel (browser automation + scripted client
