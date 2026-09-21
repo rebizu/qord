@@ -150,6 +150,24 @@ public class VideoControlLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task MalformedKeyframeLineErrorsWithoutKillingTheSession()
+    {
+        // Regression: a KEYFRAME without sid= used to throw
+        // KeyNotFoundException, which aborted the whole session.
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await bob.SendLineAsync("KEYFRAME frame_id=42");
+        Assert.StartsWith("ERR reason=", await alice.ReadLineAsync());
+
+        // The session (and bob's) must still be alive and chatting.
+        await alice.SendLineAsync("MSG text=still%20here");
+        Assert.StartsWith("MSG from=alice", await alice.ReadLineAsync());
+    }
+
+    [Fact]
     public async Task ReportAndKeyframeReqRejectedBeforeAuth()
     {
         var wsUrl = await StartHostAsync();

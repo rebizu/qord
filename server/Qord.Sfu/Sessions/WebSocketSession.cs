@@ -129,7 +129,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         {
             await RouteControlAsync(control, ct);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ControlLineFormatException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidOperationException or ControlLineFormatException
+                                   or ArgumentException or KeyNotFoundException)
         {
             await SendLineAsync(SfuLines.Error(ex.Message), ct);
         }
@@ -211,8 +212,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Publisher announcement (handoff §2 job 4): recorded per sid
                 // and relayed to that sid's subscribers for gated rendering.
                 RequireAuthenticated();
-                var kfSid = byte.Parse(control.Args["sid"]);
-                var frameId = uint.Parse(control.Args["frame_id"]);
+                var kfSid = byte.Parse(RequireArg(control, "sid"));
+                var frameId = uint.Parse(RequireArg(control, "frame_id"));
                 if (Room().RecordKeyframe(this, kfSid, frameId))
                 {
                     var kfRoom = Room();
@@ -229,7 +230,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.KeyframeReq:
                 RequireAuthenticated();
-                var reqSid = byte.Parse(control.Args["sid"]);
+                var reqSid = byte.Parse(RequireArg(control, "sid"));
                 var reqRoom = Room();
                 if (reqRoom.TryGetPublication(reqSid, out var reqPub) && reqPub is not null)
                 {
@@ -246,10 +247,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.Report:
                 RequireAuthenticated();
-                var repSid = byte.Parse(control.Args["sid"]);
-                var loss = double.Parse(control.Args["loss"], System.Globalization.CultureInfo.InvariantCulture);
-                var rtt = ulong.Parse(control.Args["rtt"]);
-                var buf = double.Parse(control.Args["buf"], System.Globalization.CultureInfo.InvariantCulture);
+                var repSid = byte.Parse(RequireArg(control, "sid"));
+                var loss = double.Parse(RequireArg(control, "loss"), System.Globalization.CultureInfo.InvariantCulture);
+                var rtt = ulong.Parse(RequireArg(control, "rtt"));
+                var buf = double.Parse(RequireArg(control, "buf"), System.Globalization.CultureInfo.InvariantCulture);
                 var repRoom = Room();
                 if (repRoom.AddReport(this, repSid, new Rooms.ReportEntry(loss, rtt, buf, DateTimeOffset.UtcNow), out var merged)
                     && repRoom.TryGetPublication(repSid, out var repPub) && repPub is not null
@@ -412,6 +413,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         catch (Exception)
         {
         }
+    }
+
+    /// <summary>Missing k=v keys are a formatting error, never a crash.</summary>
+    private static string RequireArg(ControlLine control, string key)
+    {
+        if (!control.Args.TryGetValue(key, out var value))
+            throw new ControlLineFormatException($"missing argument '{key}'");
+        return value;
     }
 
     private static bool ParseFlag(ControlLine control, string key)

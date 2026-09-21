@@ -84,6 +84,12 @@ export class VoiceSession {
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
   };
 
+  constructor() {
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__voice = this;
+    }
+  }
+
   subscribe(listener: (state: VoiceState) => void): () => void {
     this.listeners.add(listener);
     listener(this.state);
@@ -159,7 +165,7 @@ export class VoiceSession {
 
       this.mic = await openMic();
       this.sender = new VoiceSender(connection, {
-        sid,
+        sid: this.mySid,
         dtx: this.state.settings.dtx,
         mode: this.state.settings.mode,
         lossRate: this.state.settings.lossRate,

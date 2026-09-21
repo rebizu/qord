@@ -183,11 +183,17 @@ export class VideoReceiver {
 
   private async decodeNext(state: SidState): Promise<void> {
     if (!state.decoder) return;
+    // Live sources grow their frame index explicitly (call.ts pattern);
+    // extendIndex stops at the trailing partial chunk on its own.
+    await state.decoder.extendIndex();
     while (state.nextFrame < state.decoder.frameCount) {
       const index = state.nextFrame++;
-      if (!state.gate.canRender()) break; // wait for the keyframe announcement
+      if (!state.gate.canRender()) continue; // mid-GOP: skip until a keyframe
       const frame = await state.decoder.decodeFrame(index);
-      state.ctx.putImageData(new ImageData(frame.pixels, state.decoder.width, state.decoder.height), 0, 0);
+      state.ctx.putImageData(
+        new ImageData(frame.pixels, state.decoder.width, state.decoder.height),
+        0, 0,
+      );
       state.peer.stats.framesRendered++;
     }
   }
