@@ -235,6 +235,11 @@ export class VoiceSession {
     return this.peerVideos.get(name)?.canvas ?? null;
   }
 
+  /** Local camera <video> element for the self-preview tile. */
+  getLocalPreview(): HTMLVideoElement | null {
+    return this.videoSender?.previewElement ?? null;
+  }
+
   getVideoTiles(): VideoTileState[] {
     const tiles: VideoTileState[] = [];
     for (const peer of this.peerVideos.values()) {

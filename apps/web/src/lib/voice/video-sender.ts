@@ -65,6 +65,11 @@ export class VideoSender {
     };
   }
 
+  /** Local camera element for self-preview (owned by the sender). */
+  get previewElement(): HTMLVideoElement | null {
+    return this.video;
+  }
+
   get rungInfo(): VideoRungInfo[] {
     return this.rungs.map((r) => ({ sid: r.sid, width: r.width, height: r.height }));
   }

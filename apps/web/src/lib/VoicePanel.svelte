@@ -23,6 +23,15 @@
 
   const kb = (n: number): string => `${(n / 1024).toFixed(1)} KiB`;
 
+  function mountSelfPreview(node: HTMLDivElement) {
+    const el = session.getLocalPreview();
+    if (el) {
+      el.style.width = '100%';
+      node.replaceChildren(el);
+    }
+    return { destroy() { /* video element ownership stays with the sender */ } };
+  }
+
   function mountPeerCanvas(node: HTMLDivElement, name: string) {
     const canvas = session.getPeerCanvas(name);
     if (canvas) {
@@ -62,6 +71,15 @@
       </li>
     {/each}
   </ul>
+
+  {#if state.cameraOn}
+    <div class="tiles">
+      <div class="tile">
+        <div class="canvas-anchor" use:mountSelfPreview></div>
+        <span class="hud">you · local preview</span>
+      </div>
+    </div>
+  {/if}
 
   {#if state.videoTiles.length > 0}
     <div class="tiles">
