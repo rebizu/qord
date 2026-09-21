@@ -1,0 +1,3 @@
+Task: DTX RMS gate with node tests first (+loss sim, speaking announcer)
+- Red: 5ac3385; green: 6075e88. Test fix during green: hold-streak arithmetic in the test (implementation semantics kept: 15 silent windows then 'off').
+Commit: 6075e88
