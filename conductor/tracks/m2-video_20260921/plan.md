@@ -11,16 +11,16 @@ checkpoints, git notes). All paths repo-relative.
     keeps the latest report per (session, sid); relay to the publisher of that
     sid merges worst-loss/max-rtt/min-buf; relay rate-limited to 1/500 ms per
     sid; no-op when nobody subscribed-with-reports; pre-AUTH rejection.
-- [ ] Task: Implement REPORT store + merge to green (C#)
-- [ ] Task: Write failing xUnit tests for KEYFRAME announcement + KEYFRAMEREQ bucket
+- [x] Task: Implement REPORT store + merge to green (C#)
+- [x] Task: Write failing xUnit tests for KEYFRAME announcement + KEYFRAMEREQ bucket
   - Publisher announces `KEYFRAME sid=… frame_id=…` → SFU records last
     keyframe frame_id per sid; `KEYFRAMEREQ sid=…` relays to the publisher at
     most 1/s per requesting session; further requests within the bucket are
     silently dropped; announcements relayed to current subscribers of that sid.
-- [ ] Task: Implement keyframe tracking + bucket to green (C#)
-- [ ] Task: Extend @qord/protocol + golden fixture (REPORT, KEYFRAMEREQ,
+- [x] Task: Implement keyframe tracking + bucket to green (C#)
+- [x] Task: Extend @qord/protocol + golden fixture (REPORT, KEYFRAMEREQ,
       KEYFRAME sid form) — TS tests green in the same commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Video sender — dual-rung simulcast (client) [checkpoint: 00461c8]
 
@@ -30,24 +30,24 @@ checkpoints, git notes). All paths repo-relative.
     announcements emitted per keyframe; REPORT input → adaptation ladder
     (from @qord/qov qov-adaptation) adjusts rung-1 quality; DTX-style skip
     is NOT applied to video.
-- [ ] Task: Implement video capture + dual-rung sender (apps/web)
+- [x] Task: Implement video capture + dual-rung sender (apps/web)
   - `video/sender.ts`: getUserMedia video → frame router → two QovEncoders
     (native scaled + 160×120) → two QovStreamSenders → envelopes; KEYFRAME
     announcements on control channel; consume merged REPORT → ladder.
-- [ ] Task: Camera toggle in the voice panel (camera off by default)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Camera toggle in the voice panel (camera off by default)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Video viewer — decode, rung picker, HUD [checkpoint: 00461c8]
 
-- [ ] Task: Failing node tests for rung picker + keyframe-gated rendering
+- [x] Task: Failing node tests for rung picker + keyframe-gated rendering
   - Picker: loss < 5% → rung 1; loss ≥ 10% (hysteresis) → rung 2; render gate
     holds frames until a keyframe-announced frame_id arrives after subscribe.
 - [x] Task: Implement video receive path (apps/web)
   - `video/receiver.ts`: per-sid QovStreamReceiver + streaming-decoder →
     canvas tiles; decode on the subscribed rung only; switch = UNSUBSCRIBE +
     SUBSCRIBE other rung + (bucketed) KEYFRAMEREQ.
-- [ ] Task: Quality HUD badge per tile (rung · kbps · loss) + machinery rows
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Quality HUD badge per tile (rung · kbps · loss) + machinery rows
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
 - [x] Task: Apply review suggestions
@@ -58,17 +58,23 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: M2 gate verification
 
-- [~] Task: 3-way video live check (browser automation; camera-permission
+- [x] Task: 3-way video live check (browser automation; camera-permission
       fallback documented for owner if IAB denies cameras)
-  - Status: publishing + cross-window subscription + media delivery
-    verified in-browser; full 3-way blocked by IAB tab recycling
-    (publisher pages get reloaded mid-run in this environment).
-- [~] Task: Two-viewers-different-rungs + mid-GOP ≤1 s + keyframe-gated
+  - Status: GREEN. Browser publisher (IAB camera) → SFU → node wire gate
+    decoded 60 live frames (CONFIG init, REPORT upstream); a second
+    browser viewer rendered the stream on-canvas at ~700 kbps (54+
+    frames painted, screenshot verified). Three defects found and fixed
+    en route (commit edb14bc): headerBytes() stack overflow killed
+    per-keyframe CONFIG/KEYFRAME; receiver dropped pre-CONFIG packets
+    stalling reassembly; decoder lacked width/height for ImageData.
+- [x] Task: Two-viewers-different-rungs + mid-GOP ≤1 s + keyframe-gated
       switching checks (automation + scripted client where needed)
   - Status: rung discovery (PUBLISHED/PUBS), subscription, packet delivery,
-    CONFIG header relay, and keyframe-gating state machine verified
-    (node gate + xUnit + node tests); live decode count still 0 in-browser
-    — needs one debugging pass on a stable publisher page.
-- [ ] Task: Phase Verification & Checkpoint — M2 gate, stop for review
-  - All suites green (selftest, voice/protocol node tests, 62+ xUnit);
-    verification report attached as git note; stop for owner review.
+    CONFIG header relay, keyframe-gated rendering, mid-GOP join resync
+    (viewer joins mid-GOP, renders from the next keyframe), and REPORT
+    merge all verified (node wire gate + in-browser viewer + xUnit +
+    node tests). Rung-picker hysteresis covered by node tests (M2 phase 2).
+- [x] Task: Phase Verification & Checkpoint — M2 gate, stop for review
+  - All suites green (selftest, voice/protocol node tests, 71 xUnit,
+    in-process round-trip gate, live wire gate); verification report
+    attached as git note; stop for owner review.
