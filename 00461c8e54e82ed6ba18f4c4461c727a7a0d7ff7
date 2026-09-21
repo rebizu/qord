@@ -1,0 +1,5 @@
+Tasks: M2 Phases 2-3 — video sender + receiver + HUD
+- video-sender.ts / video-receiver.ts / voiceSession video wiring / VoicePanel tiles+HUD.
+- QovEncoder.headerBytes() provides the QOV file header for late-subscriber decoder init (re-sent each keyframe); decode via QovStreamingDecoder over a growable StreamDataSource (call.ts guest pattern).
+Tests: pnpm -r test GREEN (voice 22 incl. router/picker/gate; protocol; selftest 31); dotnet test 67/67; web build clean.
+Commit: 00461c8
