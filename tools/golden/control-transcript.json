@@ -38,6 +38,7 @@
     "pubs": { "kind": "pubs", "entries": [{ "name": "alice", "sid": 3, "media": "audio", "rung": null }, { "name": "carol", "sid": 5, "media": "video", "rung": 2 }] },
     "presence": { "kind": "presence", "name": "alice", "muted": true, "deafened": false },
     "speaking": { "kind": "speaking", "name": "alice", "speaking": true },
+    "keyframe": { "kind": "keyframe", "sid": 3, "frameId": 42 },
     "token": { "kind": "token", "token": "tok_abc123" },
     "published": { "kind": "published", "name": "alice", "sid": 3, "media": "audio", "rung": null },
     "publishedVideo": { "kind": "published", "name": "alice", "sid": 5, "media": "video", "rung": 1 },

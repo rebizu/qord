@@ -69,6 +69,8 @@ function main(): number {
     'parse PRESENCE');
   const speaking = parseServerLine('SPEAKING name=alice state=on');
   check(speaking.kind === 'speaking' && speaking.speaking === true, 'parse SPEAKING');
+  const kf = parseServerLine('KEYFRAME sid=3 frame_id=42');
+  check(kf.kind === 'keyframe' && kf.sid === 3 && kf.frameId === 42, 'parse KEYFRAME');
   const token = parseServerLine('TOKEN token=tok_abc123');
   check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
   const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');

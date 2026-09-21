@@ -25,8 +25,8 @@ export interface VideoSenderStats {
 }
 
 export interface VideoSenderOptions {
-  /** Random-sid allocation callback (same retry scheme as audio). */
-  allocateSid: () => Promise<number>;
+  /** Pre-allocated (published) sids: [rung1, rung2]. */
+  sids: [number, number];
   onError?: (message: string) => void;
 }
 
@@ -89,8 +89,8 @@ export class VideoSender {
 
     // Rung 1: native capture size; rung 2: the 160×120 floor.
     this.rungs = [
-      await this.openRung(await this.options.allocateSid(), w, h),
-      await this.openRung(await this.options.allocateSid(), rung2.w, rung2.h),
+      await this.openRung(this.options.sids[0], w, h),
+      await this.openRung(this.options.sids[1], rung2.w, rung2.h),
     ];
 
     this.router.onFrame = (rung, _frameId, isKeyframe) => this.encodeFrame(rung, isKeyframe);

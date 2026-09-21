@@ -11,6 +11,21 @@ import type { VoiceMode } from './sender';
 import { VoiceSender } from './sender';
 import { VoiceReceiver } from './receiver';
 import { openMic, type MicCapture } from './capture';
+import { VideoSender } from './video-sender';
+import { VideoReceiver } from './video-receiver';
+
+export interface VideoTileState {
+  name: string;
+  rung: 1 | 2;
+  kbps: number;
+  lossPercent: number;
+  framesRendered: number;
+}
+
+/** Names of peers that currently have camera video, for the panel. */
+export function videoTileNames(state: VoiceState): string[] {
+  return (state as unknown as { videoTiles?: VideoTileState[] }).videoTiles ?? [];
+}
 
 export interface VoiceParticipant {
   name: string;
@@ -32,6 +47,8 @@ export interface VoiceState {
   error: string;
   participants: VoiceParticipant[];
   settings: VoiceSettings;
+  videoTiles: VideoTileState[];
+  cameraOn: boolean;
   stats: {
     suppressedBytes: number;
     chunksSent: number;
@@ -47,6 +64,9 @@ export class VoiceSession {
   private mic: MicCapture | null = null;
   private sender: VoiceSender | null = null;
   private receiver: VoiceReceiver | null = null;
+  private videoSender: VideoSender | null = null;
+  private videoReceiver: VideoReceiver | null = null;
+  private peerVideos = new Map<string, import('./video-receiver').PeerVideo>();
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private participants = new Map<string, VoiceParticipant>();
@@ -58,6 +78,8 @@ export class VoiceSession {
     status: 'idle',
     error: '',
     participants: [],
+    videoTiles: [],
+    cameraOn: false,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
   };
@@ -97,7 +119,7 @@ export class VoiceSession {
     const settings = { ...this.state.settings, ...patch };
     this.state = { ...this.state, settings };
     this.sender?.setDtx(settings.dtx);
-    this.sender?.setLossRate(settings.lossRate);
+    this.setLossRateEverywhere(settings.lossRate);
     this.update({});
   }
 
@@ -129,11 +151,11 @@ export class VoiceSession {
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
       this.receiver = new VoiceReceiver(connection, this.ctx, this.master);
+      this.videoReceiver = new VideoReceiver(connection);
 
       // Publisher-chosen sid (handoff §2); the room may already hold our
       // pick, so retry on ERR until a free one is allocated.
-      const sid = await this.publishAudio(connection);
-      this.mySid = sid;
+      this.mySid = await this.publishMedia('audio');
 
       this.mic = await openMic();
       this.sender = new VoiceSender(connection, {
@@ -173,6 +195,129 @@ export class VoiceSession {
     this.update({ status: 'idle', participants: [], stats: { ...this.state.stats } });
   }
 
+  /** Publishes the two video rung sids, then starts capture + encode. */
+  async cameraOn(): Promise<void> {
+    if (this.videoSender || !this.voiceConnection) return;
+    try {
+      const rung1 = await this.publishMedia('video', 1);
+      const rung2 = await this.publishMedia('video', 2);
+      this.videoSender = new VideoSender(this.voiceConnection, { sids: [rung1, rung2] });
+      await this.videoSender.start();
+      this.update({ cameraOn: true });
+    } catch (e) {
+      this.update({ error: e instanceof Error ? e.message : String(e) });
+      await this.cameraOff();
+    }
+  }
+
+  async cameraOff(): Promise<void> {
+    if (this.videoSender) {
+      await this.videoSender.stop();
+      this.videoSender = null;
+    }
+    for (const sid of this.publishedVideoSids.splice(0)) {
+      this.voiceConnection?.send(Verbs.unpublish(sid));
+    }
+    this.update({ cameraOn: false });
+  }
+
+  private publishedVideoSids: number[] = [];
+
+  /** Canvas for a peer's video tile (session-owned, rendered by receiver). */
+  getPeerCanvas(name: string): HTMLCanvasElement | null {
+    return this.peerVideos.get(name)?.canvas ?? null;
+  }
+
+  getVideoTiles(): VideoTileState[] {
+    const tiles: VideoTileState[] = [];
+    for (const peer of this.peerVideos.values()) {
+      if (peer.sids[1] === undefined && peer.sids[2] === undefined) continue;
+      tiles.push({
+        name: peer.name,
+        rung: peer.activeRung,
+        kbps: peer.stats.kbps,
+        lossPercent: peer.stats.lossPercent,
+        framesRendered: peer.stats.framesRendered,
+      });
+    }
+    return tiles;
+  }
+
+  refreshTiles(): void {
+    this.update({ videoTiles: this.getVideoTiles() });
+  }
+
+  setLossRateEverywhere(rate: number): void {
+    this.sender?.setLossRate(rate);
+    this.videoReceiver?.setLossSim(rate);
+  }
+
+  private trackPeerVideo(name: string, sid: number, rung: 1 | 2): void {
+    let peer = this.peerVideos.get(name);
+    if (!peer) {
+      const canvas = document.createElement('canvas');
+      peer = {
+        name,
+        sids: {},
+        activeRung: rung,
+        canvas,
+        stats: { rung, kbps: 0, lossPercent: 0, framesRendered: 0 },
+      };
+      this.peerVideos.set(name, peer);
+    }
+    peer.sids[rung] = sid;
+    if (this.videoReceiver && this.hasCanvasHook(name)) {
+      this.videoReceiver.subscribe(peer, rung, this.canvases.get(name)!);
+      this.refreshTiles();
+    } else {
+      this.refreshTiles();
+    }
+  }
+
+  private canvases = new Map<string, HTMLCanvasElement>();
+  private canvasHooks = new Set<string>();
+
+  /** Panel binding: provides the visible canvas for a peer's video tile. */
+  bindVideoCanvas(name: string, canvas: HTMLCanvasElement): void {
+    this.canvases.set(name, canvas);
+    this.canvasHooks.add(name);
+    const peer = this.peerVideos.get(name);
+    if (peer && this.videoReceiver) {
+      for (const rung of [1, 2] as const) {
+        if (peer.sids[rung] !== undefined) {
+          this.videoReceiver.subscribe(peer, rung, canvas);
+          break;
+        }
+      }
+    }
+    this.refreshTiles();
+  }
+
+  private hasCanvasHook(name: string): boolean {
+    return this.canvasHooks.has(name);
+  }
+
+  private async publishMedia(media: 'audio' | 'video', rung?: 1 | 2): Promise<number> {
+    const connection = this.voiceConnection;
+    if (!connection) throw new Error('not connected');
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const sid = 1 + Math.floor(Math.random() * 250);
+      const reply = new Promise<ServerEvent>((resolve) => {
+        const off = connection.events.add((ev) => {
+          if (ev.kind !== 'ok' && ev.kind !== 'err') return;
+          off();
+          resolve(ev);
+        });
+      });
+      connection.send(Verbs.publish(sid, media, rung));
+      if ((await reply).kind === 'ok') {
+        if (media === 'video') this.publishedVideoSids.push(sid);
+        return sid;
+      }
+    }
+    throw new Error('could not allocate a free sid');
+  }
+
   setMuted(muted: boolean): void {
     this.voiceConnection?.send(Verbs.presence(muted, this.myDeafened));
     this.textConnection?.send(Verbs.presence(muted, this.myDeafened));
@@ -187,25 +332,6 @@ export class VoiceSession {
   private myMuted = false;
   private myDeafened = false;
   private mySid = 1;
-
-  /** Sends PUBLISH with a random sid, retrying on collision ERR. Resolves
-   * once the server accepts (first ok/err after our send is our reply —
-   * the session processes commands serially). */
-  private async publishAudio(connection: SfuConnection): Promise<number> {
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const sid = 1 + Math.floor(Math.random() * 250);
-      const reply = new Promise<ServerEvent>((resolve) => {
-        const off = connection.events.add((ev) => {
-          if (ev.kind !== 'ok' && ev.kind !== 'err') return;
-          off();
-          resolve(ev);
-        });
-      });
-      connection.send(Verbs.publish(sid, 'audio'));
-      if ((await reply).kind === 'ok') return sid;
-    }
-    throw new Error('could not allocate a free sid in the voice room');
-  }
 
   /** TOKEN handoff over the authenticated text connection. */
   private requestToken(connection: SfuConnection, room: string): Promise<string> {
@@ -289,15 +415,25 @@ export class VoiceSession {
           this.sidOwners.set(ev.sid, ev.name);
           this.receiver?.subscribe(ev.sid);
         }
+        if (ev.media === 'video' && ev.name !== me && ev.rung !== null) {
+          this.trackPeerVideo(ev.name, ev.sid, ev.rung);
+        }
         break;
       case 'pubs':
         // Backfill of publications that predate our join (PUBLISHED covers
         // only the live ones).
         for (const entry of ev.entries) {
-          if (entry.media !== 'audio' || entry.name === me) continue;
-          this.sidOwners.set(entry.sid, entry.name);
-          this.receiver?.subscribe(entry.sid);
+          if (entry.media === 'audio') {
+            if (entry.name === me) continue;
+            this.sidOwners.set(entry.sid, entry.name);
+            this.receiver?.subscribe(entry.sid);
+          } else if (entry.name !== me && entry.rung !== null) {
+            this.trackPeerVideo(entry.name, entry.sid, entry.rung);
+          }
         }
+        break;
+      case 'keyframe':
+        this.videoReceiver?.handleKeyframe(ev.sid, ev.frameId);
         break;
       case 'unpublished':
         this.receiver?.unsubscribeFrom(ev.sid);

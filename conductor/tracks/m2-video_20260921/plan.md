@@ -24,7 +24,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Video sender — dual-rung simulcast (client)
 
-- [ ] Task: Failing node tests for the simulcast frame router
+- [x] Task: Failing node tests for the simulcast frame router
   - `packages/voice` (video logic home): frame router feeds each captured
     video frame to both rung encoders; keyframe cadence (1 s) per rung;
     announcements emitted per keyframe; REPORT input → adaptation ladder
@@ -42,7 +42,7 @@ checkpoints, git notes). All paths repo-relative.
 - [ ] Task: Failing node tests for rung picker + keyframe-gated rendering
   - Picker: loss < 5% → rung 1; loss ≥ 10% (hysteresis) → rung 2; render gate
     holds frames until a keyframe-announced frame_id arrives after subscribe.
-- [ ] Task: Implement video receive path (apps/web)
+- [x] Task: Implement video receive path (apps/web)
   - `video/receiver.ts`: per-sid QovStreamReceiver + streaming-decoder →
     canvas tiles; decode on the subscribed rung only; switch = UNSUBSCRIBE +
     SUBSCRIBE other rung + (bucketed) KEYFRAMEREQ.

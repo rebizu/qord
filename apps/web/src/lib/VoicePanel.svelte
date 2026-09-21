@@ -22,6 +22,17 @@
   }
 
   const kb = (n: number): string => `${(n / 1024).toFixed(1)} KiB`;
+
+  function mountPeerCanvas(node: HTMLDivElement, name: string) {
+    const canvas = session.getPeerCanvas(name);
+    if (canvas) node.replaceChildren(canvas);
+    return { destroy() { /* canvas ownership stays with the session */ } };
+  }
+
+  function toggleCamera() {
+    if (state.cameraOn) void session.cameraOff();
+    else void session.cameraOn();
+  }
 </script>
 
 <aside class="voice" data-status={state.status}>
@@ -47,7 +58,21 @@
     {/each}
   </ul>
 
+  {#if state.videoTiles.length > 0}
+    <div class="tiles">
+      {#each state.videoTiles as tile (tile.name)}
+        <div class="tile">
+          <div class="canvas-anchor" use:mountPeerCanvas={tile.name}></div>
+          <span class="hud">rung {tile.rung} · {tile.kbps} kbps · {tile.lossPercent}% loss</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
   <div class="controls">
+    <button type="button" onclick={toggleCamera}>
+      {state.cameraOn ? 'camera off' : 'camera on'}
+    </button>
     <button type="button" onclick={toggleMute}>
       {state.participants.find((p) => p.self)?.muted ? 'unmute' : 'mute'}
       <span class="kbd">Ctrl+Shift+M</span>
@@ -210,5 +235,33 @@
   .counters dd {
     margin: 0;
     color: var(--fg-0);
+  }
+  .tiles {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .tile {
+    position: relative;
+    width: 160px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--bg-2);
+  }
+  .tile canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .tile .hud {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    font-size: 10px;
+    color: var(--fg-0);
+    background: rgba(10, 12, 15, 0.72);
+    border-radius: 4px;
+    padding: 2px 5px;
   }
 </style>

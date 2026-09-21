@@ -109,6 +109,7 @@ export type ServerEvent =
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
+  | { kind: 'keyframe'; sid: number; frameId: number }
   | { kind: 'token'; token: string }
   | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
   | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
@@ -164,6 +165,12 @@ export function parseServerLine(line: string): ServerEvent {
     }
     case 'TOKEN':
       return { kind: 'token', token: parsed.args['token'] ?? '' };
+    case 'KEYFRAME':
+      return {
+        kind: 'keyframe',
+        sid: Number(parsed.args['sid'] ?? '0'),
+        frameId: Number(parsed.args['frame_id'] ?? '0'),
+      };
     case 'PUBLISHED':
     case 'UNPUBLISHED': {
       const media = parsed.args['media'] === 'audio' ? 'audio' : 'video';
