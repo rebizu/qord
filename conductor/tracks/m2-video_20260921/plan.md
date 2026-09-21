@@ -22,7 +22,7 @@ checkpoints, git notes). All paths repo-relative.
       KEYFRAME sid form) — TS tests green in the same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Video sender — dual-rung simulcast (client)
+## Phase 2: Video sender — dual-rung simulcast (client) [checkpoint: 00461c8]
 
 - [x] Task: Failing node tests for the simulcast frame router
   - `packages/voice` (video logic home): frame router feeds each captured
@@ -37,7 +37,7 @@ checkpoints, git notes). All paths repo-relative.
 - [ ] Task: Camera toggle in the voice panel (camera off by default)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Video viewer — decode, rung picker, HUD
+## Phase 3: Video viewer — decode, rung picker, HUD [checkpoint: 00461c8]
 
 - [ ] Task: Failing node tests for rung picker + keyframe-gated rendering
   - Picker: loss < 5% → rung 1; loss ≥ 10% (hysteresis) → rung 2; render gate
