@@ -1,0 +1,1 @@
+M2 gate debugging fix: malformed KEYFRAME aborted sessions; hardened arg access + regression test. Commit: a79e7a5
