@@ -1,0 +1,5 @@
+Tasks: M2 Phase 1 — video control plane (red 6bd9c97 → green 385667e)
+- Room.AddReport (store+merge+500ms relay window), Room.RecordKeyframe; session REPORT/KEYFRAME/KEYFRAMEREQ cases; SfuLines.Report/Keyframe(sid,frameId)/KeyframeReq(sid,requester); TS Verbs.keyframe(sid,frameId)+keyframeReq+report; fixture updated.
+- Debug notes: KEYFRAME signature change rippled into the golden test (drift gate working as designed); loopback test reader rewritten (WsReader) because canceling a pending ManagedWebSocket ReceiveAsync aborts the socket — ExpectNoLine now races a stored receive.
+Tests: 67/67 xUnit; protocol suite green.
+Commit: 385667e
