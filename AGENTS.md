@@ -89,3 +89,22 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Linux dev box; node 24, pnpm 12 (corepack shim in ~/.local/bin), .NET SDK
   10.0.112 (net10.0 target, per tech-stack decision).
 - Upstream checkout: `~/_mycode/qov-sp` (format home; do not modify from here).
+
+## M2 video notes (added after M2 implementation)
+
+- Video control verbs: `PUBLISH <sid> video rung=1|2` (video requires rung),
+  `PUBLISHED/UNPUBLISHED ... rung=`, `PUBS` (name:sid:media[:rung] entries),
+  `CONFIG sid= data=<base64>` (QOV file header, QOV-S §2.1), `REPORT sid=
+  loss= rtt= buf=` (merged worst-loss/max-rtt/min-buf, relayed ≤1/500 ms),
+  `KEYFRAME sid= frame_id=` (publisher announcements, relayed to that sid's
+  subscribers), `KEYFRAMEREQ sid=` (≤1/s per requester token bucket).
+- Dual-rung simulcast = two sids per video publisher (native + 160×120),
+  each with its own QovStreamSender. Camera capture is capped at
+  320×240 @ ~15 fps — the JS QOV encoder at 30 fps dual-rung crashes tabs.
+- The sender encode loop is timer-driven, NOT rAF: background tabs pause
+  rAF and would silently stop the stream for everyone else.
+- `QovStreamingDecoder` on a live stream: feed chunks into a growing buffer,
+  call `extendIndex()` before checking `frameCount` (it never grows on its
+  own), and init from the CONFIG header bytes.
+- Missing k=v args on control lines are ERRs, never session-aborts
+  (RequireArg); malformed-line regression covered in VideoControlLoopbackTests.
