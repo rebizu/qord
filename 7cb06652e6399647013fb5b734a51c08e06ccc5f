@@ -1,0 +1,3 @@
+Task: simulcast frame router node tests (red e73f808) + implementation
+- Test fix during green: keyframe at t=1000ms is frameId 31, not 30.
+Commit: 7cb0665
