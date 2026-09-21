@@ -82,17 +82,22 @@ public static class SfuLines
 
     public static string TokenReply(string token) => $"TOKEN token={token}";
 
-    public static string Published(string name, byte sid, SfuMedia media)
-        => $"PUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}";
+    public static string Published(string name, byte sid, SfuMedia media, int? rung)
+        => $"PUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}";
 
-    public static string Unpublished(string name, byte sid, SfuMedia media)
-        => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}";
+    public static string Unpublished(string name, byte sid, SfuMedia media, int? rung)
+        => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}";
+
+    private static string RungSuffix(int? rung) => rung is null ? "" : $" rung={rung}";
 
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>
-    public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media)> publications)
+    public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media, int? Rung)> publications)
     {
-        var entries = publications.Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}").ToList();
+        // Entry: name:sid:media or name:sid:media:rung (rung only for video).
+        var entries = publications
+            .Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}" + (p.Rung is null ? "" : $":{p.Rung}"))
+            .ToList();
         // An empty list must stay grammatical: bare "PUBS" (the k=v grammar
         // rejects empty values). A non-empty list always has entries=.
         return entries.Count == 0 ? "PUBS" : $"PUBS entries={string.Join(",", entries)}";

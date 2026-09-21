@@ -169,17 +169,28 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var media = control.Positional.Count > 1 && control.Positional[1] == "audio"
                     ? SfuMedia.Audio
                     : SfuMedia.Video;
-                Room().Publish(this, pubSid, media);
-                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media));
+                int? rung = null;
+                if (media == SfuMedia.Video)
+                {
+                    rung = control.Args.TryGetValue("rung", out var rawRung)
+                        ? int.Parse(rawRung)
+                        : throw new ControlLineFormatException("video PUBLISH requires rung=1|2");
+                    if (rung is not (1 or 2))
+                        throw new ControlLineFormatException("v1 simulcast rungs are 1|2");
+                }
+                Room().Publish(this, pubSid, media, rung);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
             case SfuVerbs.Unpublish:
                 RequireAuthenticated();
                 var unpubSid = ParseSid(control);
-                var unpubMedia = Room().FindPublication(unpubSid)?.Media ?? SfuMedia.Video;
+                var unpub = Room().FindPublication(unpubSid);
+                var unpubMedia = unpub?.Media ?? SfuMedia.Video;
+                var unpubRung = unpub?.Rung;
                 Room().Unpublish(this, unpubSid);
-                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia));
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia, unpubRung));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 

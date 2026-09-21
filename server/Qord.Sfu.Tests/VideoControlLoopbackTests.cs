@@ -53,11 +53,11 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.Equal("JOINED name=carol", await alice.ReadLineAsync());
         Assert.Equal("JOINED name=carol", await bob.ReadLineAsync());
 
-        await alice.SendLineAsync("PUBLISH 3 video");
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
         await ConsumePublishedAsync(alice);
         foreach (var viewer in new[] { bob, carol })
         {
-            Assert.Equal("PUBLISHED name=alice sid=3 media=video", await viewer.ReadLineAsync());
+            Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await viewer.ReadLineAsync());
             await viewer.SendLineAsync("SUBSCRIBE 3 rung=auto");
             Assert.Equal("OK", await viewer.ReadLineAsync());
         }
@@ -81,9 +81,9 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         var bob = await JoinAuthAsync(wsUrl, "bob");
         Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
 
-        await alice.SendLineAsync("PUBLISH 3 video");
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
         await ConsumePublishedAsync(alice);
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await bob.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
         await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
         Assert.Equal("OK", await bob.ReadLineAsync());
 
@@ -111,10 +111,10 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.Equal("JOINED name=carol", await alice.ReadLineAsync());
         Assert.Equal("JOINED name=carol", await bob.ReadLineAsync());
 
-        await alice.SendLineAsync("PUBLISH 3 video");
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
         await ConsumePublishedAsync(alice);
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await bob.ReadLineAsync());
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await carol.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await carol.ReadLineAsync());
         await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
         Assert.Equal("OK", await bob.ReadLineAsync());
         // carol does NOT subscribe — she must not receive the announcement.
@@ -132,9 +132,9 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         var bob = await JoinAuthAsync(wsUrl, "bob");
         Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
 
-        await alice.SendLineAsync("PUBLISH 3 video");
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
         await ConsumePublishedAsync(alice);
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await bob.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
 
         await bob.SendLineAsync("KEYFRAMEREQ sid=3");
         Assert.Equal("KEYFRAMEREQ sid=3 name=bob", await alice.ReadLineAsync());

@@ -138,7 +138,7 @@ public class RoomRegistryTests
         var alice = new FakeSession { Name = "alice" };
         var room = _registry.Join(alice, "general");
 
-        room.Publish(alice, sid: 3, SfuMedia.Video);
+        room.Publish(alice, sid: 3, SfuMedia.Video, rung: 1);
 
         Assert.True(room.TryGetPublication(3, out var pub));
         Assert.Same(alice, pub!.Publisher);
@@ -151,7 +151,7 @@ public class RoomRegistryTests
         var outsider = new FakeSession { Name = "mallory" };
         var room = _registry.Join(new FakeSession { Name = "alice" }, "general");
 
-        Assert.Throws<InvalidOperationException>(() => room.Publish(outsider, 3, SfuMedia.Video));
+        Assert.Throws<InvalidOperationException>(() => room.Publish(outsider, 3, SfuMedia.Video, rung: 1));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class RoomRegistryTests
     {
         var alice = new FakeSession { Name = "alice" };
         var room = _registry.Join(alice, "general");
-        room.Publish(alice, 3, SfuMedia.Video);
+        room.Publish(alice, 3, SfuMedia.Video, rung: 1);
 
         room.Unpublish(alice, 3);
 
@@ -173,7 +173,7 @@ public class RoomRegistryTests
         var bob = new FakeSession { Name = "bob" };
         var room = _registry.Join(alice, "general");
         _registry.Join(bob, "general");
-        room.Publish(alice, 3, SfuMedia.Video);
+        room.Publish(alice, 3, SfuMedia.Video, rung: 1);
 
         room.Subscribe(bob, 3, RungSelection.Auto);
 

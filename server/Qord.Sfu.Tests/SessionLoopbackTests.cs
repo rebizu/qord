@@ -72,7 +72,7 @@ public class SessionLoopbackTests : IAsyncDisposable
         var ws = await ConnectAsync(wsUrl);
 
         // Commands before AUTH are refused.
-        await SendLineAsync(ws, "PUBLISH 3 video");
+        await SendLineAsync(ws, "PUBLISH 3 video rung=1");
         Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
 
         await SendLineAsync(ws, "JOIN general name=alice");
@@ -86,8 +86,8 @@ public class SessionLoopbackTests : IAsyncDisposable
         await ConsumeBackfillAsync(ws);
 
         // Now publishing is accepted (the PUBLISHED echo precedes the reply).
-        await SendLineAsync(ws, "PUBLISH 3 video");
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(ws));
+        await SendLineAsync(ws, "PUBLISH 3 video rung=1");
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await ReadLineAsync(ws));
         Assert.Equal("OK", await ReadLineAsync(ws));
     }
 
@@ -128,10 +128,10 @@ public class SessionLoopbackTests : IAsyncDisposable
         await ConsumeBackfillAsync(bob);
         await ReadLineAsync(alice); // JOINED name=bob
 
-        await SendLineAsync(alice, "PUBLISH 3 video");
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(alice));
+        await SendLineAsync(alice, "PUBLISH 3 video rung=1");
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await ReadLineAsync(alice));
         Assert.Equal("OK", await ReadLineAsync(alice));
-        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(bob));
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await ReadLineAsync(bob));
         await SendLineAsync(bob, "SUBSCRIBE 3 rung=auto");
         Assert.Equal("OK", await ReadLineAsync(bob));
 

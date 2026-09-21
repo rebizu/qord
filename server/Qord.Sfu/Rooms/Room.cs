@@ -28,21 +28,26 @@ public sealed class Publication
 {
     private readonly List<Subscription> _subscriptions = new();
 
-    private Publication(ISfuSession publisher, byte sid, SfuMedia media)
+    private Publication(ISfuSession publisher, byte sid, SfuMedia media, int? rung)
     {
         Publisher = publisher;
         Sid = sid;
         Media = media;
+        Rung = rung;
     }
 
     public ISfuSession Publisher { get; }
     public byte Sid { get; }
     public SfuMedia Media { get; }
+
+    /// <summary>Simulcast rung for video publications (v1: 1 native, 2 =
+    /// 160×120 floor); null for audio.</summary>
+    public int? Rung { get; }
     public IReadOnlyList<Subscription> Subscriptions => _subscriptions;
     public IEnumerable<ISfuSession> Subscribers => _subscriptions.Select(s => s.Session);
 
-    public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media)
-        => new(publisher, sid, media);
+    public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media, int? rung)
+        => new(publisher, sid, media, rung);
 
     public void AddSubscriber(ISfuSession session, RungSelection rung)
     {
@@ -96,14 +101,14 @@ public sealed class Room
 
     public event Action<RoomEvent>? Event;
 
-    public void Publish(ISfuSession session, byte sid, SfuMedia media)
+    public void Publish(ISfuSession session, byte sid, SfuMedia media, int? rung)
     {
         lock (_gate)
         {
             RequireMember(session);
             if (_publications.ContainsKey(sid))
                 throw new InvalidOperationException($"sid {sid} already published in '{Name}'");
-            _publications[sid] = Publication.Create(session, sid, media);
+            _publications[sid] = Publication.Create(session, sid, media, rung);
             Event?.Invoke(new RoomEvent(RoomEventKind.Published, Name, session.Name, sid, media, session));
         }
     }
@@ -225,12 +230,12 @@ public sealed class Room
     }
 
     /// <summary>Snapshot of live publications (for the PUBS backfill line).</summary>
-    public List<(string Name, byte Sid, SfuMedia Media)> PublicationSnapshot()
+    public List<(string Name, byte Sid, SfuMedia Media, int? Rung)> PublicationSnapshot()
     {
         lock (_gate)
         {
             return _publications.Values
-                .Select(p => (Name: p.Publisher.Name, Sid: p.Sid, Media: p.Media))
+                .Select(p => (Name: p.Publisher.Name, Sid: p.Sid, Media: p.Media, Rung: p.Rung))
                 .ToList();
         }
     }

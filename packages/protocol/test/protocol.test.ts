@@ -42,7 +42,8 @@ function main(): number {
   // --- builders mirror the server's expected wire format
   check(Verbs.join('general', 'alice') === 'JOIN general name=alice', 'join builder');
   check(Verbs.auth('tok_x') === 'AUTH tok_x', 'auth builder');
-  check(Verbs.publish(3, 'video') === 'PUBLISH 3 video', 'publish builder');
+  check(Verbs.publish(3, 'video') === 'PUBLISH 3 video', 'publish builder (audio shape)');
+  check(Verbs.publish(5, 'video', 1) === 'PUBLISH 5 video rung=1', 'publish builder with rung');
   check(Verbs.subscribe(3, 'auto') === 'SUBSCRIBE 3 rung=auto', 'subscribe auto');
   check(Verbs.subscribe(3, 2) === 'SUBSCRIBE 3 rung=2', 'subscribe rung 2');
   check(Verbs.msg('hello world') === 'MSG text=hello%20world', 'msg escapes text');
@@ -71,10 +72,12 @@ function main(): number {
   const token = parseServerLine('TOKEN token=tok_abc123');
   check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
   const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');
-  check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio', 'parse PUBLISHED');
-  const pubs = parseServerLine('PUBS entries=alice:3:audio,bob:4:video');
-  check(pubs.kind === 'pubs' && pubs.entries.length === 2 && pubs.entries[0].name === 'alice' && pubs.entries[1].sid === 4,
-    'parse PUBS');
+  check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio' && pub.rung === null, 'parse PUBLISHED');
+  const pubV = parseServerLine('PUBLISHED name=alice sid=5 media=video rung=1');
+  check(pubV.kind === 'published' && pubV.rung === 1, 'parse PUBLISHED video rung');
+  const pubs = parseServerLine('PUBS entries=alice:3:audio,bob:4:video:2');
+  check(pubs.kind === 'pubs' && pubs.entries.length === 2 && pubs.entries[0].rung === null && pubs.entries[1].rung === 2,
+    'parse PUBS with rung segments');
 
   // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
   const header: import('../src/envelope').QovpHeader = {
@@ -145,6 +148,7 @@ function buildLine(label: string): string {
     case 'join': return Verbs.join('general', 'alice');
     case 'auth': return Verbs.auth('tok_abc123');
     case 'publish': return Verbs.publish(3, 'video');
+    case 'publishRung': return Verbs.publish(5, 'video', 1);
     case 'unpublish': return Verbs.unpublish(3);
     case 'subscribeAuto': return Verbs.subscribe(7, 'auto');
     case 'subscribeRung2': return Verbs.subscribe(7, 2);

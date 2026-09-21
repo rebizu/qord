@@ -57,8 +57,8 @@ export const Verbs = {
   auth(token: string): string {
     return `AUTH ${token}`;
   },
-  publish(sid: number, media: 'video' | 'audio'): string {
-    return `PUBLISH ${sid} ${media}`;
+  publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2): string {
+    return rung === undefined ? `PUBLISH ${sid} ${media}` : `PUBLISH ${sid} ${media} rung=${rung}`;
   },
   unpublish(sid: number): string {
     return `UNPUBLISH ${sid}`;
@@ -106,12 +106,12 @@ export type ServerEvent =
   | { kind: 'left'; name: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string }
   | { kind: 'members'; names: string[] }
-  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio' }> }
+  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'token'; token: string }
-  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio' }
-  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio' }
+  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
+  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -141,11 +141,15 @@ export function parseServerLine(line: string): ServerEvent {
       const entries = raw.length === 0
         ? []
         : raw.split(',').map((entry) => {
-            const [name, sid, media] = entry.split(':');
+            const parts = entry.split(':');
+            const [name, sid, media] = parts;
+            const rawRung = parts[3];
+            const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
             return {
               name: decodeArg(name ?? ''),
               sid: Number(sid ?? '0'),
               media: media === 'audio' ? ('audio' as const) : ('video' as const),
+              rung,
             };
           });
       return { kind: 'pubs', entries };
@@ -165,9 +169,11 @@ export function parseServerLine(line: string): ServerEvent {
       const media = parsed.args['media'] === 'audio' ? 'audio' : 'video';
       const sid = Number(parsed.args['sid'] ?? '0');
       const name = decodeArg(parsed.args['name'] ?? '');
+      const rawRung = parsed.args['rung'];
+      const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
       return parsed.verb === 'PUBLISHED'
-        ? { kind: 'published', name, sid, media }
-        : { kind: 'unpublished', name, sid, media };
+        ? { kind: 'published', name, sid, media, rung }
+        : { kind: 'unpublished', name, sid, media, rung };
     }
     case 'SPEAKING': {
       return {
