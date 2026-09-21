@@ -38,9 +38,21 @@ pnpm install                  # workspace deps
 npm run selftest              # QOV-S machinery selftest — the executable spec
                               # of the media path; MUST stay green
 pnpm -r build                 # build all TS workspace packages
-dotnet test server/Qord.sln   # C# xUnit suites
-pnpm --filter @qord/web dev   # web dev server
+dotnet test server/Qord.slnx  # C# xUnit suites (.slnx = .NET 10 solution format)
+pnpm --filter @qord/web dev   # web dev server (proxies /ws to the SFU)
 ```
+
+Running the whole thing locally (what the M0 gate did):
+
+```bash
+pnpm --filter @qord/web build
+cp -r apps/web/dist/. server/Qord.Sfu/bin/Debug/net10.0/webdist/
+cd server/Qord.Sfu && dotnet run   # serves the web client + /ws, prints invite token
+```
+
+M0 behavior notes: the member list updates only from JOINED/LEFT broadcasts
+(late joiners don't backfill presence — that arrives with M1 presence work);
+chat history (last 50) replays to a session right after AUTH.
 
 pnpm is provisioned via corepack (`corepack enable --install-directory
 ~/.local/bin pnpm`); node ≥ 20, .NET SDK 10.

@@ -45,7 +45,7 @@ checkpoints, git notes). All paths repo-relative.
     Phase 3); Kestrel host with `app.UseWebSockets()` wiring it together.
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Text chat persisted + web client shell + M0 gate
+## Phase 3: Text chat persisted + web client shell + M0 gate [checkpoint: pending-review]
 
 - [x] Task: Write failing tests for chat verb + SQLite persistence (C# side)
   - `MSG <text>` control verb on the control channel; message store

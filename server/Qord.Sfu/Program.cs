@@ -21,11 +21,14 @@ var rooms = new RoomRegistry();
 var app = SfuApp.Build(builder, tokens, chat, rooms, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
-    var webDist = Path.Combine(AppContext.BaseDirectory, "webdist");
+    var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
+        ?? Path.Combine(AppContext.BaseDirectory, "webdist");
     if (Directory.Exists(webDist))
     {
-        app.UseDefaultFiles();
-        app.UseStaticFiles(webDist);
+        var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(
+            Path.GetFullPath(webDist));
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
     }
 });
 
