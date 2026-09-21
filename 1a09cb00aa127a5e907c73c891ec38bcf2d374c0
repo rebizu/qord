@@ -1,4 +1,6 @@
-Task: Port selftest into tools/selftest; npm run selftest green
-- Imports repointed to @qord/qov; esbuild bundling recipe preserved; pnpm allowBuilds: esbuild.
-Verification: npm run selftest → SELF-TEST GREEN (31 checks); pnpm -r build (tsc --noEmit) clean.
-Commit: 1a09cb0
+Phase 1 Verification & Checkpoint (M0 Foundation)
+Scope: 281c5e3..HEAD (scaffold + packages/qov extraction + selftest port).
+Automated: npm run selftest → SELF-TEST GREEN (31/31 checks: delivery, FEC repair, NACK recovery, refresh-band healing, adaptation ladder, batch delivery). pnpm -r build (tsc --noEmit) clean. Extraction verified byte-identical vs qov-sp via diff -q.
+Coverage note: the selftest is the designated executable spec of the extracted machinery (handoff §1); no separate unit tests added by design.
+Manual verification steps for owner (deferred to M0 gate review): 1) npm run selftest → expect SELF-TEST GREEN; 2) pnpm -r build → expect no TS errors; 3) confirm packages/qov/src matches qov-sp/src for the 14 modules.
+Checkpoint target commit: 1a09cb0
