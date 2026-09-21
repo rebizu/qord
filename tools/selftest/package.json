@@ -1,0 +1,17 @@
+{
+  "name": "@qord/selftest",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QOV-S machinery selftest — the executable spec of the media path (ported from qov-sp qov-analysis-tools)",
+  "type": "module",
+  "scripts": {
+    "selftest": "esbuild qovs_selftest.ts --bundle --platform=node --format=cjs --outfile=qovs_selftest.cjs --log-level=warning && node qovs_selftest.cjs",
+    "build": "esbuild qovs_selftest.ts --bundle --platform=node --format=cjs --outfile=qovs_selftest.cjs --log-level=warning"
+  },
+  "dependencies": {
+    "@qord/qov": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
