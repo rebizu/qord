@@ -1,0 +1,22 @@
+M0 Gate Verification & Checkpoint (track m0-foundation_20260921)
+
+AUTOMATED (all green):
+- npm run selftest → SELF-TEST GREEN (31/31 checks: delivery, FEC, NACK, refresh-band healing, ladder, batching)
+- dotnet test server/Qord.slnx → 52/52 passed (framing, envelope opaqueness, tokens, rooms, chat+sqlite, real-socket loopback, golden transcript)
+- pnpm -r build → clean (tsc --noEmit + vite build)
+
+LIVE GATE — two browser windows chat through the SFU (driven with browser automation against the running server):
+1. Window A joined as alice, Window B as bob (same invite token from SQLite).
+2. bob sent 'm0 gate check from bob — live chat works' → appeared in alice's window live; alice member list showed online — 2.
+3. alice replied → appeared in bob's window live.
+4. Reloaded bob's window and rejoined → both messages replayed from SQLite history (MSG replay after AUTH).
+Evidence: DOM snapshots + screenshots captured in session artifacts.
+
+MANUAL VERIFICATION STEPS FOR OWNER:
+1. npm run selftest → expect SELF-TEST GREEN.
+2. cd server/Qord.Sfu && dotnet run → note the printed token.
+3. Open http://127.0.0.1:8080 in two browser windows, join with different display names and the printed token, exchange messages; reload one window → history replays.
+
+KNOWN M0 GAPS (by design, later milestones): presence not backfilled for late joiners (M1); KEYFRAME acked but not forwarded/rate-limited (M2); replay rings absent (M2); single-room membership per session.
+
+Phase 3 + track complete. Stopping for owner review per instruction.
