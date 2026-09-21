@@ -33,10 +33,12 @@ public sealed class RoomBroadcaster
         {
             if (member is not WebSocketSession ws)
                 continue;
-            // The joiner already got OK; the leaver is on their way out.
-            // (Names are display names, not unique ids — matching by name is
-            // exact-enough for the M0 broadcast surface.)
-            if (string.Equals(member.Name, e.MemberName, StringComparison.Ordinal))
+            // The originator already got its own reply (OK for join); the
+            // leaver is on their way out. Exclude by session identity —
+            // display names are not unique.
+            if (e.Member is not null
+                ? ReferenceEquals(member, e.Member)
+                : string.Equals(member.Name, e.MemberName, StringComparison.Ordinal))
                 continue;
             _ = SafeSendAsync(ws, line);
         }

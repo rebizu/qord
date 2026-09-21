@@ -14,7 +14,7 @@ public class SqliteChatStoreTests : IDisposable
     [Fact]
     public async Task AppendThenRecentReturnsMessagesInOrder()
     {
-        using var store = Open();
+        var store = Open();
         await store.AppendAsync("general", "alice", "hello world", tsMs: 1000);
         await store.AppendAsync("general", "bob", "hi alice", tsMs: 2000);
 
@@ -29,7 +29,7 @@ public class SqliteChatStoreTests : IDisposable
     [Fact]
     public async Task LimitReturnsNewestNInOldestFirstOrder()
     {
-        using var store = Open();
+        var store = Open();
         for (int i = 1; i <= 5; i++)
             await store.AppendAsync("general", "alice", $"msg {i}", tsMs: i * 100);
 
@@ -43,7 +43,7 @@ public class SqliteChatStoreTests : IDisposable
     [Fact]
     public async Task RoomsAreIsolated()
     {
-        using var store = Open();
+        var store = Open();
         await store.AppendAsync("general", "alice", "for general", tsMs: 1);
         await store.AppendAsync("gaming", "bob", "for gaming", tsMs: 2);
 
@@ -54,15 +54,28 @@ public class SqliteChatStoreTests : IDisposable
     [Fact]
     public async Task MessagesSurviveReopeningTheDatabase()
     {
-        using (var store = Open())
-            await store.AppendAsync("general", "alice", "durable", tsMs: 42);
+        var store = Open();
+        await store.AppendAsync("general", "alice", "durable", tsMs: 42);
 
-        using var reopened = Open();
+        var reopened = Open();
         var recent = await reopened.RecentAsync("general", 10);
 
         Assert.Single(recent);
         Assert.Equal("durable", recent[0].Text);
         Assert.Equal(42, recent[0].TsMs);
+    }
+
+    [Fact]
+    public async Task ConcurrentAppendsDoNotCollideOnTheConnection()
+    {
+        // Regression: stores now open one connection per operation; parallel
+        // writers must never hit "second command while another is active".
+        var store = Open();
+        var writes = Enumerable.Range(0, 32).Select(i =>
+            store.AppendAsync("general", $"user{i % 4}", $"msg {i}", tsMs: i));
+        await Task.WhenAll(writes);
+
+        Assert.Equal(32, (await store.RecentAsync("general", 100)).Count);
     }
 
     public void Dispose()
@@ -85,10 +98,10 @@ public class SqliteTokenStoreTests : IDisposable
     public async Task MintedTokenSurvivesReopeningAndStaysRoomScoped()
     {
         string token;
-        using (var store = new SqliteTokenStore(_dbPath))
-            token = store.Mint("general");
+        var store = new SqliteTokenStore(_dbPath);
+        token = store.Mint("general");
 
-        using var reopened = new SqliteTokenStore(_dbPath);
+        var reopened = new SqliteTokenStore(_dbPath);
         Assert.True(reopened.Validate(token, "general"));
         Assert.False(reopened.Validate(token, "gaming"));
         await Task.CompletedTask;

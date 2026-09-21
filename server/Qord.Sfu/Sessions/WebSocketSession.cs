@@ -23,6 +23,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
+    /// <summary>Hard cap for one WebSocket message (text line or media
+    /// envelope). Stream mode allows larger packets than datagram mode, but
+    /// 4 MiB is far above anything QOV-S produces; beyond this the message is
+    /// dropped instead of buffering without bound.</summary>
+    private const int MaxMessageBytes = 4 * 1024 * 1024;
+
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms)
     {
         _socket = socket;
@@ -46,14 +52,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         {
             while (!ct.IsCancellationRequested && _socket.State == WebSocketState.Open)
             {
-                var result = await _socket.ReceiveAsync(new ArraySegment<byte>(_recvBuffer), ct);
-                if (result.MessageType == WebSocketMessageType.Close)
+                var (type, message) = await ReceiveMessageAsync(ct);
+                if (type == WebSocketMessageType.Close)
                     break;
+                if (message is null)
+                    continue; // oversized message was dropped
 
-                if (result.MessageType == WebSocketMessageType.Text)
-                    await HandleTextAsync(ReceiveBuffer(result), ct);
+                if (type == WebSocketMessageType.Text)
+                    await HandleTextAsync(message.Value, ct);
                 else
-                    await HandleBinaryAsync(ReceiveBuffer(result));
+                    await HandleBinaryAsync(message.Value);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -70,8 +78,27 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
     }
 
-    private ArraySegment<byte> ReceiveBuffer(WebSocketReceiveResult result)
-        => new(_recvBuffer, 0, result.Count);
+    /// <summary>Reads one complete WebSocket message, accumulating across
+    /// receives until EndOfMessage (a single ReceiveAsync may return only a
+    /// fragment of the message). Returns null when the message exceeded
+    /// <see cref="MaxMessageBytes"/>.</summary>
+    private async ValueTask<(WebSocketMessageType Type, ArraySegment<byte>? Message)> ReceiveMessageAsync(CancellationToken ct)
+    {
+        var message = new MemoryStream();
+        while (true)
+        {
+            var result = await _socket.ReceiveAsync(new ArraySegment<byte>(_recvBuffer), ct);
+            if (result.MessageType == WebSocketMessageType.Close)
+                return (WebSocketMessageType.Close, null);
+
+            if (message.Length + result.Count > MaxMessageBytes)
+                return (result.MessageType, null); // drop oversized message, keep the session
+
+            message.Write(_recvBuffer, 0, result.Count);
+            if (result.EndOfMessage)
+                return (result.MessageType, new ArraySegment<byte>(message.GetBuffer(), 0, (int)message.Length));
+        }
+    }
 
     private async ValueTask HandleTextAsync(ArraySegment<byte> segment, CancellationToken ct)
     {

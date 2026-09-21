@@ -4,41 +4,52 @@ using Qord.Sfu.Auth;
 
 namespace Qord.Sfu.Storage;
 
-/// <summary>Shared SQLite plumbing: connection factory plus schema bootstrap.
-/// All server data access goes through Dapper (owner decision 2026-09-21).</summary>
-public sealed class QordDb : IDisposable
+/// <summary>
+/// Shared SQLite plumbing: schema bootstrap plus a connection factory. A
+/// connection is opened per operation (pooled by Microsoft.Data.Sqlite) so
+/// concurrent sessions never share one connection — Microsoft.Data.Sqlite
+/// does not allow overlapping commands on a single connection. All server
+/// data access goes through Dapper (owner decision 2026-09-21).
+/// </summary>
+public sealed class QordDb
 {
-    private readonly SqliteConnection _connection;
+    public const string Schema = """
+        CREATE TABLE IF NOT EXISTS messages (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            room    TEXT    NOT NULL,
+            sender  TEXT    NOT NULL,
+            text    TEXT    NOT NULL,
+            ts_ms   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
+
+        CREATE TABLE IF NOT EXISTS tokens (
+            token      TEXT    PRIMARY KEY,
+            room       TEXT    NOT NULL,
+            created_ms INTEGER NOT NULL
+        );
+        """;
+
+    private readonly string _connectionString;
 
     public QordDb(string path)
     {
-        _connection = new SqliteConnection($"Data Source={path}");
-        _connection.Open();
-        _connection.Execute("""
-            CREATE TABLE IF NOT EXISTS messages (
-                id      INTEGER PRIMARY KEY AUTOINCREMENT,
-                room    TEXT    NOT NULL,
-                sender  TEXT    NOT NULL,
-                text    TEXT    NOT NULL,
-                ts_ms   INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
-
-            CREATE TABLE IF NOT EXISTS tokens (
-                token      TEXT    PRIMARY KEY,
-                room       TEXT    NOT NULL,
-                created_ms INTEGER NOT NULL
-            );
-            """);
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        using var connection = OpenConnection();
+        connection.Execute(Schema);
     }
 
-    public SqliteConnection Connection => _connection;
-
-    public void Dispose() => _connection.Dispose();
+    /// <summary>Opens a fresh (pooled) connection; dispose when done.</summary>
+    public SqliteConnection OpenConnection()
+    {
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        return connection;
+    }
 }
 
 /// <summary>Dapper-backed chat persistence.</summary>
-public sealed class SqliteChatStore : IChatStore, IDisposable
+public sealed class SqliteChatStore : IChatStore
 {
     private readonly QordDb _db;
 
@@ -48,15 +59,17 @@ public sealed class SqliteChatStore : IChatStore, IDisposable
 
     public async Task AppendAsync(string room, string sender, string text, long tsMs)
     {
-        await _db.Connection.ExecuteAsync(
+        using var connection = _db.OpenConnection();
+        await connection.ExecuteAsync(
             "INSERT INTO messages (room, sender, text, ts_ms) VALUES (@room, @sender, @text, @tsMs)",
             new { room, sender, text, tsMs });
     }
 
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
+        using var connection = _db.OpenConnection();
         // Newest N by id, then flipped to replay order (oldest first).
-        var rows = await _db.Connection.QueryAsync<ChatMessage>(
+        var rows = await connection.QueryAsync<ChatMessage>(
             """
             SELECT sender AS Sender, text AS Text, ts_ms AS TsMs
             FROM (SELECT id, sender, text, ts_ms
@@ -67,12 +80,10 @@ public sealed class SqliteChatStore : IChatStore, IDisposable
             new { room, limit });
         return rows.ToList();
     }
-
-    public void Dispose() => _db.Dispose();
 }
 
 /// <summary>Dapper-backed room-token persistence (auth v1: tokens-only).</summary>
-public sealed class SqliteTokenStore : ITokenStore, IDisposable
+public sealed class SqliteTokenStore : ITokenStore
 {
     private readonly QordDb _db;
 
@@ -83,7 +94,8 @@ public sealed class SqliteTokenStore : ITokenStore, IDisposable
     public string Mint(string room)
     {
         var token = $"tok_{Guid.NewGuid():N}";
-        _db.Connection.Execute(
+        using var connection = _db.OpenConnection();
+        connection.Execute(
             "INSERT INTO tokens (token, room, created_ms) VALUES (@token, @room, @createdMs)",
             new { token, room, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
         return token;
@@ -93,7 +105,8 @@ public sealed class SqliteTokenStore : ITokenStore, IDisposable
     {
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(room))
             return false;
-        var tokenRoom = _db.Connection.QuerySingleOrDefault<string>(
+        using var connection = _db.OpenConnection();
+        var tokenRoom = connection.QuerySingleOrDefault<string>(
             "SELECT room FROM tokens WHERE token = @token", new { token });
         return tokenRoom is not null && string.Equals(tokenRoom, room, StringComparison.Ordinal);
     }
@@ -102,10 +115,16 @@ public sealed class SqliteTokenStore : ITokenStore, IDisposable
     /// use — gives a stable invite across server restarts.</summary>
     public string GetOrCreateRoomToken(string room)
     {
-        var existing = _db.Connection.QuerySingleOrDefault<string>(
+        using var connection = _db.OpenConnection();
+        var existing = connection.QuerySingleOrDefault<string>(
             "SELECT token FROM tokens WHERE room = @room LIMIT 1", new { room });
-        return existing ?? Mint(room);
-    }
+        if (existing is not null)
+            return existing;
 
-    public void Dispose() => _db.Dispose();
+        var token = $"tok_{Guid.NewGuid():N}";
+        connection.Execute(
+            "INSERT INTO tokens (token, room, created_ms) VALUES (@token, @room, @createdMs)",
+            new { token, room, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+        return token;
+    }
 }

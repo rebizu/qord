@@ -120,3 +120,9 @@ Private - Where possible, group interface implementations together.
 
 *Source:
 [Google C# Style Guide](https://google.github.io/styleguide/csharp-style.html)*
+
+## Project override (qord)
+
+- **Indentation:** 4 spaces, matching the qov-sp C# reference codebase
+  (`csharp_qov/`) and default dotnet tooling. The Google-style 2-space rule
+  above is superseded by this note. All other rules apply as written.

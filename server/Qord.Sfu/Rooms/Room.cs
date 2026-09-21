@@ -19,7 +19,8 @@ public readonly record struct RoomEvent(
     string Room,
     string MemberName,
     byte Sid = 0,
-    SfuMedia Media = SfuMedia.Video);
+    SfuMedia Media = SfuMedia.Video,
+    ISfuSession? Member = null);
 
 /// <summary>One publication: a sid a member sends on, with its media type
 /// and the set of subscribers (handoff §2: publish once, copy per subscriber).</summary>
@@ -89,7 +90,7 @@ public sealed class Room
             if (_publications.ContainsKey(sid))
                 throw new InvalidOperationException($"sid {sid} already published in '{Name}'");
             _publications[sid] = Publication.Create(session, sid, media);
-            Event?.Invoke(new RoomEvent(RoomEventKind.Published, Name, session.Name, sid, media));
+            Event?.Invoke(new RoomEvent(RoomEventKind.Published, Name, session.Name, sid, media, session));
         }
     }
 
@@ -101,7 +102,7 @@ public sealed class Room
             if (pub.Publisher != session)
                 throw new InvalidOperationException($"session '{session.Name}' does not own sid {sid}");
             _publications.Remove(sid);
-            Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, sid, pub.Media));
+            Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, sid, pub.Media, session));
         }
     }
 
@@ -116,7 +117,7 @@ public sealed class Room
             foreach (var pub in removed)
             {
                 _publications.Remove(pub.Sid);
-                Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, pub.Sid, pub.Media));
+                Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, pub.Sid, pub.Media, session));
             }
             return removed;
         }
@@ -131,7 +132,7 @@ public sealed class Room
                 ? p
                 : throw new InvalidOperationException($"sid {sid} is not published in '{Name}'");
             pub.AddSubscriber(session, rung);
-            Event?.Invoke(new RoomEvent(RoomEventKind.Subscribed, Name, session.Name, sid, pub.Media));
+            Event?.Invoke(new RoomEvent(RoomEventKind.Subscribed, Name, session.Name, sid, pub.Media, session));
         }
     }
 
@@ -142,7 +143,7 @@ public sealed class Room
             if (!_publications.TryGetValue(sid, out var pub))
                 return;
             if (pub.RemoveSubscriber(session))
-                Event?.Invoke(new RoomEvent(RoomEventKind.Unsubscribed, Name, session.Name, sid, pub.Media));
+                Event?.Invoke(new RoomEvent(RoomEventKind.Unsubscribed, Name, session.Name, sid, pub.Media, session));
         }
     }
 
@@ -173,7 +174,7 @@ public sealed class Room
         lock (_gate)
         {
             _members.Add(session);
-            Event?.Invoke(new RoomEvent(RoomEventKind.MemberJoined, Name, session.Name));
+            Event?.Invoke(new RoomEvent(RoomEventKind.MemberJoined, Name, session.Name, Member: session));
         }
     }
 
@@ -185,7 +186,7 @@ public sealed class Room
                 pub.RemoveSubscriber(session);
             var removed = _members.Remove(session);
             if (removed)
-                Event?.Invoke(new RoomEvent(RoomEventKind.MemberLeft, Name, session.Name));
+                Event?.Invoke(new RoomEvent(RoomEventKind.MemberLeft, Name, session.Name, Member: session));
             return removed;
         }
     }

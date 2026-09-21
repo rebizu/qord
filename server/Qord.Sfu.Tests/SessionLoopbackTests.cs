@@ -151,6 +151,25 @@ public class SessionLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task JoinBroadcastExcludesOnlyTheOriginator()
+    {
+        // Regression: exclusion is by session identity, not display name —
+        // two members sharing a name must still see each other's joins.
+        var wsUrl = await StartHostAsync();
+
+        var alice1 = await ConnectAsync(wsUrl);
+        await SendLineAsync(alice1, "JOIN general name=alice");
+        Assert.Equal("OK", await ReadLineAsync(alice1));
+
+        var alice2 = await ConnectAsync(wsUrl);
+        await SendLineAsync(alice2, "JOIN general name=alice");
+        Assert.Equal("OK", await ReadLineAsync(alice2));
+
+        // alice1 shares the display name with the joiner yet must be notified.
+        Assert.Equal("JOINED name=alice", await ReadLineAsync(alice1));
+    }
+
+    [Fact]
     public async Task ByeClosesTheConnection()
     {
         var wsUrl = await StartHostAsync();
