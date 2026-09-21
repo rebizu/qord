@@ -84,12 +84,6 @@ export class VoiceSession {
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
   };
 
-  constructor() {
-    if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, unknown>).__voice = this;
-    }
-  }
-
   subscribe(listener: (state: VoiceState) => void): () => void {
     this.listeners.add(listener);
     listener(this.state);
@@ -440,6 +434,9 @@ export class VoiceSession {
         break;
       case 'keyframe':
         this.videoReceiver?.handleKeyframe(ev.sid, ev.frameId);
+        break;
+      case 'config':
+        this.videoReceiver?.handleConfig(ev.sid, ev.base64);
         break;
       case 'unpublished':
         this.receiver?.unsubscribeFrom(ev.sid);

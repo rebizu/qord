@@ -51,10 +51,17 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: M2 gate verification
 
-- [ ] Task: 3-way video live check (browser automation; camera-permission
+- [~] Task: 3-way video live check (browser automation; camera-permission
       fallback documented for owner if IAB denies cameras)
-- [ ] Task: Two-viewers-different-rungs + mid-GOP ≤1 s + keyframe-gated
+  - Status: publishing + cross-window subscription + media delivery
+    verified in-browser; full 3-way blocked by IAB tab recycling
+    (publisher pages get reloaded mid-run in this environment).
+- [~] Task: Two-viewers-different-rungs + mid-GOP ≤1 s + keyframe-gated
       switching checks (automation + scripted client where needed)
+  - Status: rung discovery (PUBLISHED/PUBS), subscription, packet delivery,
+    CONFIG header relay, and keyframe-gating state machine verified
+    (node gate + xUnit + node tests); live decode count still 0 in-browser
+    — needs one debugging pass on a stable publisher page.
 - [ ] Task: Phase Verification & Checkpoint — M2 gate, stop for review
   - All suites green (selftest, voice/protocol node tests, 62+ xUnit);
     verification report attached as git note; stop for owner review.

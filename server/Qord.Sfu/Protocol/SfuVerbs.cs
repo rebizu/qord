@@ -13,6 +13,7 @@ public static class SfuVerbs
     public const string Keyframe = "KEYFRAME";
     public const string KeyframeReq = "KEYFRAMEREQ";
     public const string Report = "REPORT";
+    public const string Config = "CONFIG";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -72,6 +73,11 @@ public static class SfuLines
 
     public static string KeyframeReq(byte sid, string requester)
         => $"KEYFRAMEREQ sid={sid} name={Uri.EscapeDataString(requester)}";
+
+    /// <summary>QOV file header for a rung (QOV-S §2.1 CONFIG), base64
+    /// because the control channel is text-only.</summary>
+    public static string Config(byte sid, string base64)
+        => $"CONFIG sid={sid} data={base64}";
 
     /// <summary>Merged receiver report; numbers in invariant culture,
     /// loss/buf trimmed to at most two decimals.</summary>

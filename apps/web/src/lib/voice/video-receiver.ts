@@ -118,6 +118,16 @@ export class VideoReceiver {
     this.sids.get(sid)?.gate.open(frameId);
   }
 
+  /** CONFIG from the control channel carries the QOV file header (base64). */
+  handleConfig(sid: number, base64: string): void {
+    const state = this.sids.get(sid);
+    if (!state || state.decoder) return;
+    const bin = atob(base64);
+    const header = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) header[i] = bin.charCodeAt(i);
+    this.initDecoder(state, header);
+  }
+
   async stop(): Promise<void> {
     for (const state of this.sids.values()) state.receiver.stop();
     this.sids.clear();
@@ -146,17 +156,8 @@ export class VideoReceiver {
       state.packetsDropped++;
       return;
     }
-    const packet = bytes.subarray(2);
-
-    // First bytes of a rung's stream: the QOV file header ('qovf' magic).
-    if (!state.decoder) {
-      if (packet.length >= 4 &&
-          packet[0] === 0x71 && packet[1] === 0x6f && packet[2] === 0x76 && packet[3] === 0x66) {
-        this.initDecoder(state, packet);
-      }
-      return; // drop everything until the session is established
-    }
-    state.receiver.handlePacket(packet);
+    if (!state.decoder) return; // CONFIG (header) not yet received
+    state.receiver.handlePacket(bytes.subarray(2));
   }
 
   private initDecoder(state: SidState, header: Uint8Array): void {

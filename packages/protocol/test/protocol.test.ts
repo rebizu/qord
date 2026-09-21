@@ -71,6 +71,9 @@ function main(): number {
   check(speaking.kind === 'speaking' && speaking.speaking === true, 'parse SPEAKING');
   const kf = parseServerLine('KEYFRAME sid=3 frame_id=42');
   check(kf.kind === 'keyframe' && kf.sid === 3 && kf.frameId === 42, 'parse KEYFRAME');
+  const cfg = parseServerLine('CONFIG sid=3 data=cXZvZg==');
+  check(cfg.kind === 'config' && cfg.sid === 3 && cfg.base64 === 'cXZvZg==', 'parse CONFIG');
+  check(Verbs.config(3, 'cXZvZg==') === 'CONFIG sid=3 data=cXZvZg==', 'config builder');
   const token = parseServerLine('TOKEN token=tok_abc123');
   check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
   const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');
@@ -156,6 +159,7 @@ function buildLine(label: string): string {
     case 'subscribeRung2': return Verbs.subscribe(7, 2);
     case 'unsubscribe': return Verbs.unsubscribe(7);
     case 'keyframe': return Verbs.keyframe(3, 42);
+    case 'config': return Verbs.config(3, 'cXZvZg==');
     case 'msg': return Verbs.msg('hello world');
     case 'presence': return Verbs.presence(true, false);
     case 'speaking': return Verbs.speaking(true);

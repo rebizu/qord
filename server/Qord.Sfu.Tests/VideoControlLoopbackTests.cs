@@ -160,11 +160,31 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
 
         await bob.SendLineAsync("KEYFRAME frame_id=42");
-        Assert.StartsWith("ERR reason=", await alice.ReadLineAsync());
+        Assert.StartsWith("ERR reason=", await bob.ReadLineAsync());
 
         // The session (and bob's) must still be alive and chatting.
         await alice.SendLineAsync("MSG text=still%20here");
         Assert.StartsWith("MSG from=alice", await alice.ReadLineAsync());
+        Assert.EndsWith("text=still%20here", await bob.ReadLineAsync());
+    }
+
+    [Fact]
+    public async Task ConfigRelaysHeaderToSubscribersOfThatSid()
+    {
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+
+        // QOV-S §2.1: the file header rides CONFIG (base64) to subscribers.
+        await alice.SendLineAsync("CONFIG sid=3 data=cXZvZg==");
+        Assert.Equal("CONFIG sid=3 data=cXZvZg==", await bob.ReadLineAsync());
     }
 
     [Fact]

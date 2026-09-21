@@ -75,6 +75,9 @@ export const Verbs = {
   keyframeReq(sid: number): string {
     return `KEYFRAMEREQ sid=${sid}`;
   },
+  config(sid: number, base64: string): string {
+    return `CONFIG sid=${sid} data=${base64}`;
+  },
   report(sid: number, loss: number, rttUs: number, bufMs: number): string {
     return `REPORT sid=${sid} loss=${fmt(loss)} rtt=${rttUs} buf=${fmt(bufMs)}`;
   },
@@ -110,6 +113,7 @@ export type ServerEvent =
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'keyframe'; sid: number; frameId: number }
+  | { kind: 'config'; sid: number; base64: string }
   | { kind: 'token'; token: string }
   | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
   | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
@@ -171,6 +175,8 @@ export function parseServerLine(line: string): ServerEvent {
         sid: Number(parsed.args['sid'] ?? '0'),
         frameId: Number(parsed.args['frame_id'] ?? '0'),
       };
+    case 'CONFIG':
+      return { kind: 'config', sid: Number(parsed.args['sid'] ?? '0'), base64: parsed.args['data'] ?? '' };
     case 'PUBLISHED':
     case 'UNPUBLISHED': {
       const media = parsed.args['media'] === 'audio' ? 'audio' : 'video';

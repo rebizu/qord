@@ -25,7 +25,12 @@
 
   function mountPeerCanvas(node: HTMLDivElement, name: string) {
     const canvas = session.getPeerCanvas(name);
-    if (canvas) node.replaceChildren(canvas);
+    if (canvas) {
+      node.replaceChildren(canvas);
+      // The session canvas doubles as the render target; binding triggers
+      // the subscription (and the keyframe-gated decode) for this peer.
+      session.bindVideoCanvas(name, canvas);
+    }
     return { destroy() { /* canvas ownership stays with the session */ } };
   }
 

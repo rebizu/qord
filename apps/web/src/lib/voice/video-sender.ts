@@ -70,8 +70,10 @@ export class VideoSender {
   }
 
   async start(): Promise<void> {
+    // 320×240 @ ~15 fps: the JS QOV encoder at conference-call resolution —
+    // dual-rung (2× encode) stays inside browser-tab budgets.
     this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, frameRate: 30 },
+      video: { width: 320, height: 240, frameRate: 15 },
       audio: false,
     });
     const video = document.createElement('video');
@@ -80,8 +82,8 @@ export class VideoSender {
     await video.play();
     this.video = video;
 
-    const w = video.videoWidth || 640;
-    const h = video.videoHeight || 480;
+    const w = video.videoWidth || 320;
+    const h = video.videoHeight || 240;
     const rung2 = {
       w: Math.min(RUNG2_W, w),
       h: Math.round((Math.min(RUNG2_W, w) * h) / w),
@@ -102,12 +104,19 @@ export class VideoSender {
     };
 
     this.running = true;
-    const loop = () => {
+    // Timer-driven (not rAF): background tabs pause rAF, killing the stream
+    // for everyone else; intervals keep ticking (throttled to ~1 fps by the
+    // browser when hidden, which still serves keyframe keepalives).
+    const minFrameMs = 66;
+    let lastPush = -Infinity;
+    this.rafId = window.setInterval(() => {
       if (!this.running) return;
-      this.router.push(performance.now());
-      this.rafId = requestAnimationFrame(loop);
-    };
-    this.rafId = requestAnimationFrame(loop);
+      const now = performance.now();
+      if (now - lastPush >= minFrameMs) {
+        lastPush = now;
+        this.router.push(now);
+      }
+    }, minFrameMs);
   }
 
   private async openRung(sid: number, width: number, height: number): Promise<RungPipeline> {
@@ -126,10 +135,9 @@ export class VideoSender {
     });
     encoder.onChunk = (chunk) => stream.sendChunk(chunk, false);
 
-    // The QOV file header rides the rung's media stream first; the receiver
-    // initializes its streaming decoder from it (call.ts acceptHeader).
-    const header = encoder.headerBytes();
-    this.connection.sendMedia(writeVideoEnvelope(sid, header));
+    // QOV-S §2.1: the file header rides the CONTROL channel as CONFIG
+    // (base64) — re-sent on every keyframe so late subscribers initialize.
+    this.connection.send(Verbs.config(sid, btoa(String.fromCharCode(...encoder.headerBytes()))));
 
     return {
       sid,
@@ -144,7 +152,7 @@ export class VideoSender {
   }
 
   private sendHeader(pipeline: RungPipeline): void {
-    this.connection.sendMedia(writeVideoEnvelope(pipeline.sid, pipeline.encoder.headerBytes()));
+    this.connection.send(Verbs.config(pipeline.sid, btoa(String.fromCharCode(...pipeline.encoder.headerBytes()))));
   }
 
   private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
@@ -165,7 +173,7 @@ export class VideoSender {
 
   async stop(): Promise<void> {
     this.running = false;
-    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    if (this.rafId !== null) clearInterval(this.rafId);
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = null;
     this.video = null;

@@ -245,6 +245,25 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 }
                 break;
 
+            case SfuVerbs.Config:
+                // Publisher announces its QOV file header for a rung
+                // (QOV-S §2.1): relayed to that sid's subscribers so late
+                // joiners can initialize their decoder.
+                RequireAuthenticated();
+                var cfgSid = byte.Parse(RequireArg(control, "sid"));
+                var cfgData = RequireArg(control, "data");
+                var cfgRoom = Room();
+                if (cfgRoom.TryGetPublication(cfgSid, out var cfgPub) && cfgPub is not null
+                    && cfgPub.Publisher == this)
+                {
+                    foreach (var subscriber in cfgPub.Subscribers.ToList())
+                    {
+                        if (subscriber is WebSocketSession ws)
+                            _ = SafeSendLineAsync(ws, SfuLines.Config(cfgSid, cfgData));
+                    }
+                }
+                break;
+
             case SfuVerbs.Report:
                 RequireAuthenticated();
                 var repSid = byte.Parse(RequireArg(control, "sid"));
