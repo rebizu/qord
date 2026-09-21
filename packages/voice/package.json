@@ -1,0 +1,17 @@
+{
+  "name": "@qord/voice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node-testable voice logic: DTX RMS gate, loss simulator, speaking-state announcer. Browser glue (capture/decode) lives in apps/web.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "esbuild test/voice.test.ts --bundle --platform=node --format=cjs --outfile=test/voice.test.cjs --log-level=warning && node test/voice.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}
