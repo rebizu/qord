@@ -311,6 +311,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         await SendLineAsync(SfuLines.Members(members.Select(m => m.Name)), ct);
         foreach (var m in members)
             await SendLineAsync(SfuLines.Presence(m.Name, m.Presence.Muted, m.Presence.Deafened), ct);
+        await SendLineAsync(SfuLines.Pubs(room.PublicationSnapshot()), ct);
     }
 
     private async ValueTask ReplayHistoryAsync(CancellationToken ct)

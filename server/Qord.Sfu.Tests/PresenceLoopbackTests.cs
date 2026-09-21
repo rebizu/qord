@@ -43,6 +43,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
+        Assert.StartsWith("PUBS entries=", await ReadLineAsync(ws));
     }
 
     private static async Task SendLineAsync(WebSocket ws, string line)
@@ -84,6 +85,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var members = await ReadLineAsync(alice);
         Assert.Equal("MEMBERS names=alice", members);
         Assert.StartsWith("PRESENCE name=alice", await ReadLineAsync(alice));
+        Assert.Equal("PUBS entries=", await ReadLineAsync(alice)); // no publications yet
     }
 
     [Fact]
@@ -114,6 +116,9 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var presenceLines = new[] { await ReadLineAsync(bob), await ReadLineAsync(bob) };
         Assert.Contains(presenceLines, l => l == "PRESENCE name=alice muted=true deafened=false");
         Assert.Contains(presenceLines, l => l.StartsWith("PRESENCE name=bob muted=false deafened=false"));
+
+        var pubs = await ReadLineAsync(bob);
+        Assert.StartsWith("PUBS entries=", pubs);
     }
 
     [Fact]

@@ -95,6 +95,7 @@ export type ServerEvent =
   | { kind: 'left'; name: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string }
   | { kind: 'members'; names: string[] }
+  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio' }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'token'; token: string }
@@ -123,6 +124,20 @@ export function parseServerLine(line: string): ServerEvent {
       const raw = parsed.args['names'] ?? '';
       const names = raw.length === 0 ? [] : raw.split(',').map(decodeArg);
       return { kind: 'members', names };
+    }
+    case 'PUBS': {
+      const raw = parsed.args['entries'] ?? '';
+      const entries = raw.length === 0
+        ? []
+        : raw.split(',').map((entry) => {
+            const [name, sid, media] = entry.split(':');
+            return {
+              name: decodeArg(name ?? ''),
+              sid: Number(sid ?? '0'),
+              media: media === 'audio' ? ('audio' as const) : ('video' as const),
+            };
+          });
+      return { kind: 'pubs', entries };
     }
     case 'PRESENCE': {
       return {

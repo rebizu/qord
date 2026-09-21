@@ -72,6 +72,9 @@ function main(): number {
   check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
   const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');
   check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio', 'parse PUBLISHED');
+  const pubs = parseServerLine('PUBS entries=alice:3:audio,bob:4:video');
+  check(pubs.kind === 'pubs' && pubs.entries.length === 2 && pubs.entries[0].name === 'alice' && pubs.entries[1].sid === 4,
+    'parse PUBS');
 
   // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
   const header: import('../src/envelope').QovpHeader = {

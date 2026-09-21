@@ -42,6 +42,7 @@ public class ChatLoopbackTests : IAsyncDisposable
         var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
+        Assert.StartsWith("PUBS entries=", await ReadLineAsync(ws));
     }
 
     private static async Task SendLineAsync(WebSocket ws, string line)

@@ -175,6 +175,17 @@ public sealed class Room
         }
     }
 
+    /// <summary>Snapshot of live publications (for the PUBS backfill line).</summary>
+    public List<(string Name, byte Sid, SfuMedia Media)> PublicationSnapshot()
+    {
+        lock (_gate)
+        {
+            return _publications.Values
+                .Select(p => (Name: p.Publisher.Name, Sid: p.Sid, Media: p.Media))
+                .ToList();
+        }
+    }
+
     /// <summary>Snapshot of member names with presence, in join order
     /// (drives the MEMBERS + PRESENCE backfill after AUTH).</summary>
     public List<(string Name, PresenceState Presence)> MemberPresence()

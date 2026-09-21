@@ -14,6 +14,7 @@ public static class SfuVerbs
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
+    public const string Pubs = "PUBS";
     public const string Presence = "PRESENCE";
     public const string Speaking = "SPEAKING";
     public const string Bye = "BYE";
@@ -75,6 +76,11 @@ public static class SfuLines
 
     public static string Unpublished(string name, byte sid, SfuMedia media)
         => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}";
+
+    /// <summary>Existing publications, "name:sid:media" entries comma-joined
+    /// (name escaped; sid/media contain no separators). Backfill line.</summary>
+    public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media)> publications)
+        => $"PUBS entries={string.Join(",", publications.Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}"))}";
 
     /// <summary>All current members, escaped and comma-joined.</summary>
     public static string Members(IEnumerable<string> names)
