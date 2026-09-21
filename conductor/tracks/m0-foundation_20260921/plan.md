@@ -25,7 +25,7 @@ checkpoints, git notes). All paths repo-relative.
     **Command:** `npm run selftest` must exit 0.
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: SFU skeleton — framing, rooms, tokens (C# / net10.0, TDD)
+## Phase 2: SFU skeleton — framing, rooms, tokens (C# / net10.0, TDD) [checkpoint: 1118dec]
 
 - [~] Task: Write failing xUnit tests for control-line framing + envelope framing
   - `Qord.Sfu.Tests`: verb parse/serialize for `JOIN/AUTH/PUBLISH/UNPUBLISH/
@@ -43,7 +43,7 @@ checkpoints, git notes). All paths repo-relative.
   - `Qord.Sfu/Rooms/`, `Qord.Sfu/Auth/`, `Qord.Sfu/Sessions/`; in-memory
     registries behind interfaces (SQLite persistence lands with chat in
     Phase 3); Kestrel host with `app.UseWebSockets()` wiring it together.
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Text chat persisted + web client shell + M0 gate
 
