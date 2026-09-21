@@ -1,0 +1,5 @@
+Phase 3 (M1) receive path + UI + keybinds
+- receiver.ts / voiceSession.ts / VoicePanel.svelte / Chat.svelte integration; PlaybackClock node-tested; media event on SfuConnection; TDZ + duplicate-decl bugs fixed during build.
+- Presence echo semantics: PRESENCE relays to sender too (documented in tests).
+Tests: pnpm -r test GREEN (voice/protocol/selftest), dotnet test 62/62, web build clean.
+Commit: eeb7743
