@@ -4,7 +4,7 @@ Track: m2-video_20260921 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Protocol + server — REPORT merge, KEYFRAME tracking, token bucket
+## Phase 1: Protocol + server — REPORT merge, KEYFRAME tracking, token bucket [checkpoint: 385667e]
 
 - [x] Task: Write failing xUnit tests for REPORT merge + relay
   - `REPORT sid=… loss=… rtt=… buf=…` (auth'd) accepted from subscribers; SFU
