@@ -44,11 +44,31 @@ public class ControlLineFramingTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("JOIN")]
-    public void RejectsEmptyVerbOrMissingArgs(string text)
+    public void RejectsEmptyLine(string text)
     {
-        // JOIN with no room (or an empty line) is not a valid control line.
         Assert.Throws<ControlLineFormatException>(() => ControlLine.Parse(text));
+    }
+
+    [Fact]
+    public void BareVerbIsLegalAtTheGenericLayer()
+    {
+        // "BYE" has no arguments; per-verb strictness lives in typed parsers.
+        Assert.Equal("BYE", ControlLine.Parse("BYE").Verb);
+    }
+
+    [Fact]
+    public void TypedJoinRequiresExactlyOneRoom()
+    {
+        Assert.Throws<ControlLineFormatException>(() => SfuJoin.Parse(ControlLine.Parse("JOIN")));
+        Assert.Equal(("general", "alice"), SfuJoin.Parse(ControlLine.Parse("JOIN general name=alice")));
+        Assert.Equal(("general", (string?)null), SfuJoin.Parse(ControlLine.Parse("JOIN general")));
+    }
+
+    [Fact]
+    public void TypedAuthRequiresExactlyOneToken()
+    {
+        Assert.Throws<ControlLineFormatException>(() => SfuAuth.Parse(ControlLine.Parse("AUTH")));
+        Assert.Equal("tok_abc", SfuAuth.Parse(ControlLine.Parse("AUTH tok_abc")));
     }
 
     [Fact]

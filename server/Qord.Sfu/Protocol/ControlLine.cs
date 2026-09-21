@@ -58,7 +58,11 @@ public sealed class ControlLine
         }
 
         if (positional.Count == 0 && args.Count == 0)
-            throw new ControlLineFormatException($"verb '{verb}' has no arguments");
+        {
+            // A bare verb ("BYE") is legal; per-verb argument requirements are
+            // enforced by the typed parsers, not the generic grammar.
+            return new ControlLine(verb, positional, args);
+        }
 
         return new ControlLine(verb, positional, args);
     }

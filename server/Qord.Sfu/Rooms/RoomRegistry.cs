@@ -1,0 +1,71 @@
+namespace Qord.Sfu.Rooms;
+
+/// <summary>Registry of live rooms. Rooms are created on first join and
+/// removed when their last member leaves.</summary>
+public sealed class RoomRegistry
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Room> _rooms = new(StringComparer.Ordinal);
+
+    /// <summary>Fan these through to room members as server→client lines.</summary>
+    public event Action<RoomEvent>? Event;
+
+    public Room Join(ISfuSession session, string roomName)
+    {
+        if (string.IsNullOrWhiteSpace(roomName))
+            throw new ArgumentException("room name required", nameof(roomName));
+
+        lock (_gate)
+        {
+            if (session.RoomName is not null)
+                throw new InvalidOperationException(
+                    $"session '{session.Name}' is already in room '{session.RoomName}'");
+
+            if (!_rooms.TryGetValue(roomName, out var room))
+            {
+                room = new Room(roomName);
+                room.Event += e => Event?.Invoke(e);
+                _rooms[roomName] = room;
+            }
+
+            room.Add(session);
+            session.RoomName = roomName;
+            return room;
+        }
+    }
+
+    public void Leave(ISfuSession session)
+    {
+        if (session.RoomName is null)
+            return;
+
+        lock (_gate)
+        {
+            if (!_rooms.TryGetValue(session.RoomName, out var room))
+            {
+                session.RoomName = null;
+                return;
+            }
+
+            room.UnpublishAllInternal(session);
+            room.Remove(session);
+            session.RoomName = null;
+            if (room.Members.Count == 0)
+                _rooms.Remove(room.Name);
+        }
+    }
+
+    public bool TryGetRoom(string roomName, out Room? room)
+    {
+        lock (_gate)
+        {
+            if (_rooms.TryGetValue(roomName, out var r))
+            {
+                room = r;
+                return true;
+            }
+            room = null;
+            return false;
+        }
+    }
+}

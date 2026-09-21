@@ -1,0 +1,205 @@
+using Qord.Sfu.Protocol;
+
+namespace Qord.Sfu.Rooms;
+
+public enum RoomEventKind
+{
+    MemberJoined,
+    MemberLeft,
+    Published,
+    Unpublished,
+    Subscribed,
+    Unsubscribed,
+}
+
+/// <summary>Fan-out state change inside one room. The session layer turns
+/// these into server→client control lines.</summary>
+public readonly record struct RoomEvent(
+    RoomEventKind Kind,
+    string Room,
+    string MemberName,
+    byte Sid = 0,
+    SfuMedia Media = SfuMedia.Video);
+
+/// <summary>One publication: a sid a member sends on, with its media type
+/// and the set of subscribers (handoff §2: publish once, copy per subscriber).</summary>
+public sealed class Publication
+{
+    private readonly List<Subscription> _subscriptions = new();
+
+    private Publication(ISfuSession publisher, byte sid, SfuMedia media)
+    {
+        Publisher = publisher;
+        Sid = sid;
+        Media = media;
+    }
+
+    public ISfuSession Publisher { get; }
+    public byte Sid { get; }
+    public SfuMedia Media { get; }
+    public IReadOnlyList<Subscription> Subscriptions => _subscriptions;
+    public IEnumerable<ISfuSession> Subscribers => _subscriptions.Select(s => s.Session);
+
+    public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media)
+        => new(publisher, sid, media);
+
+    public void AddSubscriber(ISfuSession session, RungSelection rung)
+    {
+        if (_subscriptions.Any(s => s.Session == session))
+            throw new InvalidOperationException($"session '{session.Name}' already subscribes sid {Sid}");
+        _subscriptions.Add(new Subscription(session, rung));
+    }
+
+    public bool RemoveSubscriber(ISfuSession session)
+    {
+        var sub = _subscriptions.FirstOrDefault(s => s.Session == session);
+        return sub.Session != null && _subscriptions.Remove(sub);
+    }
+}
+
+/// <summary>A subscriber's attachment to one publication. Rung selection is
+/// recorded in M0; the rung picker consumes it from M2 on (v1: 2 rungs).</summary>
+public readonly record struct Subscription(ISfuSession Session, RungSelection Rung);
+
+/// <summary>One room: members, publications per sid, subscriptions. Thread-safe
+/// via a single lock — conference-room scale makes this a non-issue and keeps
+/// fan-out state coherent.</summary>
+public sealed class Room
+{
+    private readonly object _gate = new();
+    private readonly List<ISfuSession> _members = new();
+    private readonly Dictionary<byte, Publication> _publications = new();
+
+    internal Room(string name) => Name = name;
+
+    public string Name { get; }
+
+    public IReadOnlyList<ISfuSession> Members
+    {
+        get { lock (_gate) return _members.ToList(); }
+    }
+
+    public event Action<RoomEvent>? Event;
+
+    public void Publish(ISfuSession session, byte sid, SfuMedia media)
+    {
+        lock (_gate)
+        {
+            RequireMember(session);
+            if (_publications.ContainsKey(sid))
+                throw new InvalidOperationException($"sid {sid} already published in '{Name}'");
+            _publications[sid] = Publication.Create(session, sid, media);
+            Event?.Invoke(new RoomEvent(RoomEventKind.Published, Name, session.Name, sid, media));
+        }
+    }
+
+    public void Unpublish(ISfuSession session, byte sid)
+    {
+        lock (_gate)
+        {
+            var pub = RequirePublication(session, sid);
+            if (pub.Publisher != session)
+                throw new InvalidOperationException($"session '{session.Name}' does not own sid {sid}");
+            _publications.Remove(sid);
+            Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, sid, pub.Media));
+        }
+    }
+
+    /// <summary>Removes every publication a session owns (on leave/disconnect).</summary>
+    public List<Publication> UnpublishAll(ISfuSession session)
+    {
+        lock (_gate)
+        {
+            var removed = _publications.Values
+                .Where(p => p.Publisher == session)
+                .ToList();
+            foreach (var pub in removed)
+            {
+                _publications.Remove(pub.Sid);
+                Event?.Invoke(new RoomEvent(RoomEventKind.Unpublished, Name, session.Name, pub.Sid, pub.Media));
+            }
+            return removed;
+        }
+    }
+
+    public void Subscribe(ISfuSession session, byte sid, RungSelection rung)
+    {
+        lock (_gate)
+        {
+            RequireMember(session);
+            var pub = _publications.TryGetValue(sid, out var p)
+                ? p
+                : throw new InvalidOperationException($"sid {sid} is not published in '{Name}'");
+            pub.AddSubscriber(session, rung);
+            Event?.Invoke(new RoomEvent(RoomEventKind.Subscribed, Name, session.Name, sid, pub.Media));
+        }
+    }
+
+    public void Unsubscribe(ISfuSession session, byte sid)
+    {
+        lock (_gate)
+        {
+            if (!_publications.TryGetValue(sid, out var pub))
+                return;
+            if (pub.RemoveSubscriber(session))
+                Event?.Invoke(new RoomEvent(RoomEventKind.Unsubscribed, Name, session.Name, sid, pub.Media));
+        }
+    }
+
+    public Publication? FindPublication(byte sid)
+    {
+        lock (_gate)
+        {
+            return _publications.TryGetValue(sid, out var pub) ? pub : null;
+        }
+    }
+
+    public bool TryGetPublication(byte sid, out Publication? pub)
+    {
+        lock (_gate)
+        {
+            if (_publications.TryGetValue(sid, out var p))
+            {
+                pub = p;
+                return true;
+            }
+            pub = null;
+            return false;
+        }
+    }
+
+    internal void Add(ISfuSession session)
+    {
+        lock (_gate)
+        {
+            _members.Add(session);
+            Event?.Invoke(new RoomEvent(RoomEventKind.MemberJoined, Name, session.Name));
+        }
+    }
+
+    internal bool Remove(ISfuSession session)
+    {
+        lock (_gate)
+        {
+            foreach (var pub in _publications.Values)
+                pub.RemoveSubscriber(session);
+            var removed = _members.Remove(session);
+            if (removed)
+                Event?.Invoke(new RoomEvent(RoomEventKind.MemberLeft, Name, session.Name));
+            return removed;
+        }
+    }
+
+    internal List<Publication> UnpublishAllInternal(ISfuSession session) => UnpublishAll(session);
+
+    private void RequireMember(ISfuSession session)
+    {
+        if (!_members.Contains(session))
+            throw new InvalidOperationException($"session '{session.Name}' is not a member of '{Name}'");
+    }
+
+    private Publication RequirePublication(ISfuSession session, byte sid)
+        => _publications.TryGetValue(sid, out var pub)
+            ? pub
+            : throw new InvalidOperationException($"sid {sid} is not published in '{Name}'");
+}

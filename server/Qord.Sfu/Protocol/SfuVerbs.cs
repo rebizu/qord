@@ -31,9 +31,19 @@ public enum RungSelection
 }
 
 /// <summary>Line builders for the SFU verb set. Kept symmetrical with the TS
-/// side in packages/protocol (golden-transcript tested).</summary>
+/// side in packages/protocol (golden-transcript tested). Server→client event
+/// lines included; free-text k=v values are URI-escaped so the line grammar
+/// stays space-separated.</summary>
 public static class SfuLines
 {
+    public static string Ok() => "OK";
+
+    public static string Error(string reason) => $"ERR reason={Uri.EscapeDataString(reason)}";
+
+    public static string Joined(string name) => $"JOINED name={Uri.EscapeDataString(name)}";
+
+    public static string Left(string name) => $"LEFT name={Uri.EscapeDataString(name)}";
+
     public static string Join(string room) => $"JOIN {room}";
 
     public static string Auth(string token) => $"AUTH {token}";
@@ -72,6 +82,38 @@ public readonly struct SubscribeRequest
 /// <summary>Typed parsers for the SFU verb set. Structural rules the generic
 /// layer cannot know (how many positionals a verb takes, which keys are legal)
 /// live here.</summary>
+public static class SfuJoin
+{
+    public static (string Room, string? Name) Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.Join)
+            throw new ControlLineFormatException($"not a JOIN line: '{line.Verb}'");
+        if (line.Positional.Count != 1)
+            throw new ControlLineFormatException("JOIN requires exactly one room name");
+
+        string? name = null;
+        if (line.Args.TryGetValue("name", out var raw))
+        {
+            if (raw.Length == 0)
+                throw new ControlLineFormatException("JOIN name must not be empty");
+            name = raw;
+        }
+        return (line.Positional[0], name);
+    }
+}
+
+public static class SfuAuth
+{
+    public static string Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.Auth)
+            throw new ControlLineFormatException($"not an AUTH line: '{line.Verb}'");
+        if (line.Positional.Count != 1)
+            throw new ControlLineFormatException("AUTH requires exactly one token");
+        return line.Positional[0];
+    }
+}
+
 public static class SfuSubscribe
 {
     public static SubscribeRequest Parse(ControlLine line)

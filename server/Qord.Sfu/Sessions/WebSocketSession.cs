@@ -1,0 +1,279 @@
+using System.Net.WebSockets;
+using Qord.Sfu.Auth;
+using Qord.Sfu.Protocol;
+using Qord.Sfu.Rooms;
+
+namespace Qord.Sfu.Sessions;
+
+/// <summary>
+/// One WebSocket connection: text frames carry control lines, binary frames
+/// carry media envelopes. Fan-out is envelope-copy only — the SFU reads the
+/// 20-byte QOVP header, never the payload (handoff §2).
+/// WebSocket message boundaries do the carrier's framing, so the control
+/// reader splits on '\n' and the media path treats one binary message as one
+/// envelope; a Pipelines line reader returns for a raw-TCP/datagram carrier.
+/// </summary>
+public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
+{
+    private readonly WebSocket _socket;
+    private readonly ITokenStore _tokens;
+    private readonly RoomRegistry _rooms;
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
+    private readonly byte[] _recvBuffer = new byte[128 * 1024];
+
+    public WebSocketSession(WebSocket socket, ITokenStore tokens, RoomRegistry rooms)
+    {
+        _socket = socket;
+        _tokens = tokens;
+        _rooms = rooms;
+        Name = "anon";
+    }
+
+    public string Name { get; set; }
+
+    public string? RoomName { get; set; }
+
+    public bool Joined { get; private set; }
+
+    public bool Authenticated { get; private set; }
+
+    public async Task RunAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested && _socket.State == WebSocketState.Open)
+            {
+                var result = await _socket.ReceiveAsync(new ArraySegment<byte>(_recvBuffer), ct);
+                if (result.MessageType == WebSocketMessageType.Close)
+                    break;
+
+                if (result.MessageType == WebSocketMessageType.Text)
+                    await HandleTextAsync(ReceiveBuffer(result), ct);
+                else
+                    await HandleBinaryAsync(ReceiveBuffer(result));
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // host shutdown — fall through to cleanup
+        }
+        catch (WebSocketException)
+        {
+            // abrupt client disconnect — fall through to cleanup
+        }
+        finally
+        {
+            _rooms.Leave(this);
+        }
+    }
+
+    private ArraySegment<byte> ReceiveBuffer(WebSocketReceiveResult result)
+        => new(_recvBuffer, 0, result.Count);
+
+    private async ValueTask HandleTextAsync(ArraySegment<byte> segment, CancellationToken ct)
+    {
+        var text = System.Text.Encoding.UTF8.GetString(segment.Array!, segment.Offset, segment.Count);
+        foreach (var rawLine in text.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r');
+            if (line.Length == 0)
+                continue;
+            await HandleControlAsync(line, ct);
+        }
+    }
+
+    private async ValueTask HandleControlAsync(string line, CancellationToken ct)
+    {
+        ControlLine control;
+        try
+        {
+            control = ControlLine.Parse(line);
+        }
+        catch (ControlLineFormatException ex)
+        {
+            await SendLineAsync(SfuLines.Error($"bad line: {ex.Message}"), ct);
+            return;
+        }
+
+        try
+        {
+            await RouteControlAsync(control, ct);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ControlLineFormatException or ArgumentException)
+        {
+            await SendLineAsync(SfuLines.Error(ex.Message), ct);
+        }
+    }
+
+    private async ValueTask RouteControlAsync(ControlLine control, CancellationToken ct)
+    {
+        switch (control.Verb)
+        {
+            case SfuVerbs.Join:
+                RequireNotJoined();
+                var (roomName, displayName) = SfuJoin.Parse(control);
+                if (displayName is not null)
+                    Name = displayName;
+                _rooms.Join(this, roomName);
+                Joined = true;
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Auth:
+                RequireJoined();
+                var token = SfuAuth.Parse(control);
+                Authenticated = _tokens.Validate(token, RoomName!);
+                await SendLineAsync(Authenticated
+                    ? SfuLines.Ok()
+                    : SfuLines.Error("invalid token"), ct);
+                break;
+
+            case SfuVerbs.Publish:
+                RequireAuthenticated();
+                var pubSid = ParseSid(control);
+                var media = control.Positional.Count > 1 && control.Positional[1] == "audio"
+                    ? SfuMedia.Audio
+                    : SfuMedia.Video;
+                Room().Publish(this, pubSid, media);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Unpublish:
+                RequireAuthenticated();
+                var unpubSid = ParseSid(control);
+                Room().Unpublish(this, unpubSid);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Subscribe:
+                RequireAuthenticated();
+                var sub = SfuSubscribe.Parse(control);
+                Room().Subscribe(this, sub.Sid, sub.Rung);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Unsubscribe:
+                RequireAuthenticated();
+                Room().Unsubscribe(this, ParseSid(control));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Keyframe:
+                // M0: acknowledged, not forwarded. M2 wires the ≤1/s token
+                // bucket and admission gating (handoff §2 job 4).
+                RequireAuthenticated();
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Pong:
+                break;
+
+            case SfuVerbs.Bye:
+                await SendLineAsync(SfuLines.Ok(), ct);
+                _rooms.Leave(this);
+                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "BYE", ct);
+                break;
+
+            default:
+                await SendLineAsync(SfuLines.Error($"unknown verb '{control.Verb}'"), ct);
+                break;
+        }
+    }
+
+    private ValueTask HandleBinaryAsync(ArraySegment<byte> segment)
+    {
+        RequireAuthenticated();
+        if (!MediaEnvelope.TryRead(segment, out var envelope))
+            return ValueTask.CompletedTask; // undecodable media is dropped, never parsed further
+
+        var room = _rooms.TryGetRoom(RoomName!, out var r) ? r : null;
+        if (room is null || !room.TryGetPublication(envelope.Sid, out var pub) || pub is null)
+            return ValueTask.CompletedTask;
+        if (pub.Publisher != this)
+            return ValueTask.CompletedTask; // only the publisher injects a sid's stream
+
+        // Fan-out copies the whole envelope (prefix + QOVP + payload) as-is.
+        return ForwardAsync(segment, pub, CancellationToken.None);
+    }
+
+    private async ValueTask ForwardAsync(ArraySegment<byte> envelope, Publication pub, CancellationToken ct)
+    {
+        foreach (var subscriber in pub.Subscribers.ToList())
+        {
+            if (subscriber is WebSocketSession ws && !ReferenceEquals(ws, this))
+                await ws.SendBinaryAsync(envelope, ct);
+        }
+    }
+
+    public async Task SendLineAsync(string line, CancellationToken ct = default)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(line + "\n");
+        await SendAsync(bytes, WebSocketMessageType.Text, ct);
+    }
+
+    public async Task SendBinaryAsync(ArraySegment<byte> envelope, CancellationToken ct = default)
+        => await SendAsync(envelope, WebSocketMessageType.Binary, ct);
+
+    private async Task SendAsync(byte[] bytes, WebSocketMessageType type, CancellationToken ct)
+        => await SendAsync(new ArraySegment<byte>(bytes), type, ct);
+
+    private async Task SendAsync(ArraySegment<byte> segment, WebSocketMessageType type, CancellationToken ct)
+    {
+        await _sendGate.WaitAsync(ct);
+        try
+        {
+            await _socket.SendAsync(segment, type, endOfMessage: true, ct);
+        }
+        finally
+        {
+            _sendGate.Release();
+        }
+    }
+
+    private Room Room()
+        => _rooms.TryGetRoom(RoomName!, out var room) && room is not null
+            ? room
+            : throw new InvalidOperationException($"room '{RoomName}' is gone");
+
+    private void RequireNotJoined()
+    {
+        if (Joined)
+            throw new InvalidOperationException("already joined a room");
+    }
+
+    private void RequireJoined()
+    {
+        if (!Joined)
+            throw new InvalidOperationException("JOIN a room first");
+    }
+
+    private void RequireAuthenticated()
+    {
+        RequireJoined();
+        if (!Authenticated)
+            throw new InvalidOperationException("AUTH required");
+    }
+
+    private static byte ParseSid(ControlLine control)
+    {
+        if (control.Positional.Count < 1 || !byte.TryParse(control.Positional[0], out var sid))
+            throw new ControlLineFormatException("valid sid required");
+        return sid;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _rooms.Leave(this);
+        _sendGate.Dispose();
+        if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        {
+            try
+            {
+                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "server closing", CancellationToken.None);
+            }
+            catch (WebSocketException)
+            {
+            }
+        }
+    }
+}
