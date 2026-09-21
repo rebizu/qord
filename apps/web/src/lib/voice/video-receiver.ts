@@ -44,6 +44,8 @@ interface SidState {
   packetsSeen: number;
   packetsDropped: number;
   bytesSinceReport: number;
+  /** Packets held until the CONFIG header initializes the decoder. */
+  pending: Uint8Array[];
 }
 
 export class VideoReceiver {
@@ -79,6 +81,7 @@ export class VideoReceiver {
       packetsSeen: 0,
       packetsDropped: 0,
       bytesSinceReport: 0,
+      pending: [],
     };
     state.receiver.start();
     this.sids.set(sid, state);
@@ -129,6 +132,10 @@ export class VideoReceiver {
       this.initDecoder(state, header);
     } catch {
       // malformed base64 from the wire — ignore, keep rendering gated
+      return;
+    }
+    for (const packet of state.pending.splice(0)) {
+      state.receiver.handlePacket(packet);
     }
   }
 
@@ -164,7 +171,15 @@ export class VideoReceiver {
       state.packetsDropped++;
       return;
     }
-    if (!state.decoder) return; // CONFIG (header) not yet received
+    if (!state.decoder) {
+      // CONFIG (header) not yet seen: hold packets in wire order so the
+      // reassembler never sees an artificial gap once playback starts.
+      // Dropping them here would orphan the in-flight frame's fragments
+      // and stall the stream until a keyframe happens to re-sync.
+      state.pending.push(bytes.subarray(2));
+      if (state.pending.length > 512) state.pending.shift();
+      return;
+    }
     state.receiver.handlePacket(bytes.subarray(2));
   }
 
@@ -191,19 +206,25 @@ export class VideoReceiver {
   }
 
   private async decodeNext(state: SidState): Promise<void> {
-    if (!state.decoder) return;
+    if (!state.decoder || state.decoder.width === 0) return; // header not parsed yet
     // Live sources grow their frame index explicitly (call.ts pattern);
     // extendIndex stops at the trailing partial chunk on its own.
     await state.decoder.extendIndex();
     while (state.nextFrame < state.decoder.frameCount) {
       const index = state.nextFrame++;
       if (!state.gate.canRender()) continue; // mid-GOP: skip until a keyframe
-      const frame = await state.decoder.decodeFrame(index);
-      state.ctx.putImageData(
-        new ImageData(frame.pixels, state.decoder.width, state.decoder.height),
-        0, 0,
-      );
-      state.peer.stats.framesRendered++;
+      try {
+        const frame = await state.decoder.decodeFrame(index);
+        if (!frame) continue;
+        state.ctx.putImageData(
+          new ImageData(frame.pixels, state.decoder.width, state.decoder.height),
+          0, 0,
+        );
+        state.peer.stats.framesRendered++;
+      } catch {
+        // A P-frame whose reference was skipped at mid-GOP join cannot
+        // decode; drop it and re-sync at the next keyframe.
+      }
     }
   }
 

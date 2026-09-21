@@ -111,23 +111,25 @@ function main(): number {
         dumped++;
         console.log('[pkt]', bytes.length, 'B, magic:', String.fromCharCode(bytes[2], bytes[3], bytes[4], bytes[5]), 'ver:', bytes[6], 'type:', bytes[7], 'frag:', bytes[2+14], bytes[2+16]);
       }
-      const packet = bytes.subarray(2);
-      if (!state.decoder) {
-        if (packet.length >= 4 && packet[0] === 0x71 && packet[1] === 0x6f && packet[2] === 0x76 && packet[3] === 0x66) {
-          state.buffer.set(packet, 0);
-          state.writePos = packet.length;
-          const source = {
-            read: async (offset: number, length: number) => state.buffer.subarray(offset, offset + length),
-            isAvailable: (offset: number, length: number) => offset + length <= state.writePos,
-            getSize: () => null,
-            getLoadedSize: () => state.writePos,
-          };
-          state.decoder = new QovStreamingDecoder(source);
-          void state.decoder.parseHeader();
-        }
-        return;
-      }
-      state.receiver.handlePacket(packet);
+      state.receiver.handlePacket(bytes.subarray(2));
+    });
+
+    // QOV-S §2.1: the file header rides the CONTROL channel as CONFIG
+    // (base64), re-sent every keyframe — media packets are always QOVP
+    // transport packets, never the raw header.
+    voice.events.add((ev) => {
+      if (ev.kind !== 'config' || ev.sid !== rung1Sid || state.decoder) return;
+      const header = Uint8Array.from(atob(ev.base64), (c) => c.charCodeAt(0));
+      state.buffer.set(header, 0);
+      state.writePos = header.length;
+      const source = {
+        read: async (offset: number, length: number) => state.buffer.subarray(offset, offset + length),
+        isAvailable: (offset: number, length: number) => offset + length <= state.writePos,
+        getSize: () => null,
+        getLoadedSize: () => state.writePos,
+      };
+      state.decoder = new QovStreamingDecoder(source);
+      void state.decoder.parseHeader();
     });
 
     voice.send(Verbs.subscribe(rung1Sid, 'auto'));

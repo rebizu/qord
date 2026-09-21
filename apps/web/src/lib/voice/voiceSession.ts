@@ -152,6 +152,8 @@ export class VoiceSession {
       this.master.connect(this.ctx.destination);
       this.receiver = new VoiceReceiver(connection, this.ctx, this.master);
       this.videoReceiver = new VideoReceiver(connection);
+      // Dev/debug hook: lets a console or driver inspect live stream state.
+      (window as unknown as { __qordSession?: VoiceSession }).__qordSession = this;
 
       // Publisher-chosen sid (handoff §2); the room may already hold our
       // pick, so retry on ERR until a free one is allocated.
@@ -210,7 +212,7 @@ export class VoiceSession {
       const rung2 = await this.publishMedia('video', 2);
       this.videoSender = new VideoSender(this.voiceConnection, { sids: [rung1, rung2] });
       await this.videoSender.start();
-      this.update({ cameraOn: true });
+      this.update({ cameraOn: true, error: '' });
     } catch (e) {
       this.update({ error: e instanceof Error ? e.message : String(e) });
       await this.cameraOff();

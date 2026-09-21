@@ -253,6 +253,10 @@ export class QovStreamingDecoder {
   // Frames known to the index (live sources: grows via extendIndex())
   get frameCount(): number { return this.totalFrames; }
 
+  // Stream dimensions from the parsed header (0 until parseHeader resolves)
+  get width(): number { return this.header?.width ?? 0; }
+  get height(): number { return this.header?.height ?? 0; }
+
   // Decoder state
   private index: QovRGBA[] = new Array(64);
   private prevPixel: QovRGBA = { r: 0, g: 0, b: 0, a: 255 };

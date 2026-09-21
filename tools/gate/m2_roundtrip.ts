@@ -116,6 +116,15 @@ async function main(): Promise<void> {
   check(decoded === decoder.frameCount, `every indexed frame decoded (${decoded}/${decoder.frameCount})`);
   check(worstError < 30, `decoded pixels track the source (worst MAE ${worstError.toFixed(1)} < 30)`);
 
+  // Regression: headerBytes() must return only the 24/32-byte header even
+  // after frames have grown the buffer (the per-keyframe CONFIG sender
+  // relies on this; the old sliceFrom(0) copy blew the stack in browsers).
+  const lateHeader = enc.headerBytes();
+  check(
+    (lateHeader.length === 24 || lateHeader.length === 32) && lateHeader[0] === 0x71,
+    `headerBytes() returns only the header after encoding (got ${lateHeader.length} B)`,
+  );
+
   console.log(failures === 0 ? 'VIDEO ROUND-TRIP GREEN' : `${failures} FAILURES`);
   process.exit(failures === 0 ? 0 : 1);
 }

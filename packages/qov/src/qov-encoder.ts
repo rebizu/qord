@@ -168,6 +168,21 @@ class GrowableBuffer {
     scan(this.currentChunk, this.currentPos);
     return out;
   }
+
+  // First `len` bytes, copied in O(len) no matter how much the buffer holds
+  copyHead(len: number): Uint8Array {
+    const out = new Uint8Array(Math.min(len, this.totalSize));
+    let filled = 0;
+    const scan = (buf: Uint8Array, avail: number) => {
+      if (filled >= out.length) return;
+      const take = Math.min(out.length - filled, avail);
+      out.set(buf.subarray(0, take), filled);
+      filled += take;
+    };
+    for (const chunk of this.chunks) scan(chunk, chunk.length);
+    if (filled < out.length) scan(this.currentChunk, this.currentPos);
+    return out;
+  }
 }
 
 export class QovEncoder {
@@ -539,10 +554,12 @@ export class QovEncoder {
   // v3.8: lossy DCT chunk payloads use the adaptive range coder (flag 0x08)
   private rangeCoding: boolean;
 
-  // The QOV file header bytes (24/32) — call right after writeHeader(),
-  // before any frame is encoded (QOV-S CONFIG payload, spec section 2.1).
+  // The QOV file header bytes (24, or 32 in lossy mode) — valid at any
+  // point in the stream, O(header) regardless of how much has been encoded
+  // (QOV-S CONFIG payload, spec section 2.1).
   public headerBytes(): Uint8Array {
-    return this.buffer.sliceFrom(0);
+    const size = this.header.version === QOV_VERSION_LOSSY ? 32 : 24;
+    return this.buffer.copyHead(size);
   }
 
   private emitChunk(start: number): void {

@@ -55,7 +55,7 @@
     <button type="button" onclick={onLeave}>leave</button>
   </header>
 
-  {#if state.status === 'error'}
+  {#if state.error}
     <p class="error" role="alert">{state.error}</p>
   {/if}
 

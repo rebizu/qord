@@ -38,6 +38,7 @@ interface RungPipeline {
   ctx: OffscreenCanvasRenderingContext2D;
   encoder: QovEncoder;
   stream: QovStreamSender;
+  headerBase64: string;
   headerSent: boolean;
 }
 
@@ -77,10 +78,17 @@ export class VideoSender {
   async start(): Promise<void> {
     // 320×240 @ ~15 fps: the JS QOV encoder at conference-call resolution —
     // dual-rung (2× encode) stays inside browser-tab budgets.
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 320, height: 240, frameRate: 15 },
-      audio: false,
-    });
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('camera unavailable: device access needs HTTPS or localhost');
+    }
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 320, height: 240, frameRate: 15 },
+        audio: false,
+      });
+    } catch (e) {
+      throw new Error(`camera: ${describeGumError(e)}`);
+    }
     const video = document.createElement('video');
     video.srcObject = this.stream;
     video.muted = true;
@@ -142,7 +150,8 @@ export class VideoSender {
 
     // QOV-S §2.1: the file header rides the CONTROL channel as CONFIG
     // (base64) — re-sent on every keyframe so late subscribers initialize.
-    this.connection.send(Verbs.config(sid, btoa(String.fromCharCode(...encoder.headerBytes()))));
+    const headerBase64 = toBase64(encoder.headerBytes());
+    this.connection.send(Verbs.config(sid, headerBase64));
 
     return {
       sid,
@@ -152,12 +161,13 @@ export class VideoSender {
       ctx: canvas.getContext('2d') as OffscreenCanvasRenderingContext2D,
       encoder,
       stream,
+      headerBase64,
       headerSent: true,
     };
   }
 
   private sendHeader(pipeline: RungPipeline): void {
-    this.connection.send(Verbs.config(pipeline.sid, btoa(String.fromCharCode(...pipeline.encoder.headerBytes()))));
+    this.connection.send(Verbs.config(pipeline.sid, pipeline.headerBase64));
   }
 
   private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
@@ -187,6 +197,36 @@ export class VideoSender {
 }
 
 const VIDEO_MEDIA_TYPE = 0;
+
+/** Chunked so a large buffer can never blow the call stack in the spread. */
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+/** getUserMedia rejections carry the real reason in `name`; surface it. */
+function describeGumError(e: unknown): string {
+  const name = e instanceof DOMException ? e.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'permission denied — allow camera for this site (padlock / camera icon in the address bar), then try again';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'no camera found';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'camera is busy — close other apps using it, then try again';
+    case 'OverconstrainedError':
+      return 'camera does not support the requested capture size';
+    default:
+      return e instanceof Error ? e.message : String(e);
+  }
+}
 
 function writeVideoEnvelope(sid: number, packet: Uint8Array): ArrayBuffer {
   const envelope = new Uint8Array(2 + packet.length);
