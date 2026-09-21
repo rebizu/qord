@@ -1,0 +1,4 @@
+Task: Port selftest into tools/selftest; npm run selftest green
+- Imports repointed to @qord/qov; esbuild bundling recipe preserved; pnpm allowBuilds: esbuild.
+Verification: npm run selftest → SELF-TEST GREEN (31 checks); pnpm -r build (tsc --noEmit) clean.
+Commit: 1a09cb0
