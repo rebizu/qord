@@ -50,7 +50,7 @@ checkpoints, git notes). All paths repo-relative.
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
-- [~] Task: Apply review suggestions
+- [x] Task: Apply review suggestions
   - High: VoiceSession.leave() tears down video (cameraOff + receiver stop)
   - Medium: CONFIG data capped at 8 KiB (server ERR) + atob guard (client)
   - Low: Room purges departed sessions' stored reports
