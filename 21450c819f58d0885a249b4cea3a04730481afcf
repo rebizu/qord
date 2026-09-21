@@ -1,0 +1,5 @@
+Phase 4 (M1) gate evidence
+- Wire-level 3-way: tools/gate/m1_3way.ts → 3-WAY GATE GREEN (MEMBERS backfill per join order; peer sids via PUBLISHED + PUBS backfill; SPEAKING relay; 10/10 envelopes each both ways).
+- Browser: two windows joined vc:general; MEMBERS presence across windows; DTX suppression counters growing on live mic; packets from peer arriving.
+- Bugs found by the gate and fixed: PUBS entries= empty-value grammar violation (bare PUBS now); VoiceSession ignored PUBS backfill; sid collision → random-sid publish retry; gate-script sid clobber.
+Commit: 21450c8
