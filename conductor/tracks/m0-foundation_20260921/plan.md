@@ -4,7 +4,7 @@ Track: m0-foundation_20260921 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Monorepo scaffold + packages/qov extraction + selftest green
+## Phase 1: Monorepo scaffold + packages/qov extraction + selftest green [checkpoint: 1a09cb0]
 
 - [x] Task: Scaffold pnpm workspace per handoff §1
   - Root `package.json` (workspaces via `pnpm-workspace.yaml`), root scripts
@@ -27,12 +27,12 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: SFU skeleton — framing, rooms, tokens (C# / net10.0, TDD)
 
-- [ ] Task: Write failing xUnit tests for control-line framing + envelope framing
+- [~] Task: Write failing xUnit tests for control-line framing + envelope framing
   - `Qord.Sfu.Tests`: verb parse/serialize for `JOIN/AUTH/PUBLISH/UNPUBLISH/
     SUBSCRIBE/UNSUBSCRIBE/KEYFRAME` (accept/reject cases), line framing rules
     (UTF-8, `\n`-terminated), binary envelope `[u8 sid][u8 mediaType][QOVP]`
     round-trip; assert the SFU layer never inspects payload bytes.
-- [ ] Task: Implement framing to green
+- [x] Task: Implement framing to green
   - `Qord.Sfu/Protocol/`: `ControlLine` parser/writer, `MediaEnvelope` reader,
     `System.IO.Pipelines`-based line reader over `WebSocket`.
 - [ ] Task: Write failing xUnit tests for rooms + tokens

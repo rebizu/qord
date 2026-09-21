@@ -71,8 +71,9 @@ public class MediaEnvelopeTests
 
         // The payload bytes must come back exactly as they went in.
         Assert.Equal(packet.Length - 20, read.Payload.Length);
-        for (int i = 0; i < read.Payload.Length; i++)
-            Assert.Equal(packet[20 + i], read.Payload[i]);
+        var payloadSpan = read.Payload.Span;
+        for (int i = 0; i < payloadSpan.Length; i++)
+            Assert.Equal(packet[20 + i], payloadSpan[i]);
     }
 
     [Fact]

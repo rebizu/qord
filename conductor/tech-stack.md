@@ -13,7 +13,9 @@ From handoff §1. The full rationale lives there; this records the choices.
   .NET gives headroom for tail latency and per-connection memory.
 - Self-host artifact: `dotnet publish --self-contained -p:PublishSingleFile=true`
   — one binary per OS.
-- Persistence: `Microsoft.Data.Sqlite`. Auth v1: invite/room tokens only (no SMTP).
+- Persistence: **SQLite via `Microsoft.Data.Sqlite` + Dapper** for all server
+  data access (owner decision 2026-09-21). Auth v1: invite/room tokens only
+  (no SMTP).
 - Layout: `server/Qord.Sfu` (rooms, sessions, replay rings, rung picker, sqlite) +
   `server/Qord.Sfu.Tests` (xUnit). Reuses harness patterns from
   `qov-sp/csharp_qov/QovStreaming.cs` (40+ xUnit cases incl. real-socket loopback

@@ -1,0 +1,100 @@
+namespace Qord.Sfu.Protocol;
+
+/// <summary>SFU control verbs (handoff §2) with typed line builders.
+/// Parsing shared with <see cref="ControlLine"/>.</summary>
+public static class SfuVerbs
+{
+    public const string Join = "JOIN";
+    public const string Auth = "AUTH";
+    public const string Publish = "PUBLISH";
+    public const string Unpublish = "UNPUBLISH";
+    public const string Subscribe = "SUBSCRIBE";
+    public const string Unsubscribe = "UNSUBSCRIBE";
+    public const string Keyframe = "KEYFRAME";
+    public const string Bye = "BYE";
+    public const string Pong = "PONG";
+}
+
+/// <summary>Media type byte of the binary envelope prefix.</summary>
+public enum SfuMedia : byte
+{
+    Video = 0,
+    Audio = 1,
+}
+
+/// <summary>Rung selection for SUBSCRIBE (v1: two rungs — native + 160×120).</summary>
+public enum RungSelection
+{
+    Auto = 0,
+    Rung1 = 1,
+    Rung2 = 2,
+}
+
+/// <summary>Line builders for the SFU verb set. Kept symmetrical with the TS
+/// side in packages/protocol (golden-transcript tested).</summary>
+public static class SfuLines
+{
+    public static string Join(string room) => $"JOIN {room}";
+
+    public static string Auth(string token) => $"AUTH {token}";
+
+    public static string Publish(byte sid, SfuMedia media)
+        => $"PUBLISH {sid} {MediaName(media)}";
+
+    public static string Unpublish(byte sid) => $"UNPUBLISH {sid}";
+
+    public static string Subscribe(byte sid, RungSelection rung = RungSelection.Auto)
+        => rung == RungSelection.Auto ? $"SUBSCRIBE {sid} rung=auto" : $"SUBSCRIBE {sid} rung={(int)rung}";
+
+    public static string Unsubscribe(byte sid) => $"UNSUBSCRIBE {sid}";
+
+    public static string Keyframe(uint frameId) => $"KEYFRAME frame_id={frameId}";
+
+    public static string Bye() => "BYE";
+
+    public static string Pong(ulong micros) => $"PONG t={micros}";
+
+    public static string MediaName(SfuMedia media) => media switch
+    {
+        SfuMedia.Video => "video",
+        SfuMedia.Audio => "audio",
+        _ => throw new ArgumentOutOfRangeException(nameof(media), media, null),
+    };
+}
+
+/// <summary>Parsed SUBSCRIBE: stream id plus rung selection (default auto).</summary>
+public readonly struct SubscribeRequest
+{
+    public byte Sid { get; init; }
+    public RungSelection Rung { get; init; }
+}
+
+/// <summary>Typed parsers for the SFU verb set. Structural rules the generic
+/// layer cannot know (how many positionals a verb takes, which keys are legal)
+/// live here.</summary>
+public static class SfuSubscribe
+{
+    public static SubscribeRequest Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.Subscribe)
+            throw new ControlLineFormatException($"not a SUBSCRIBE line: '{line.Verb}'");
+        if (line.Positional.Count != 1)
+            throw new ControlLineFormatException("SUBSCRIBE requires exactly one sid");
+        if (!byte.TryParse(line.Positional[0], out var sid))
+            throw new ControlLineFormatException($"SUBSCRIBE sid '{line.Positional[0]}' is not a byte");
+
+        var rung = RungSelection.Auto;
+        if (line.Args.TryGetValue("rung", out var raw))
+        {
+            rung = raw switch
+            {
+                "auto" => RungSelection.Auto,
+                "1" => RungSelection.Rung1,
+                "2" => RungSelection.Rung2,
+                _ => throw new ControlLineFormatException($"SUBSCRIBE rung '{raw}' is not auto|1|2"),
+            };
+        }
+
+        return new SubscribeRequest { Sid = sid, Rung = rung };
+    }
+}

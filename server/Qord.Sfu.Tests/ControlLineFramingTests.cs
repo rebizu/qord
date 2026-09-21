@@ -52,10 +52,37 @@ public class ControlLineFramingTests
     }
 
     [Fact]
-    public void RejectsMalformedKeyValueArg()
+    public void GenericLayerTreatsBareTokensAsPositional()
+    {
+        // "rung" without '=' is positional at the generic layer ("video" in
+        // "PUBLISH 3 video" is the same shape); the typed layer rejects it.
+        var line = ControlLine.Parse("SUBSCRIBE 7 rung");
+
+        Assert.Equal(2, line.Positional.Count);
+    }
+
+    [Fact]
+    public void TypedSubscribeRejectsBareRungToken()
+    {
+        var line = ControlLine.Parse("SUBSCRIBE 7 rung");
+
+        Assert.Throws<ControlLineFormatException>(() => SfuSubscribe.Parse(line));
+    }
+
+    [Fact]
+    public void TypedSubscribeParsesSidAndRung()
+    {
+        Assert.Equal(RungSelection.Auto, SfuSubscribe.Parse(ControlLine.Parse("SUBSCRIBE 7 rung=auto")).Rung);
+        Assert.Equal(RungSelection.Rung1, SfuSubscribe.Parse(ControlLine.Parse("SUBSCRIBE 7 rung=1")).Rung);
+        Assert.Equal(RungSelection.Rung2, SfuSubscribe.Parse(ControlLine.Parse("SUBSCRIBE 7 rung=2")).Rung);
+        Assert.Equal(RungSelection.Auto, SfuSubscribe.Parse(ControlLine.Parse("SUBSCRIBE 7")).Rung);
+    }
+
+    [Fact]
+    public void RejectsEmptyKeyValueValue()
     {
         Assert.Throws<ControlLineFormatException>(() =>
-            ControlLine.Parse("SUBSCRIBE 7 rung"));
+            ControlLine.Parse("REPORT loss="));
     }
 
     [Fact]
