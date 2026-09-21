@@ -126,3 +126,67 @@ export class SpeakingAnnouncer {
     return 'off';
   }
 }
+
+/**
+ * Dual-rung simulcast frame router (v1: 2 rungs — native + 160×120 floor,
+ * handoff §2 job 2). Each pushed frame fans out to both rungs with
+ * independent frameId spaces; a keyframe is forced on the first frame and
+ * every `keyframeIntervalMs`, and each keyframe emits an announcement for
+ * the control channel (the SFU never derives keyframes from payloads).
+ */
+export class SimulcastRouter {
+  onFrame: ((rung: 1 | 2, frameId: number, isKeyframe: boolean) => void) | null = null;
+  onKeyframe: ((rung: 1 | 2, frameId: number) => void) | null = null;
+
+  private frameIds: Record<1 | 2, number> = { 1: 0, 2: 0 };
+  private lastKeyframeMs = Number.NEGATIVE_INFINITY;
+
+  constructor(private readonly options: { keyframeIntervalMs?: number } = {}) {}
+
+  push(nowMs: number): void {
+    const isKeyframe = nowMs - this.lastKeyframeMs >= (this.options.keyframeIntervalMs ?? 1000);
+    if (isKeyframe) this.lastKeyframeMs = nowMs;
+
+    for (const rung of [1, 2] as const)
+    {
+      const frameId = ++this.frameIds[rung];
+      this.onFrame?.(rung, frameId, isKeyframe);
+      if (isKeyframe) this.onKeyframe?.(rung, frameId);
+    }
+  }
+}
+
+/**
+ * Viewer-side rung selection with hysteresis (spec: honest adaptation
+ * without flapping): loss >= 10% drops to rung 2; only loss < 5% climbs
+ * back to rung 1; anything in between keeps the current rung.
+ */
+export class RungPicker {
+  private current: 1 | 2 = 1;
+
+  feed(lossPercent: number): 1 | 2 {
+    if (this.current === 1 && lossPercent >= 10) this.current = 2;
+    else if (this.current === 2 && lossPercent < 5) this.current = 1;
+    return this.current;
+  }
+}
+
+/**
+ * Render gate for rung switches and mid-GOP joins: frames render only after
+ * the new rung announces a keyframe (handoff §2 job 4 — switches happen at
+ * keyframes, never mid-GOP).
+ */
+export class KeyframeGate {
+  private opened = false;
+
+  lastKeyframeId: number | null = null;
+
+  open(frameId: number): void {
+    this.opened = true;
+    this.lastKeyframeId = frameId;
+  }
+
+  canRender(): boolean {
+    return this.opened;
+  }
+}

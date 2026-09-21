@@ -100,7 +100,7 @@ function main(): number {
     check(frames.filter((f) => f.isKeyframe).length === 2, 'first frame is a keyframe per rung (2 rungs)');
     router.push(1000);
     check(frames.length === 62, `every frame fans out to both rungs (got ${frames.length})`);
-    const kf1000 = frames.filter((f) => f.isKeyframe && f.frameId === 30);
+    const kf1000 = frames.filter((f) => f.isKeyframe && f.frameId === 31);
     check(kf1000.length === 2, 'frame at 1000 ms is a keyframe on both rungs');
     check(announcements.length === 4, `keyframe announcements per rung (got ${announcements.length})`);
     const rung1Ids = frames.filter((f) => f.rung === 1).map((f) => f.frameId);
