@@ -19,7 +19,7 @@ checkpoints, git notes). All paths repo-relative.
     TS tests green; fixture updated in the same commit (drift gate).
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Voice capture + encode (client TS, ported from call.ts)
+## Phase 2: Voice capture + encode (client TS, ported from call.ts) [checkpoint: 3bab8ff]
 
 - [x] Task: Port mic pipeline + capture clock from qov-sp call.ts
   - `apps/web/src/lib/voice/capture.ts`: getUserMedia with
