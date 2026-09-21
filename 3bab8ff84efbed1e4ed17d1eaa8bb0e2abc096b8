@@ -1,0 +1,4 @@
+Tasks: capture port + Opus encoder/QOV-S sender wiring
+- capture.ts + sender.ts as described; browser path (WebCodecs, getUserMedia) exercised at the M1 gate; all pure logic node-tested in @qord/voice.
+Tests: pnpm -r test → voice/protocol/selftest all GREEN; pnpm --filter @qord/web build clean.
+Commit: 3bab8ff
