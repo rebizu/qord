@@ -21,14 +21,14 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Voice capture + encode (client TS, ported from call.ts)
 
-- [ ] Task: Port mic pipeline + capture clock from qov-sp call.ts
+- [x] Task: Port mic pipeline + capture clock from qov-sp call.ts
   - `apps/web/src/lib/voice/capture.ts`: getUserMedia with
     `echoCancellation/noiseSuppression/autoGainControl: true`, 16 kHz mono
     downmix, frame clock; browser-API seams for testability.
-- [ ] Task: Port DTX RMS gate with failing node tests first
+- [x] Task: Port DTX RMS gate with failing node tests first
   - `voice/dtx.ts`: RMS threshold state machine (open/close, hold-open time),
     suppressed-bytes counter; node tests cover gate transitions + counters.
-- [ ] Task: Opus encoder wiring + QOV-S audio sender
+- [x] Task: Opus encoder wiring + QOV-S audio sender
   - `voice/sender.ts`: WebCodecs `AudioEncoder` (opus, 16 kHz mono) → QOV-S
     sender → media envelopes over `SfuConnection.sendMedia`; PTT force-open;
     loss-simulator drop % wrapper with counters; browser smoke + logic tests.
