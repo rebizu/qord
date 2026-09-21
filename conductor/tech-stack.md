@@ -1,0 +1,54 @@
+# Qord — Technology Stack
+
+From handoff §1. The full rationale lives there; this records the choices.
+
+## Server: C# / .NET 8
+
+- ASP.NET Core (Kestrel) with native WebSockets (`app.UseWebSockets()`); text-line
+  control framing over `System.IO.Pipelines`.
+- SFU is I/O-bound (20-byte header parse + buffer copy + text control lines);
+  .NET gives headroom for tail latency and per-connection memory.
+- Self-host artifact: `dotnet publish --self-contained -p:PublishSingleFile=true`
+  — one binary per OS.
+- Persistence: `Microsoft.Data.Sqlite`. Auth v1: invite/room tokens only (no SMTP).
+- Layout: `server/Qord.Sfu` (rooms, sessions, replay rings, rung picker, sqlite) +
+  `server/Qord.Sfu.Tests` (xUnit). Reuses harness patterns from
+  `qov-sp/csharp_qov/QovStreaming.cs` (40+ xUnit cases incl. real-socket loopback
+  and loss tests).
+- Accepted trade-off: protocol contract maintained twice (TS client side, C#
+  server side); golden control-line transcript tests run against both in CI so
+  drift fails a gate, not a call.
+
+## Web client: Svelte 5 + Vite + TypeScript
+
+- Chat-grade dynamic state (presence, tile grids, live stats, message lists) in
+  Svelte; no vdom overhead for 30 fps tile-stat updates.
+- Media path stays framework-free: `qov-streaming.ts` + WebCodecs
+  (`AudioEncoder`/`VideoEncoder`) in plain TS modules; Svelte components subscribe
+  to a stats store.
+
+## Native client (later, M3): Electron wrapping the same web build
+
+- One codebase, two shells: `apps/web` builds once; Electron loads the same `dist`.
+- Chosen over Tauri v1 for reliable `getDisplayMedia` on Win/macOS/Linux
+  (main-process `setDisplayMediaRequestHandler`). Revisit Tauri when webkitgtk
+  display capture matures.
+
+## Monorepo: pnpm workspaces
+
+```
+qord/
+  packages/qov/       # extracted from qov-sp src/ (see reuse map)
+  packages/protocol/  # client-side SFU control layer: text-line verbs, sid framing
+  apps/web/           # Svelte client
+  apps/native/        # Electron shell (M3)
+  server/             # C# .NET SFU (Qord.Sfu) + Qord.Sfu.Tests
+  tools/              # loss simulator, load generator, TS selftests
+```
+
+## Carried from qov-sp (upstream)
+
+- TypeScript: ES2020 target, strict, `moduleResolution: bundler` (per qov-sp
+  tsconfig).
+- Selftest tooling: esbuild-bundled TS run under node (`npm run selftest`).
+- Test carrier: `tools/qovs-relay.mjs` (the old relay stays a test carrier).

@@ -1,0 +1,63 @@
+# Qord — Product Definition
+
+## Summary
+
+**Qord** is a self-hostable community chat with voice and video, built on the QOV
+format family and a QOV-S SFU server. Positioning: **"Discord for bad internet"** —
+a low-bandwidth video floor, a royalty-free codec stack, runs on weak hardware, and
+a self-host story Discord will never offer. Qord is Discord-shaped on purpose
+(server rail / channel list / main pane / user panel) so target users pay zero
+learning cost; the differentiator lives under the hood: visible, honest adaptation
+(per-tile quality badges and a "machinery panel") instead of hidden quality swings.
+
+## Resolved project decisions
+
+| Decision | Choice |
+|---|---|
+| Name / branding | **qord** (lowercase working name; wordmark TBD later) |
+| Auth v1 | **Invite/room tokens only** — no SMTP, no password reset flow |
+| Repo strategy | **Fresh repo** (`qord`); `qov-sp` remains the format home and upstream |
+| Mobile | **Later** — mobile web is a stretch target; Safari WebCodecs quirks deferred |
+| Simulcast rungs (v1) | **2** — native resolution + 160×120 floor; third rung only when a use case demands it |
+| v1 carrier | **WebSocket only** (stream mode); datagram leg is a documented v2 Go sidecar behind the same control protocol |
+
+## Source of truth
+
+- `handoff.md` (this repo) is the founding document: stack decisions (§1), SFU
+  architecture (§2), tiered features (§3), UI/UX (§4), milestones (§5), reuse map
+  from `qov-sp` (§6), risks (§7).
+- `qov-sp` (`~/_mycode/qov-sp`) stays the **format home**: QOV spec, streaming spec,
+  conformance tooling. Qord consumes it via extracted packages; it never absorbs it.
+
+## Feature tiers
+
+- **MVP v0.1** — accounts/invite tokens; communities → channels (text + voice);
+  text chat (markdown, SQLite persistence, uploads); voice channels (VAD + PTT,
+  Opus 16 kHz mono over QOV-S with DTX silence gating); presence; camera video with
+  two-rung simulcast through the SFU; **screen share as flagship** (picker,
+  optimize-for-text preset, viewer count); per-tile quality HUD (the brand).
+- **v0.2** — manual rung override, low-bandwidth badge, DTX stats; stream recording
+  → QOV VOD + clips; message search; roles/permissions; native client GA;
+  self-host kit (docker-compose, caps, bitrate budgets).
+- **v0.3** — watch-together rooms; inline QOV player for clips; "survival mode" as a
+  marketed feature (160×120 @ 64 kbps floor); bot API; E2EE DMs (MLS, later);
+  SFU federation.
+
+## Non-goals for v1
+
+- Game-streaming-grade 60 fps motion (worst case for this codec family); screen
+  share (UI content, QOV's best case) leads instead.
+- Mobile native apps; mobile web is a stretch target only.
+- Channel-wide E2EE.
+
+## Milestones (cut-lines, in qov-sp gate style)
+
+| M | Scope | Gate |
+|---|---|---|
+| **M0** Foundation (~1 wk) | Monorepo; extract `packages/qov` with existing selftest green; SFU skeleton (rooms, tokens, framing); text chat persisted; web client shell | Two browser windows chat live; `npm run selftest` green inside the workspace |
+| **M1** Voice (1–2 wk) | Voice channels N-way audio via SFU; VAD + PTT; Opus DTX; presence; speaking rings | 3-way audio; loss simulator shows DTX suppression; no echo with AEC constraints |
+| **M2** Video (2 wk) | Camera 2-rung simulcast; SFU rung picker + keyframe gating; REPORT merge → publisher ladder; quality HUD | 3-way video; two viewers on different rungs simultaneously; join mid-GOP shows picture ≤1 s; rung switches only at keyframes |
+| **M3** Screen share + native (2 wk) | `getDisplayMedia` → QOV (optimize-for-text preset); Electron shell; PTT hotkey; tray | Screen share readable at low rung under simulated 300 kbps; native captures on all 3 OSes |
+| **M4** Self-host + VOD (2 wk) | Stream recording → QOV file + inline replay; clips; docker-compose; tokens/caps; docs | Recorded stream scrubs via keyframe index; fresh-eyes self-host from README in <10 min |
+
+Milestones are cut-lines: features slide, quality gates don't.
