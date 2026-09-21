@@ -1,0 +1,69 @@
+using System.Text.Json;
+using Xunit;
+using Qord.Sfu.Protocol;
+
+namespace Qord.Sfu.Tests;
+
+// Golden control transcript (handoff §7 drift gate): one fixture at
+// tools/golden/control-transcript.json is executed by BOTH this suite and the
+// @qord/protocol node tests. Changing a verb requires moving the fixture and
+// both implementations in the same commit — drift fails a gate, not a call.
+public class GoldenTranscriptTests
+{
+    private static JsonElement Fixture()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "control-transcript.json");
+        Assert.True(File.Exists(path), $"golden fixture missing: {path}");
+        return JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+    }
+
+    [Fact]
+    public void ClientVerbBuildersMatchTheGoldenLines()
+    {
+        var lines = Fixture().GetProperty("lines");
+
+        Assert.Equal(lines.GetProperty("join").GetString(), SfuLines.Join("general", "alice"));
+        Assert.Equal(lines.GetProperty("auth").GetString(), SfuLines.Auth("tok_abc123"));
+        Assert.Equal(lines.GetProperty("publish").GetString(), SfuLines.Publish(3, SfuMedia.Video));
+        Assert.Equal(lines.GetProperty("unpublish").GetString(), SfuLines.Unpublish(3));
+        Assert.Equal(lines.GetProperty("subscribeAuto").GetString(), SfuLines.Subscribe(7, RungSelection.Auto));
+        Assert.Equal(lines.GetProperty("subscribeRung2").GetString(), SfuLines.Subscribe(7, RungSelection.Rung2));
+        Assert.Equal(lines.GetProperty("unsubscribe").GetString(), SfuLines.Unsubscribe(7));
+        Assert.Equal(lines.GetProperty("keyframe").GetString(), SfuLines.Keyframe(42));
+        var msgEvent = Fixture().GetProperty("events").GetProperty("msg");
+        Assert.Equal(Fixture().GetProperty("serverLines").GetProperty("msg").GetString(), SfuLines.Chat(
+            msgEvent.GetProperty("from").GetString()!,
+            msgEvent.GetProperty("tsMs").GetInt64(),
+            msgEvent.GetProperty("text").GetString()!));
+        Assert.Equal(lines.GetProperty("bye").GetString(), SfuLines.Bye());
+    }
+
+    [Fact]
+    public void ServerLinesParseIntoTheGoldenEvents()
+    {
+        var fixture = Fixture();
+        var serverLines = fixture.GetProperty("serverLines");
+        var events = fixture.GetProperty("events");
+
+        var ok = ControlLine.Parse(serverLines.GetProperty("ok").GetString()!);
+        Assert.Equal("OK", ok.Verb);
+
+        var err = ControlLine.Parse(serverLines.GetProperty("err").GetString()!);
+        Assert.Equal("ERR", err.Verb);
+        Assert.Equal(events.GetProperty("err").GetProperty("reason").GetString(),
+            Uri.UnescapeDataString(err.Args["reason"]));
+
+        var joined = ControlLine.Parse(serverLines.GetProperty("joined").GetString()!);
+        Assert.Equal("JOINED", joined.Verb);
+        Assert.Equal(events.GetProperty("joined").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(joined.Args["name"]));
+
+        var msg = ControlLine.Parse(serverLines.GetProperty("msg").GetString()!);
+        Assert.Equal("MSG", msg.Verb);
+        Assert.Equal(events.GetProperty("msg").GetProperty("from").GetString(),
+            Uri.UnescapeDataString(msg.Args["from"]));
+        Assert.Equal(events.GetProperty("msg").GetProperty("tsMs").GetInt64(), long.Parse(msg.Args["ts"]));
+        Assert.Equal(events.GetProperty("msg").GetProperty("text").GetString(),
+            Uri.UnescapeDataString(msg.Args["text"]));
+    }
+}

@@ -45,7 +45,8 @@ public static class SfuLines
 
     public static string Left(string name) => $"LEFT name={Uri.EscapeDataString(name)}";
 
-    public static string Join(string room) => $"JOIN {room}";
+    public static string Join(string room, string? name = null)
+        => name is null ? $"JOIN {room}" : $"JOIN {room} name={Uri.EscapeDataString(name)}";
 
     public static string Auth(string token) => $"AUTH {token}";
 
@@ -60,6 +61,8 @@ public static class SfuLines
     public static string Unsubscribe(byte sid) => $"UNSUBSCRIBE {sid}";
 
     public static string Keyframe(uint frameId) => $"KEYFRAME frame_id={frameId}";
+
+    public static string Msg(string text) => $"MSG text={Uri.EscapeDataString(text)}";
 
     public static string Bye() => "BYE";
 

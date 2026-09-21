@@ -17,4 +17,10 @@
     <ProjectReference Include="..\Qord.Sfu\Qord.Sfu.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\tools\golden\control-transcript.json"
+             Link="control-transcript.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
