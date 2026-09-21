@@ -1,0 +1,50 @@
+# Plan: M3 Screen Share + Native Shell
+
+Track: m3-screenshare-native_20260921 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Protocol + server — `kind` on publications, VIEWERS count
+
+- [ ] Task: Write failing xUnit tests — `PUBLISH kind=screen` accepted and
+  stored; PUBLISHED/PUBS carry `kind` (camera stays kind-less);
+  `VIEWERS sid= count=` relayed to the publisher on subscribe/unsubscribe
+- [ ] Task: Implement kind on Publication + VIEWERS relay to green (C#)
+- [ ] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
+  `VIEWERS` event) — TS tests green in the same commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Screen sender — text preset + share flow (web)
+
+- [ ] Task: Failing node tests (packages/voice) — screen rung spec factory:
+  rung 1 = capture resolution capped 1920×1080, rung 2 = 50% linear scale,
+  quality 80, fps cap 10
+- [ ] Task: Implement ScreenSender (apps/web) — getDisplayMedia capture, text
+  preset via SimulcastRouter, CONFIG/KEYFRAME per rung, `kind=screen` publishes
+- [ ] Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing
+  control (sharer-only), camera independent
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Viewer — screen tiles, viewer count, wire gate
+
+- [ ] Task: Failing wire test — tools/gate/m3_screen.ts: synthetic text
+  pattern through the screen preset; rung-2 decoded frames readable (MAE on
+  the text region) under 300 kbps loss sim; VIEWERS relay observed
+- [ ] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
+  VIEWERS handling to green
+- [ ] Task: Camera + screen simultaneously — both tiles render for a viewer
+  (live check)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Electron shell (apps/native) + M3 gate
+
+- [ ] Task: Scaffold apps/native (@qord/native) — main process loading
+  apps/web dist (dev URL override), per-OS menu
+- [ ] Task: Display capture plumbing — setDisplayMediaRequestHandler +
+  desktopCapturer picker (per-OS code paths)
+- [ ] Task: Global PTT hotkey (globalShortcut → IPC → renderer PTT hold) +
+  tray (join/quit) + preload bridge
+- [ ] Task: Linux gate verification — shell opens web build, getDisplayMedia
+  captures, PTT hotkey holds PTT, tray present (xvfb where needed);
+  Win/macOS manual checklist documented
+- [ ] Task: Phase Verification & Checkpoint — M3 gate, stop for review

@@ -1,0 +1,8 @@
+{
+  "trackId": "m3-screenshare-native_20260921",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-21",
+  "milestone": "M3 (handoff §5)",
+  "gate": "Screen share readable at low rung under simulated 300 kbps; native captures verified on Linux (Win/macOS manual checklist)"
+}
