@@ -66,8 +66,8 @@ function main(): number {
   check(ann.feed(true) === null, 'continued speech is not re-announced');
   check(ann.feed(false) === null, 'brief silence holds speaking on');
   check(ann.feed(false) === null, 'silence inside hold window still holds');
-  for (let i = 0; i < 15; i++) ann.feed(false); // 15 more silent windows (~300 ms)
-  check(ann.feed(false) === 'off', 'sustained silence announces off');
+  for (let i = 0; i < 12; i++) ann.feed(false); // streaks 3..14 of the 15-window hold
+  check(ann.feed(false) === 'off', 'sustained silence announces off (streak 15)');
   check(ann.feed(false) === null, 'off is announced once');
 
   console.log(failures === 0 ? 'VOICE LOGIC TESTS GREEN' : `${failures} FAILURES`);
