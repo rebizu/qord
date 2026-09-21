@@ -1,0 +1,4 @@
+Task: Extract packages/qov verbatim from qov-sp
+- 14 modules byte-identical (diff -q verified): qov-types, qov-encoder, qov-decoder, qov-streaming, qov-streaming-decoder, qov-adaptation, qoa, dct, dct-decode, motion, exp-golomb, range-coder, color-utils, lz4. @qord/qov package.json + tsconfig + barrel index.ts.
+Why: handoff §6 reuse map; qov-sp stays conformance source of truth.
+Commit: 1c7649f
