@@ -78,3 +78,18 @@ checkpoints, git notes). All paths repo-relative.
   - All suites green (selftest, voice/protocol node tests, 71 xUnit,
     in-process round-trip gate, live wire gate); verification report
     attached as git note; stop for owner review.
+
+## Phase: Review Fixes (second pass — M2 review)
+- [x] Task: Apply review suggestions 3992801
+  - High: FormatException/OverflowException escaped the route-loop catch
+    filter and aborted sessions on bad numeric values (confirmed live);
+    filter extended + loopback regression test.
+  - Medium: REPORT merge scoped per sid (dual-rung pollution fixed + test).
+  - Medium: RungPicker wired into VideoReceiver — live hysteresis verified
+    (15% loss -> rung 2, 0% -> rung 1), bucketed KEYFRAMEREQ on switch.
+  - Medium: HUD re-snapshots at the 500 ms report cadence (live badge).
+  - Live-found: viewer loss-sim fraction/percent mismatch + sim rate lost
+    on rung-switch states + lifetime counters diluted adaptation — fixed;
+    report counters are per-window now.
+  - Low: dead code, ImageData typing, voice.test.cjs artifact gitignored,
+    C# field ordering, M1-era setDeafen typo in the panel.
