@@ -22,11 +22,6 @@ export interface VideoTileState {
   framesRendered: number;
 }
 
-/** Names of peers that currently have camera video, for the panel. */
-export function videoTileNames(state: VoiceState): string[] {
-  return (state as unknown as { videoTiles?: VideoTileState[] }).videoTiles ?? [];
-}
-
 export interface VoiceParticipant {
   name: string;
   muted: boolean;

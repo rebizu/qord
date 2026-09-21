@@ -147,8 +147,7 @@ export class SimulcastRouter {
     const isKeyframe = nowMs - this.lastKeyframeMs >= (this.options.keyframeIntervalMs ?? 1000);
     if (isKeyframe) this.lastKeyframeMs = nowMs;
 
-    for (const rung of [1, 2] as const)
-    {
+    for (const rung of [1, 2] as const) {
       const frameId = ++this.frameIds[rung];
       this.onFrame?.(rung, frameId, isKeyframe);
       if (isKeyframe) this.onKeyframe?.(rung, frameId);

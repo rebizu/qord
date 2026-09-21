@@ -90,6 +90,12 @@ public sealed class Room
     private readonly Dictionary<byte, DateTimeOffset> _lastReportRelay = new();
     private readonly Dictionary<byte, uint> _lastKeyframe = new();
 
+    /// <summary>A report influences the merge for this long after arrival.</summary>
+    private static readonly TimeSpan ReportFreshWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>Per-sid relay pacing (spec §2.2: merged REPORT at most 1/500 ms).</summary>
+    private static readonly TimeSpan ReportRelayWindow = TimeSpan.FromMilliseconds(500);
+
     internal Room(string name) => Name = name;
 
     public string Name { get; }
@@ -186,10 +192,11 @@ public sealed class Room
         }
     }
 
-    /// <summary>Stores a subscriber's report and merges all stored reports of
-    /// the sid. Returns false when the sid is unknown or the 500 ms relay
-    /// window is still open (the merge is stored either way). Merge rule
-    /// (handoff §2): worst loss, max RTT, min buffer.</summary>
+    /// <summary>Stores a subscriber's report and merges the stored reports of
+    /// that sid only (a dual-rung publisher gets one merged report per rung).
+    /// Returns false when the sid is unknown or the 500 ms relay window is
+    /// still open (the merge is stored either way). Merge rule (handoff §2):
+    /// worst loss, max RTT, min buffer.</summary>
     public bool AddReport(ISfuSession session, byte sid, ReportEntry entry, out ReportEntry merged)
     {
         lock (_gate)
@@ -199,8 +206,12 @@ public sealed class Room
                 return false;
 
             _reports[(session, sid)] = entry;
-            var entries = _reports.Values
-                .Where(r => r.At >= DateTimeOffset.UtcNow.AddSeconds(-10))
+            // Reports older than the freshness window no longer influence the
+            // merge (a subscriber that stops reporting must not haunt the sid).
+            var oldest = DateTimeOffset.UtcNow - ReportFreshWindow;
+            var entries = _reports
+                .Where(kv => kv.Key.Sid == sid && kv.Value.At >= oldest)
+                .Select(kv => kv.Value)
                 .ToList();
             merged = new ReportEntry(
                 entries.Max(r => r.Loss),
@@ -209,7 +220,7 @@ public sealed class Room
                 entry.At);
 
             var now = DateTimeOffset.UtcNow;
-            if (_lastReportRelay.TryGetValue(sid, out var last) && now - last < TimeSpan.FromMilliseconds(500))
+            if (_lastReportRelay.TryGetValue(sid, out var last) && now - last < ReportRelayWindow)
                 return false;
             _lastReportRelay[sid] = now;
             return true;

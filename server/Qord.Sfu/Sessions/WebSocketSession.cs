@@ -29,6 +29,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     /// dropped instead of buffering without bound.</summary>
     private const int MaxMessageBytes = 4 * 1024 * 1024;
 
+    private DateTimeOffset _lastKeyframeReq = DateTimeOffset.MinValue;
+
+    /// <summary>Real QOV headers are 24/32 bytes; 8 KiB of base64 is a
+    /// generous ceiling that still blocks memory-amplification abuse.</summary>
+    private const int MaxConfigDataChars = 8192;
+
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms)
     {
         _socket = socket;
@@ -130,8 +136,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             await RouteControlAsync(control, ct);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ControlLineFormatException
-                                   or ArgumentException or KeyNotFoundException)
+                                   or ArgumentException or KeyNotFoundException
+                                   or FormatException or OverflowException)
         {
+            // Bad arg values (int.Parse etc.) are ERRs like missing args —
+            // never a reason to drop the session.
             await SendLineAsync(SfuLines.Error(ex.Message), ct);
         }
     }
@@ -422,12 +431,6 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         if (!Authenticated)
             throw new InvalidOperationException("AUTH required");
     }
-
-    private DateTimeOffset _lastKeyframeReq = DateTimeOffset.MinValue;
-
-    /// <summary>Real QOV headers are 24/32 bytes; 8 KiB of base64 is a
-    /// generous ceiling that still blocks memory-amplification abuse.</summary>
-    private const int MaxConfigDataChars = 8192;
 
     private static async Task SafeSendLineAsync(WebSocketSession session, string line)
     {

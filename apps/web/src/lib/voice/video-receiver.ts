@@ -50,6 +50,10 @@ interface SidState {
 
 export class VideoReceiver {
   private sids = new Map<number, SidState>();
+  private pickers = new Map<string, RungPicker>();
+  /** Viewer-side loss sim rate (fraction), applied to every sid state —
+   * including ones created later by rung switches. */
+  private lossSimRate = 0;
   private unsubscribeMedia: (() => void) | null = null;
   private reportTimer: number | null = null;
 
@@ -77,7 +81,7 @@ export class VideoReceiver {
       nextFrame: 0,
       gate: new KeyframeGate(),
       ctx,
-      lossSimRate: 0,
+      lossSimRate: this.lossSimRate,
       packetsSeen: 0,
       packetsDropped: 0,
       bytesSinceReport: 0,
@@ -113,6 +117,7 @@ export class VideoReceiver {
 
   /** Viewer-side loss simulation (call.ts loss slider semantics). */
   setLossSim(rate: number): void {
+    this.lossSimRate = rate;
     for (const state of this.sids.values()) state.lossSimRate = rate;
   }
 
@@ -166,8 +171,9 @@ export class VideoReceiver {
 
     state.packetsSeen++;
     // Viewer-side loss sim: drop before the protocol layer (call.ts pattern)
-    // so the machinery experiences exactly what the viewer models.
-    if (state.lossSimRate > 0 && Math.random() * 100 < state.lossSimRate) {
+    // so the machinery experiences exactly what the viewer models. The loss
+    // rate is a fraction (0.15 = 15%), same as the panel slider.
+    if (state.lossSimRate > 0 && Math.random() < state.lossSimRate) {
       state.packetsDropped++;
       return;
     }
@@ -216,8 +222,11 @@ export class VideoReceiver {
       try {
         const frame = await state.decoder.decodeFrame(index);
         if (!frame) continue;
+        // The ArrayBuffer generic keeps the TS lib's ImageData overload happy;
+        // the decoder never allocates from a SharedArrayBuffer.
+        const pixels = frame.pixels as Uint8ClampedArray<ArrayBuffer>;
         state.ctx.putImageData(
-          new ImageData(frame.pixels, state.decoder.width, state.decoder.height),
+          new ImageData(pixels, state.decoder.width, state.decoder.height),
           0, 0,
         );
         state.peer.stats.framesRendered++;
@@ -229,7 +238,10 @@ export class VideoReceiver {
   }
 
   private sendReports(): void {
-    for (const [sid, state] of this.sids) {
+    for (const [sid, state] of [...this.sids]) {
+      // Per-window measurement: counters reset each report so the HUD badge
+      // and the rung picker see CURRENT channel quality, not a lifetime
+      // average that dilutes fresh loss and crawls back after recovery.
       const total = state.packetsSeen + state.packetsDropped;
       const lossPercent = total === 0 ? 0 : (state.packetsDropped / total) * 100;
       try {
@@ -237,9 +249,34 @@ export class VideoReceiver {
       } catch {
         return; // connection closed — stop hammering this tick
       }
+      state.packetsSeen = 0;
+      state.packetsDropped = 0;
       state.peer.stats.lossPercent = Number(lossPercent.toFixed(2));
       state.peer.stats.kbps = Math.round((state.bytesSinceReport * 8) / 500);
       state.bytesSinceReport = 0;
+      if (state.rung === state.peer.activeRung) this.adaptRung(state, lossPercent);
     }
+  }
+
+  /** Viewer adaptation (spec §2.2 + rung hysteresis): the ACTIVE rung's
+   * observed loss feeds the picker; a decision to move happens at a
+   * keyframe boundary — the gate on the new sid holds rendering until the
+   * publisher's next KEYFRAME announcement opens it. */
+  private adaptRung(state: SidState, lossPercent: number): void {
+    const peer = state.peer;
+    const other: 1 | 2 = peer.activeRung === 1 ? 2 : 1;
+    const targetSid = peer.sids[other];
+    if (targetSid === undefined) return; // peer publishes a single rung
+    let picker = this.pickers.get(peer.name);
+    if (!picker) {
+      picker = new RungPicker();
+      this.pickers.set(peer.name, picker);
+    }
+    const decided = picker.feed(lossPercent);
+    if (decided === peer.activeRung) return;
+    this.switchRung(peer, decided, state.ctx.canvas);
+    // Ask the publisher for a fast keyframe on the new rung (the SFU
+    // buckets KEYFRAMEREQ to 1/s per requester).
+    this.connection.send(Verbs.keyframeReq(targetSid));
   }
 }

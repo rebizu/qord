@@ -43,7 +43,6 @@ interface RungPipeline {
 }
 
 const RUNG2_W = 160;
-const RUNG2_H = 120;
 
 export class VideoSender {
   private router = new SimulcastRouter({ keyframeIntervalMs: 1000 });

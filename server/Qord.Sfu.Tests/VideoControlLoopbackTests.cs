@@ -240,6 +240,59 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.StartsWith("ERR reason=", await reader.ReadLineAsync());
     }
 
+    [Fact]
+    public async Task MalformedNumericArgErrorsWithoutKillingTheSession()
+    {
+        // Regression: int.Parse/byte.Parse on a bad value throws
+        // FormatException, which used to escape the route-loop filter and
+        // abort the whole session (same class as the missing-arg crash).
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await bob.SendLineAsync("PUBLISH 5 video rung=abc");
+        Assert.StartsWith("ERR reason=", await bob.ReadLineAsync());
+        await bob.SendLineAsync("REPORT sid=3 loss=abc rtt=1 buf=1");
+        Assert.StartsWith("ERR reason=", await bob.ReadLineAsync());
+        await bob.SendLineAsync("KEYFRAME sid=99999999999 frame_id=1");
+        Assert.StartsWith("ERR reason=", await bob.ReadLineAsync());
+
+        // Both sessions must still be alive and chatting.
+        await alice.SendLineAsync("MSG text=still%20here");
+        Assert.StartsWith("MSG from=alice", await alice.ReadLineAsync());
+        Assert.EndsWith("text=still%20here", await bob.ReadLineAsync());
+    }
+
+    [Fact]
+    public async Task ReportMergeIsScopedToASingleSid()
+    {
+        // A dual-rung publisher gets one merge per rung: rung-2's report
+        // must never pollute rung-1's merged REPORT (and vice versa).
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        await alice.SendLineAsync("PUBLISH 4 video rung=2");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=4 media=video rung=2", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 4 rung=auto");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+
+        // Rung 2 is dying; rung 1 is pristine. Each sid's first report
+        // relays immediately (per-sid relay windows).
+        await bob.SendLineAsync("REPORT sid=4 loss=50 rtt=800000 buf=900");
+        Assert.Equal("REPORT sid=4 loss=50 rtt=800000 buf=900", await alice.ReadLineAsync());
+        await bob.SendLineAsync("REPORT sid=3 loss=0 rtt=10000 buf=10");
+        Assert.Equal("REPORT sid=3 loss=0 rtt=10000 buf=10", await alice.ReadLineAsync());
+    }
+
     /// <summary>
     /// Socket reader with a line queue and non-canceling "expect silence"
     /// checks. ManagedWebSocket aborts a socket when a pending ReceiveAsync

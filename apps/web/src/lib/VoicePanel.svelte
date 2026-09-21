@@ -21,6 +21,14 @@
     session.setDeafened(!(me?.deafened ?? false));
   }
 
+  // The honest-quality badge must track reality: re-snapshot tile stats at
+  // the receiver's report cadence while any tile (or the local preview) is up.
+  $effect(() => {
+    if (state.videoTiles.length === 0 && !state.cameraOn) return;
+    const timer = setInterval(() => session.refreshTiles(), 500);
+    return () => clearInterval(timer);
+  });
+
   const kb = (n: number): string => `${(n / 1024).toFixed(1)} KiB`;
 
   function mountSelfPreview(node: HTMLDivElement) {
