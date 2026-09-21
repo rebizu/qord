@@ -1,0 +1,5 @@
+Task: Extend @qord/protocol and golden fixture
+- Verbs.presence/speaking; parseServerLine members/presence/speaking (escaped names, state booleans); fixture lines/serverLines/events extended.
+- Golden loop compare now structural (JSON.stringify) for array fields like members.names.
+Tests: protocol 29/29 green; C# side already asserted identical wire bytes (59/59).
+Commit: 4544af7
