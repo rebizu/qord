@@ -35,7 +35,7 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement framing to green
   - `Qord.Sfu/Protocol/`: `ControlLine` parser/writer, `MediaEnvelope` reader,
     `System.IO.Pipelines`-based line reader over `WebSocket`.
-- [ ] Task: Write failing xUnit tests for rooms + tokens
+- [~] Task: Write failing xUnit tests for rooms + tokens
   - Room registry (create/join/leave, membership events), token store
     (`AUTH` accept/reject, token minting), session-per-connection lifecycle,
     fan-out addressing per sid (publish registry; subscribers list per sid).
