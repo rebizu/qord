@@ -1,0 +1,6 @@
+Tasks: chat+sqlite tests (red) + implementation (green)
+- Red: bdd2c02 (SqliteChatStore/SqliteTokenStore/InMemoryChatStore missing; MSG flow specs). Green: 71baea4.
+- Dapper per owner decision (sqlite + dapper, 2026-09-21). Tests prove durability by reopening the db file.
+- Wire-format note: MSG text is always URI-escaped on the wire (both live and replay); test initially expected plain text on replay — fixed the test.
+Verification: dotnet test Qord.slnx → 50/50; server boots on QORD_DB=/tmp/qord-smoke.db, mints + prints stable invite token, db file created.
+Commit: 71baea4
