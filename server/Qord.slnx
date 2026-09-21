@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Qord.Sfu.Tests/Qord.Sfu.Tests.csproj" />
+  <Project Path="Qord.Sfu/Qord.Sfu.csproj" />
+</Solution>
