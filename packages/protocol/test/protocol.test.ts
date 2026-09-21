@@ -92,7 +92,7 @@ function main(): number {
   // --- golden control transcript (shared fixture with Qord.Sfu.Tests)
   const lines = golden['lines'] as Record<string, string>;
   const serverLines = golden['serverLines'] as Record<string, string>;
-  const events = golden['events'] as Record<string, Record<string, string>>;
+  const events = golden['events'] as unknown as Record<string, Record<string, string>>;
   let goldenOk = true;
   for (const [label, expected] of Object.entries(lines)) {
     if (buildLine(label) !== expected) {
@@ -143,4 +143,6 @@ function throws(fn: () => unknown): boolean {
   }
 }
 
+// node exit code drives the gate (esbuild runs this under node)
+declare const process: { exit(code?: number): never };
 process.exit(main());
