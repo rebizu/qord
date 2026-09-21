@@ -45,7 +45,7 @@ checkpoints, git notes). All paths repo-relative.
     Phase 3); Kestrel host with `app.UseWebSockets()` wiring it together.
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Text chat persisted + web client shell + M0 gate [checkpoint: pending-review]
+## Phase 3: Text chat persisted + web client shell + M0 gate [checkpoint: 0e017b6]
 
 - [x] Task: Write failing tests for chat verb + SQLite persistence (C# side)
   - `MSG <text>` control verb on the control channel; message store
@@ -74,3 +74,11 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) — M0 gate
   - Confirm gate criteria from spec.md; attach verification report as git note;
     stop for owner review.
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 0e017b6
+  - High: per-operation SQLite connections (concurrent chat writes)
+  - Medium: accumulate WebSocket frames until EndOfMessage
+  - Low: RoomEvent carries session reference (broadcast exclusion by identity)
+  - Low: .gitignore covers dev db at server/Qord.Sfu/qord.db
+  - Low: styleguide note — 4-space dotnet indent is the project standard
