@@ -1,0 +1,22 @@
+M2 gate verification (2026-09-21, commit edb14bc + plan close):
+- Selftest: GREEN (QOV-S machinery executable spec)
+- Node suites (voice/protocol): GREEN
+- C# xUnit (server/Qord.slnx): 71/71 GREEN
+- In-process round-trip gate (tools/gate/m2_roundtrip.ts): GREEN —
+  encode → packetize → reassemble → live decode, 10/10 frames, worst MAE 7.1
+- LIVE wire gate (tools/gate/m2_video.ts): GREEN — browser camera publisher
+  → SFU fan-out → node subscriber decoded 60 live frames via CONFIG init,
+  REPORT merged upstream
+- LIVE browser viewer: second browser window subscribed and rendered the
+  publisher's stream on-canvas (~700 kbps, 54+ frames painted; screenshot
+  verified). Mid-GOP join resyncs at the next keyframe (keyframe-gated).
+- Defects found by the live gate, fixed in edb14bc:
+  1. qov headerBytes() returned the whole stream buffer; per-keyframe
+     CONFIG sender blew the call stack (RangeError) once per second,
+     silently killing CONFIG/KEYFRAME announcements.
+  2. Browser video receiver dropped pre-CONFIG packets, orphaning the
+     in-flight frame so reassembly never completed (0 kbps stall).
+  3. QovStreamingDecoder had no width/height accessors; ImageData
+     construction threw IndexSizeError per frame.
+M2 gate met. Stopped for owner review; M3 (screen share + Electron)
+awaits owner go.
