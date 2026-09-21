@@ -6,20 +6,20 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Monorepo scaffold + packages/qov extraction + selftest green
 
-- [~] Task: Scaffold pnpm workspace per handoff §1
+- [x] Task: Scaffold pnpm workspace per handoff §1
   - Root `package.json` (workspaces via `pnpm-workspace.yaml`), root scripts
     (`selftest`, `build`), base `tsconfig.json` (ES2020, strict, bundler
     resolution, allowImportingTsExtensions — matching qov-sp),
     `.gitignore`, empty `packages/qov`, `packages/protocol`, `apps/web`,
     `server/`, `tools/` layout, initial `AGENTS.md`.
-- [ ] Task: Extract packages/qov verbatim from qov-sp per reuse map §6
+- [x] Task: Extract packages/qov verbatim from qov-sp per reuse map §6
   - Copy `qov-types.ts`, `qov-encoder.ts`, `qov-decoder.ts`, `qov-streaming.ts`,
     `qov-streaming-decoder.ts`, `qov-adaptation.ts`, `qoa.ts`, `dct.ts`,
     `dct-decode.ts`, `motion.ts`, `exp-golomb.ts`, `range-coder.ts`,
     `color-utils.ts`, `lz4.ts` into `packages/qov/src/`; add `package.json`
     (`@qord/qov`), `tsconfig.json`; no source edits beyond import-path
     compatibility; diff-verify against upstream.
-- [ ] Task: Port the selftest into tools/selftest and wire `npm run selftest`
+- [x] Task: Port the selftest into tools/selftest and wire `npm run selftest`
   - Move `qov-analysis-tools/qovs_selftest.ts` to `tools/selftest/` with imports
     pointed at `@qord/qov`; esbuild devDependency; root script `selftest`;
     **Command:** `npm run selftest` must exit 0.
