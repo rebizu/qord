@@ -1,0 +1,16 @@
+M1 Gate Verification & Checkpoint (track m1-voice_20260921)
+
+AUTOMATED (all green):
+- npm run selftest → SELF-TEST GREEN; pnpm -r test (voice 18, protocol 33, selftest 31) GREEN; pnpm -r build clean; dotnet test → 62/62.
+- 3-way wire gate (tools/gate/m1_3way.ts, real @qord/protocol stack): 3-WAY GATE GREEN — MEMBERS backfill per join order; peer sids via PUBLISHED+PUBS; SPEAKING relay; 10/10 media envelopes per client both ways.
+- Browser (IAB, real UI): two windows joined vc:general; bob's panel lists alice via MEMBERS; alice's DTX counters grew 100.6→108.2 KiB suppressed in 3 s with only 18 chunks sent; 12 packets received from bob.
+
+OWNER MANUAL STEPS (the inherently human parts of the gate):
+1. Start server (cd server/Qord.Sfu && dotnet run), open 3 windows/tabs, join voice as 3 users → confirm all three HEAR each other (automation verified envelopes+decode path; audibility needs ears).
+2. Speak in one window → speaking ring lights for peers; silence >~400 ms → ring clears.
+3. AEC check: two windows on one machine, no echo loop (constraints echoCancellation/noiseSuppression/autoGainControl are set in capture.ts).
+4. Loss sim slider in machinery panel → dropped-packet counter grows.
+
+KNOWN M1 GAPS (by design): packet receive counters exclude per-stream decode stats; presence lacks away/idle states (v0.2); PTT keybind not yet persisted to settings storage.
+
+Commit: cbbfdd1
