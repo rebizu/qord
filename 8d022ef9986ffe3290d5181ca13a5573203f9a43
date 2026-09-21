@@ -1,0 +1,4 @@
+Review Fixes (conductor-review of m2-video_20260921)
+Findings applied: leave() video leak (High), CONFIG cap + atob guard (Medium), report purge (Low), REPORT clamps (Low), plus AGENTS M2 notes.
+Tests: 71/71 xUnit (2 new regression specs); all TS suites GREEN; web build clean.
+Commit: 8d022ef
