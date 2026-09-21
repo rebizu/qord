@@ -80,6 +80,24 @@ export class LossSim {
 }
 
 /**
+ * Decides the AudioContext play-time for a decoded audio chunk: always at
+ * least `bufferMs` ahead of now, chained after the previous chunk when the
+ * chain is still in the future (never overlaps, never plays in the past).
+ */
+export class PlaybackClock {
+  private nextPlayAt = 0;
+
+  constructor(private readonly bufferMs = 40) {}
+
+  /** Returns the absolute time the chunk should start playing. */
+  schedule(nowMs: number, durationMs: number): number {
+    const startAt = Math.max(nowMs + this.bufferMs, this.nextPlayAt);
+    this.nextPlayAt = startAt + durationMs;
+    return startAt;
+  }
+}
+
+/**
  * Turns a per-window "is speech" boolean into transition announcements
  ('on' / 'off' / null), holding 'on' through `holdWindows` silent windows
  (~300 ms at 20 ms) so short pauses don't flicker the ring.

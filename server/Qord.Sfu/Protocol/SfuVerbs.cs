@@ -12,6 +12,7 @@ public static class SfuVerbs
     public const string Unsubscribe = "UNSUBSCRIBE";
     public const string Keyframe = "KEYFRAME";
     public const string Msg = "MSG";
+    public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
     public const string Presence = "PRESENCE";
     public const string Speaking = "SPEAKING";
@@ -66,6 +67,14 @@ public static class SfuLines
     public static string Keyframe(uint frameId) => $"KEYFRAME frame_id={frameId}";
 
     public static string Msg(string text) => $"MSG text={Uri.EscapeDataString(text)}";
+
+    public static string TokenReply(string token) => $"TOKEN token={token}";
+
+    public static string Published(string name, byte sid, SfuMedia media)
+        => $"PUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}";
+
+    public static string Unpublished(string name, byte sid, SfuMedia media)
+        => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}";
 
     /// <summary>All current members, escaped and comma-joined.</summary>
     public static string Members(IEnumerable<string> names)

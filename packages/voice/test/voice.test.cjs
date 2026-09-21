@@ -48,6 +48,18 @@ var LossSim = class {
     return this.state / 4294967296 >= this.rate;
   }
 };
+var PlaybackClock = class {
+  constructor(bufferMs = 40) {
+    this.bufferMs = bufferMs;
+  }
+  nextPlayAt = 0;
+  /** Returns the absolute time the chunk should start playing. */
+  schedule(nowMs, durationMs) {
+    const startAt = Math.max(nowMs + this.bufferMs, this.nextPlayAt);
+    this.nextPlayAt = startAt + durationMs;
+    return startAt;
+  }
+};
 var SpeakingAnnouncer = class {
   constructor(holdWindows = 15, maxStreak = 1 << 20) {
     this.holdWindows = holdWindows;
@@ -122,6 +134,18 @@ function main() {
   for (let i = 0; i < 12; i++) ann.feed(false);
   check(ann.feed(false) === "off", "sustained silence announces off (streak 15)");
   check(ann.feed(false) === null, "off is announced once");
+  const clock = new PlaybackClock(40);
+  let now = 1e3;
+  const first = clock.schedule(now, 20);
+  check(first === now + 40, "first chunk plays one buffer ahead");
+  now = 1005;
+  const second = clock.schedule(now, 20);
+  check(second === first + 20, "next chunk chains after the previous");
+  now = 2e3;
+  const third = clock.schedule(now, 20);
+  check(third === now + 40, "gap resets the chain to now + buffer");
+  const burst = clock.schedule(now, 20);
+  check(burst === third + 20, "burst chunks queue instead of overlapping");
   console.log(failures === 0 ? "VOICE LOGIC TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }

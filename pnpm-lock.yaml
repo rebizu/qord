@@ -48,6 +48,15 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  packages/voice:
+    devDependencies:
+      esbuild:
+        specifier: ^0.24.0
+        version: 0.24.2
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   tools/selftest:
     dependencies:
       '@qord/qov':

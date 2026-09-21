@@ -170,13 +170,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     ? SfuMedia.Audio
                     : SfuMedia.Video;
                 Room().Publish(this, pubSid, media);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
             case SfuVerbs.Unpublish:
                 RequireAuthenticated();
                 var unpubSid = ParseSid(control);
+                var unpubMedia = Room().FindPublication(unpubSid)?.Media ?? SfuMedia.Video;
                 Room().Unpublish(this, unpubSid);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
@@ -208,6 +211,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 await _chat.AppendAsync(RoomName!, Name, plain, tsMs);
                 await ChatRelay.RelayAsync(_rooms, RoomName!, Name, plain, tsMs);
+                break;
+
+            case SfuVerbs.Token:
+                RequireAuthenticated();
+                var targetRoom = control.Args.TryGetValue("room", out var r) && r.Length > 0
+                    ? Uri.UnescapeDataString(r)
+                    : throw new ControlLineFormatException("TOKEN requires room=<escaped>");
+                await SendLineAsync(SfuLines.TokenReply(_tokens.Mint(targetRoom)), ct);
                 break;
 
             case SfuVerbs.Presence:

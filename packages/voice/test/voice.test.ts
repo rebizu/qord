@@ -3,6 +3,7 @@
 // simulator, and speaking announcer the sender will be built on.
 import {
   DtxGate,
+  PlaybackClock,
   computeRms,
   LossSim,
   SpeakingAnnouncer,
@@ -69,6 +70,20 @@ function main(): number {
   for (let i = 0; i < 12; i++) ann.feed(false); // streaks 3..14 of the 15-window hold
   check(ann.feed(false) === 'off', 'sustained silence announces off (streak 15)');
   check(ann.feed(false) === null, 'off is announced once');
+
+  // --- Playback clock: never schedule in the past, never overlap
+  const clock = new PlaybackClock(40); // 40 ms minimum jitter buffer
+  let now = 1000;
+  const first = clock.schedule(now, 20);
+  check(first === now + 40, 'first chunk plays one buffer ahead');
+  now = 1005;
+  const second = clock.schedule(now, 20);
+  check(second === first + 20, 'next chunk chains after the previous');
+  now = 2000; // long gap — play "now + buffer" instead of drifting
+  const third = clock.schedule(now, 20);
+  check(third === now + 40, 'gap resets the chain to now + buffer');
+  const burst = clock.schedule(now, 20);
+  check(burst === third + 20, 'burst chunks queue instead of overlapping');
 
   console.log(failures === 0 ? 'VOICE LOGIC TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;

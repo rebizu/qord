@@ -84,8 +84,9 @@ public class SessionLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(ws));
         await ConsumeBackfillAsync(ws);
 
-        // Now publishing is accepted.
+        // Now publishing is accepted (the PUBLISHED echo precedes the reply).
         await SendLineAsync(ws, "PUBLISH 3 video");
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(ws));
         Assert.Equal("OK", await ReadLineAsync(ws));
     }
 
@@ -127,7 +128,9 @@ public class SessionLoopbackTests : IAsyncDisposable
         await ReadLineAsync(alice); // JOINED name=bob
 
         await SendLineAsync(alice, "PUBLISH 3 video");
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(alice));
         Assert.Equal("OK", await ReadLineAsync(alice));
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video", await ReadLineAsync(bob));
         await SendLineAsync(bob, "SUBSCRIBE 3 rung=auto");
         Assert.Equal("OK", await ReadLineAsync(bob));
 

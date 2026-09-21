@@ -11,6 +11,7 @@
     "msg": "MSG text=hello%20world",
     "presence": "PRESENCE muted=true deafened=false",
     "speaking": "SPEAKING state=on",
+    "token": "TOKEN room=vc%3Ageneral",
     "bye": "BYE"
   },
   "serverLines": {
@@ -20,7 +21,10 @@
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
     "members": "MEMBERS names=alice,bob",
     "presence": "PRESENCE name=alice muted=true deafened=false",
-    "speaking": "SPEAKING name=alice state=on"
+    "speaking": "SPEAKING name=alice state=on",
+    "token": "TOKEN token=tok_abc123",
+    "published": "PUBLISHED name=alice sid=3 media=audio",
+    "unpublished": "UNPUBLISHED name=alice sid=3 media=audio"
   },
   "events": {
     "ok": { "kind": "ok" },
@@ -29,7 +33,10 @@
     "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" },
     "members": { "kind": "members", "names": ["alice", "bob"] },
     "presence": { "kind": "presence", "name": "alice", "muted": true, "deafened": false },
-    "speaking": { "kind": "speaking", "name": "alice", "speaking": true }
+    "speaking": { "kind": "speaking", "name": "alice", "speaking": true },
+    "token": { "kind": "token", "token": "tok_abc123" },
+    "published": { "kind": "published", "name": "alice", "sid": 3, "media": "audio" },
+    "unpublished": { "kind": "unpublished", "name": "alice", "sid": 3, "media": "audio" }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7)."
 }

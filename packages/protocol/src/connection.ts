@@ -19,6 +19,7 @@ export class SfuConnection {
   private lineWaiters: Array<{ resolve: (ev: ServerEvent) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
 
   readonly events: SfuEvent<ServerEvent> = new SfuEvent();
+  readonly media: SfuEvent<ArrayBuffer> = new SfuEvent();
   readonly status: SfuEvent<'connecting' | 'joined' | 'error' | 'closed'> = new SfuEvent();
 
   constructor(private readonly options: SfuConnectionOptions) {}
@@ -36,7 +37,10 @@ export class SfuConnection {
     await opened;
 
     socket.onmessage = (ev) => {
-      if (typeof ev.data !== 'string') return;
+      if (typeof ev.data !== 'string') {
+        this.media.emit(ev.data as ArrayBuffer);
+        return;
+      }
       for (const line of ev.data.split('\n')) {
         if (line.length > 0) this.onLine(parseServerLine(line));
       }
@@ -93,7 +97,9 @@ export class SfuConnection {
       waiter.resolve(ev);
       return;
     }
-    this.pendingLines.push(ev);
+    // Queue only exists for the handshake; bound it so long-lived sessions
+    // without waitForLine callers can't accumulate memory line by line.
+    if (this.pendingLines.length < 16) this.pendingLines.push(ev);
   }
 
   /** Resolves on the next server line (internal handshake helper). */

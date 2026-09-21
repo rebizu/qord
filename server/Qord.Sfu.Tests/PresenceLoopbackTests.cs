@@ -150,6 +150,59 @@ public class PresenceLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task TokenVerbMintsScopedTokenForAnotherRoom()
+    {
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+
+        await SendLineAsync(alice, "TOKEN room=vc:general");
+        var reply = await ReadLineAsync(alice);
+        Assert.StartsWith("TOKEN token=", reply);
+        var token = reply["TOKEN token=".Length..];
+
+        // The minted token authorizes exactly the requested voice room.
+        var voice = new ClientWebSocket();
+        await voice.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        _sockets.Add(voice);
+        await SendLineAsync(voice, "JOIN vc:general name=alice");
+        Assert.Equal("OK", await ReadLineAsync(voice));
+        await SendLineAsync(voice, $"AUTH {token}");
+        Assert.Equal("OK", await ReadLineAsync(voice));
+    }
+
+    [Fact]
+    public async Task PublishBroadcastsSidMappingToRoom()
+    {
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice));
+
+        await SendLineAsync(alice, "PUBLISH 3 audio");
+        // The relay includes the publisher, and events precede the OK reply.
+        Assert.Equal("PUBLISHED name=alice sid=3 media=audio", await ReadLineAsync(alice));
+        Assert.Equal("OK", await ReadLineAsync(alice));
+        Assert.Equal("PUBLISHED name=alice sid=3 media=audio", await ReadLineAsync(bob));
+
+        await SendLineAsync(alice, "UNPUBLISH 3");
+        Assert.Equal("UNPUBLISHED name=alice sid=3 media=audio", await ReadLineAsync(alice));
+        Assert.Equal("OK", await ReadLineAsync(alice));
+        Assert.Equal("UNPUBLISHED name=alice sid=3 media=audio", await ReadLineAsync(bob));
+    }
+
+    [Fact]
+    public async Task TokenVerbRejectedBeforeAuth()
+    {
+        var wsUrl = await StartHostAsync();
+        var ws = new ClientWebSocket();
+        await ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        _sockets.Add(ws);
+
+        await SendLineAsync(ws, "TOKEN room=vc:general");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+    }
+
+    [Fact]
     public async Task PresenceAndSpeakingRejectedBeforeAuth()
     {
         var wsUrl = await StartHostAsync();

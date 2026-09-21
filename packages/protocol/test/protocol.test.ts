@@ -49,6 +49,7 @@ function main(): number {
   check(Verbs.keyframe(42) === 'KEYFRAME frame_id=42', 'keyframe builder');
   check(Verbs.presence(true, false) === 'PRESENCE muted=true deafened=false', 'presence builder');
   check(Verbs.speaking(true) === 'SPEAKING state=on', 'speaking builder');
+  check(Verbs.token('vc:general') === 'TOKEN room=vc%3Ageneral', 'token builder');
 
   // --- server events
   check(parseServerLine('OK').kind === 'ok', 'parse OK');
@@ -67,6 +68,10 @@ function main(): number {
     'parse PRESENCE');
   const speaking = parseServerLine('SPEAKING name=alice state=on');
   check(speaking.kind === 'speaking' && speaking.speaking === true, 'parse SPEAKING');
+  const token = parseServerLine('TOKEN token=tok_abc123');
+  check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
+  const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');
+  check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio', 'parse PUBLISHED');
 
   // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
   const header: import('../src/envelope').QovpHeader = {
@@ -145,6 +150,7 @@ function buildLine(label: string): string {
     case 'msg': return Verbs.msg('hello world');
     case 'presence': return Verbs.presence(true, false);
     case 'speaking': return Verbs.speaking(true);
+    case 'token': return Verbs.token('vc:general');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

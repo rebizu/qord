@@ -76,6 +76,9 @@ export const Verbs = {
   speaking(on: boolean): string {
     return `SPEAKING state=${on ? 'on' : 'off'}`;
   },
+  token(room: string): string {
+    return `TOKEN room=${encodeURIComponent(room)}`;
+  },
   bye(): string {
     return 'BYE';
   },
@@ -94,6 +97,9 @@ export type ServerEvent =
   | { kind: 'members'; names: string[] }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
+  | { kind: 'token'; token: string }
+  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio' }
+  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio' }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -125,6 +131,17 @@ export function parseServerLine(line: string): ServerEvent {
         muted: parsed.args['muted'] === 'true',
         deafened: parsed.args['deafened'] === 'true',
       };
+    }
+    case 'TOKEN':
+      return { kind: 'token', token: parsed.args['token'] ?? '' };
+    case 'PUBLISHED':
+    case 'UNPUBLISHED': {
+      const media = parsed.args['media'] === 'audio' ? 'audio' : 'video';
+      const sid = Number(parsed.args['sid'] ?? '0');
+      const name = decodeArg(parsed.args['name'] ?? '');
+      return parsed.verb === 'PUBLISHED'
+        ? { kind: 'published', name, sid, media }
+        : { kind: 'unpublished', name, sid, media };
     }
     case 'SPEAKING': {
       return {
