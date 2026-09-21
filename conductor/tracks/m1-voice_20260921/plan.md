@@ -4,7 +4,7 @@ Track: m1-voice_20260921 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Protocol + server — presence, members backfill, speaking relay
+## Phase 1: Protocol + server — presence, members backfill, speaking relay [checkpoint: 4544af7]
 
 - [~] Task: Write failing xUnit tests for MEMBERS backfill + PRESENCE relay
   - After AUTH OK the server sends `MEMBERS names=<escaped,list>`; `PRESENCE
