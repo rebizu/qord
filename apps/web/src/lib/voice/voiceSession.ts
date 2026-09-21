@@ -20,6 +20,7 @@ export interface VideoTileState {
   kbps: number;
   lossPercent: number;
   framesRendered: number;
+  fps: number;
 }
 
 export interface VoiceParticipant {
@@ -247,6 +248,7 @@ export class VoiceSession {
         kbps: peer.stats.kbps,
         lossPercent: peer.stats.lossPercent,
         framesRendered: peer.stats.framesRendered,
+        fps: peer.stats.fps,
       });
     }
     return tiles;
@@ -270,7 +272,7 @@ export class VoiceSession {
         sids: {},
         activeRung: rung,
         canvas,
-        stats: { rung, kbps: 0, lossPercent: 0, framesRendered: 0 },
+        stats: { rung, kbps: 0, lossPercent: 0, framesRendered: 0, fps: 0 },
       };
       this.peerVideos.set(name, peer);
     }

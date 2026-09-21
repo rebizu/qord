@@ -94,7 +94,7 @@
       {#each state.videoTiles as tile (tile.name)}
         <div class="tile">
           <div class="canvas-anchor" use:mountPeerCanvas={tile.name}></div>
-          <span class="hud">rung {tile.rung} · {tile.kbps} kbps · {tile.lossPercent}% loss</span>
+          <span class="hud">rung {tile.rung} · {tile.kbps} kbps · {tile.fps} fps · {tile.lossPercent}% loss</span>
         </div>
       {/each}
     </div>

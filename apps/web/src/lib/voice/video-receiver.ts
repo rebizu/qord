@@ -19,6 +19,8 @@ export interface VideoTileStats {
   kbps: number;
   lossPercent: number;
   framesRendered: number;
+  /** Frames presented in the last report window (×2 = fps). */
+  fps: number;
 }
 
 export interface PeerVideo {
@@ -46,6 +48,10 @@ interface SidState {
   bytesSinceReport: number;
   /** Packets held until the CONFIG header initializes the decoder. */
   pending: Uint8Array[];
+  /** Newest decoded frame, awaiting the next presenter tick (pacing). */
+  latest: { pixels: Uint8ClampedArray<ArrayBuffer>; width: number; height: number; seq: number } | null;
+  paintedSeq: number;
+  paintedSinceReport: number;
 }
 
 export class VideoReceiver {
@@ -56,6 +62,8 @@ export class VideoReceiver {
   private lossSimRate = 0;
   private unsubscribeMedia: (() => void) | null = null;
   private reportTimer: number | null = null;
+  private rafId: number | null = null;
+  private frameSeq = 0;
 
   constructor(private readonly connection: SfuConnection) {}
 
@@ -86,6 +94,9 @@ export class VideoReceiver {
       packetsDropped: 0,
       bytesSinceReport: 0,
       pending: [],
+      latest: null,
+      paintedSeq: 0,
+      paintedSinceReport: 0,
     };
     state.receiver.start();
     this.sids.set(sid, state);
@@ -161,6 +172,35 @@ export class VideoReceiver {
       clearInterval(this.reportTimer);
       this.reportTimer = null;
     }
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  /** Steady presentation clock: chunk arrival is bursty, so decoding stores
+   * only the newest frame and this rAF loop paints at display cadence —
+   * each sid at most once per tick, never re-painting the same frame. */
+  private ensurePresenter(): void {
+    if (this.rafId !== null) return;
+    const tick = (): void => {
+      this.rafId = null;
+      if (this.sids.size === 0) return;
+      for (const state of this.sids.values()) {
+        const frame = state.latest;
+        if (!frame || frame.seq === state.paintedSeq) continue;
+        state.paintedSeq = frame.seq;
+        try {
+          state.ctx.putImageData(new ImageData(frame.pixels, frame.width, frame.height), 0, 0);
+          state.peer.stats.framesRendered++;
+          state.paintedSinceReport++;
+        } catch {
+          // canvas gone mid-switch — skip this tick
+        }
+      }
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
   }
 
   private onMedia(data: ArrayBuffer): void {
@@ -222,14 +262,18 @@ export class VideoReceiver {
       try {
         const frame = await state.decoder.decodeFrame(index);
         if (!frame) continue;
-        // The ArrayBuffer generic keeps the TS lib's ImageData overload happy;
-        // the decoder never allocates from a SharedArrayBuffer.
-        const pixels = frame.pixels as Uint8ClampedArray<ArrayBuffer>;
-        state.ctx.putImageData(
-          new ImageData(pixels, state.decoder.width, state.decoder.height),
-          0, 0,
-        );
-        state.peer.stats.framesRendered++;
+        // Every frame must be decoded in order (P-frames reference the
+        // previous decoded frame), but painting is decoupled: hold only the
+        // newest frame and let the rAF presenter pace the canvas.
+        // Uint8ClampedArray<ArrayBuffer> copy — the decoder never touches a
+        // SharedArrayBuffer, and the generic keeps ImageData's overload happy.
+        state.latest = {
+          pixels: new Uint8ClampedArray(frame.pixels) as Uint8ClampedArray<ArrayBuffer>,
+          width: state.decoder.width,
+          height: state.decoder.height,
+          seq: ++this.frameSeq,
+        };
+        this.ensurePresenter();
       } catch {
         // A P-frame whose reference was skipped at mid-GOP join cannot
         // decode; drop it and re-sync at the next keyframe.
@@ -253,6 +297,8 @@ export class VideoReceiver {
       state.packetsDropped = 0;
       state.peer.stats.lossPercent = Number(lossPercent.toFixed(2));
       state.peer.stats.kbps = Math.round((state.bytesSinceReport * 8) / 500);
+      state.peer.stats.fps = state.paintedSinceReport * 2;
+      state.paintedSinceReport = 0;
       state.bytesSinceReport = 0;
       if (state.rung === state.peer.activeRung) this.adaptRung(state, lossPercent);
     }
