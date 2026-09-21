@@ -1,0 +1,16 @@
+{
+  "name": "@qord/qov",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QOV format machinery (encoder, decoder, streaming, adaptation, codecs) — extracted verbatim from qov-sp; qov-sp remains the conformance source of truth",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "pnpm --filter @qord/selftest selftest"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}
