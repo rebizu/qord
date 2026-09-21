@@ -30,7 +30,18 @@ public class ChatLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {_host.MintToken("general")}");
         Assert.Equal("OK", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
         return ws;
+    }
+
+    /// <summary>Reads the post-AUTH backfill: MEMBERS + one PRESENCE per member.</summary>
+    private static async Task ConsumeBackfillAsync(WebSocket ws)
+    {
+        var members = await ReadLineAsync(ws);
+        Assert.StartsWith("MEMBERS names=", members);
+        var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
+        for (int i = 0; i < count; i++)
+            Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
     }
 
     private static async Task SendLineAsync(WebSocket ws, string line)
