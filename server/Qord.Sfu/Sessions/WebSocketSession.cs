@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using Qord.Sfu.Auth;
+using Qord.Sfu.Storage;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Rooms;
 
@@ -17,14 +18,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 {
     private readonly WebSocket _socket;
     private readonly ITokenStore _tokens;
+    private readonly IChatStore _chat;
     private readonly RoomRegistry _rooms;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
-    public WebSocketSession(WebSocket socket, ITokenStore tokens, RoomRegistry rooms)
+    public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms)
     {
         _socket = socket;
         _tokens = tokens;
+        _chat = chat;
         _rooms = rooms;
         Name = "anon";
     }
@@ -126,6 +129,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(Authenticated
                     ? SfuLines.Ok()
                     : SfuLines.Error("invalid token"), ct);
+                if (Authenticated)
+                    await ReplayHistoryAsync(ct);
                 break;
 
             case SfuVerbs.Publish:
@@ -163,6 +168,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // bucket and admission gating (handoff §2 job 4).
                 RequireAuthenticated();
                 await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Msg:
+                RequireAuthenticated();
+                if (!control.Args.TryGetValue("text", out var text) || text.Length == 0)
+                    throw new ControlLineFormatException("MSG requires text=<escaped>");
+                var plain = Uri.UnescapeDataString(text);
+                var tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                await _chat.AppendAsync(RoomName!, Name, plain, tsMs);
+                await ChatRelay.RelayAsync(_rooms, RoomName!, Name, plain, tsMs);
                 break;
 
             case SfuVerbs.Pong:
@@ -228,6 +243,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         {
             _sendGate.Release();
         }
+    }
+
+    private async ValueTask ReplayHistoryAsync(CancellationToken ct)
+    {
+        var history = await _chat.RecentAsync(RoomName!, limit: 50);
+        foreach (var msg in history)
+            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text), ct);
     }
 
     private Room Room()

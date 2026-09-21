@@ -47,11 +47,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Text chat persisted + web client shell + M0 gate
 
-- [~] Task: Write failing tests for chat verb + SQLite persistence (C# side)
+- [x] Task: Write failing tests for chat verb + SQLite persistence (C# side)
   - `MSG <text>` control verb on the control channel; message store
     (`Microsoft.Data.Sqlite`): append + last-N history per room; AUTH-required
     semantics; history replay on JOIN.
-- [ ] Task: Implement chat + persistence to green
+- [x] Task: Implement chat + persistence to green
   - Wire message handlers into sessions/rooms; `Qord.Sfu/Storage/` sqlite
     store; server serves the built web client in dev.
 - [ ] Task: packages/protocol client layer + TS unit tests

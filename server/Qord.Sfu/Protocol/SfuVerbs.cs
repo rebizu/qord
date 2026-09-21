@@ -11,6 +11,7 @@ public static class SfuVerbs
     public const string Subscribe = "SUBSCRIBE";
     public const string Unsubscribe = "UNSUBSCRIBE";
     public const string Keyframe = "KEYFRAME";
+    public const string Msg = "MSG";
     public const string Bye = "BYE";
     public const string Pong = "PONG";
 }
@@ -63,6 +64,9 @@ public static class SfuLines
     public static string Bye() => "BYE";
 
     public static string Pong(ulong micros) => $"PONG t={micros}";
+
+    public static string Chat(string from, long tsMs, string text)
+        => $"MSG from={Uri.EscapeDataString(from)} ts={tsMs} text={Uri.EscapeDataString(text)}";
 
     public static string MediaName(SfuMedia media) => media switch
     {

@@ -1,5 +1,6 @@
 using Qord.Sfu.Auth;
 using Qord.Sfu.Rooms;
+using Qord.Sfu.Storage;
 
 namespace Qord.Sfu;
 
@@ -15,6 +16,7 @@ public static class SfuApp
     public static WebApplication Build(
         WebApplicationBuilder builder,
         ITokenStore tokens,
+        IChatStore chat,
         RoomRegistry rooms,
         Action<WebApplication>? configure = null)
     {
@@ -36,7 +38,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, rooms);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -50,14 +52,18 @@ public static class SfuApp
 public sealed class SfuHost : IAsyncDisposable
 {
     private readonly ITokenStore _tokens;
+    private readonly IChatStore _chat;
     private WebApplication? _app;
 
     public string Url { get; private set; } = "";
 
     public RoomRegistry Rooms { get; } = new();
 
-    public SfuHost(ITokenStore? tokens = null)
-        => _tokens = tokens ?? new InMemoryTokenStore();
+    public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null)
+    {
+        _tokens = tokens ?? new InMemoryTokenStore();
+        _chat = chatStore ?? new InMemoryChatStore();
+    }
 
     public async Task<string> StartAsync(int port = 0, CancellationToken ct = default)
     {
@@ -65,7 +71,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, Rooms);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

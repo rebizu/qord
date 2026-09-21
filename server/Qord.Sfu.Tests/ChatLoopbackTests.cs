@@ -65,10 +65,11 @@ public class ChatLoopbackTests : IAsyncDisposable
         Assert.StartsWith("MSG from=alice ts=", await ReadLineAsync(alice));
 
         // A later joiner gets the message replayed as history after AUTH.
+        // (alice has a queued JOINED name=bob broadcast — not consumed here.)
         var bob = await JoinAuthAsync(wsUrl, "bob");
         var history = await ReadLineAsync(bob);
         Assert.StartsWith("MSG from=alice ts=", history);
-        Assert.EndsWith(" text=hello world", history);
+        Assert.EndsWith(" text=hello%20world", history); // text stays escaped on the wire
     }
 
     [Fact]
@@ -77,6 +78,7 @@ public class ChatLoopbackTests : IAsyncDisposable
         var wsUrl = await StartHostAsync();
         var alice = await JoinAuthAsync(wsUrl, "alice");
         var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice)); // membership broadcast queues first
 
         await SendLineAsync(alice, "MSG text=ping");
         var aliceSees = await ReadLineAsync(alice);

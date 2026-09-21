@@ -1,19 +1,24 @@
 using Qord.Sfu;
 using Qord.Sfu.Auth;
 using Qord.Sfu.Rooms;
+using Qord.Sfu.Storage;
 
 // Qord.Sfu entrypoint: tokens-only auth, WebSocket control + media at /ws.
-// The SQLite-backed token store replaces InMemoryTokenStore behind the same
-// ITokenStore interface; a demo invite token is printed for local runs.
+// Tokens and chat persist in SQLite via Dapper; the invite token for the
+// default room is printed at startup (created once, stable across restarts).
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(
     Environment.GetEnvironmentVariable("QORD_URLS") ?? "http://127.0.0.1:8080");
 
-var tokens = new InMemoryTokenStore();
+var dbPath = Environment.GetEnvironmentVariable("QORD_DB") ?? "qord.db";
+var defaultRoom = "general";
+
+var tokens = new SqliteTokenStore(dbPath);
+var chat = new SqliteChatStore(dbPath);
 var rooms = new RoomRegistry();
 
-var app = SfuApp.Build(builder, tokens, rooms, configure: app =>
+var app = SfuApp.Build(builder, tokens, chat, rooms, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Path.Combine(AppContext.BaseDirectory, "webdist");
@@ -24,12 +29,14 @@ var app = SfuApp.Build(builder, tokens, rooms, configure: app =>
     }
 });
 
-var demoToken = tokens.Mint("general");
+var inviteToken = tokens.GetOrCreateRoomToken(defaultRoom);
+
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     Console.WriteLine("qord SFU listening");
-    Console.WriteLine($"  ws url : {string.Join(", ", app.Urls)}ws");
-    Console.WriteLine($"  token  : {demoToken} (room: general)");
+    Console.WriteLine($"  ws url  : {string.Join(", ", app.Urls)}ws");
+    Console.WriteLine($"  database: {Path.GetFullPath(dbPath)}");
+    Console.WriteLine($"  token   : {inviteToken} (room: {defaultRoom})");
 });
 
 app.Run();
