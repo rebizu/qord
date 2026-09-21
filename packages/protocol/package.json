@@ -1,0 +1,17 @@
+{
+  "name": "@qord/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client-side SFU control layer for qord: text-line verbs, k=v args, sid-framed media envelopes. Mirrors the C# contract in server/Qord.Sfu (golden-transcript tested).",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "esbuild test/protocol.test.ts --bundle --platform=node --format=cjs --outfile=test/protocol.test.cjs --log-level=warning && node test/protocol.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}

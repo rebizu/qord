@@ -1,0 +1,115 @@
+/**
+ * Control-line grammar — the TS mirror of server/Qord.Sfu/Protocol/ControlLine.
+ * Text lines, UTF-8, '\n'-terminated on the wire; verb first, then
+ * space-separated positional args and k=v args (qov-streaming-spec §2.2,
+ * handoff §2). Free-text k=v values are URI-escaped (encodeURIComponent),
+ * mirroring Uri.EscapeDataString on the server.
+ */
+
+export class ControlLineFormatError extends Error {}
+
+export interface ControlLine {
+  verb: string;
+  positional: string[];
+  args: Record<string, string>;
+}
+
+export function parseControlLine(text: string): ControlLine {
+  const tokens = text.split(' ').filter((t) => t.length > 0);
+  if (tokens.length === 0) throw new ControlLineFormatError('empty control line');
+
+  const verb = tokens[0]!;
+  if (!isVerbToken(verb)) throw new ControlLineFormatError(`invalid verb token '${verb}'`);
+
+  const positional: string[] = [];
+  const args: Record<string, string> = {};
+  for (let i = 1; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    const eq = token.indexOf('=');
+    if (eq < 0) {
+      positional.push(token);
+      continue;
+    }
+    const key = token.slice(0, eq);
+    const value = token.slice(eq + 1);
+    if (key.length === 0) throw new ControlLineFormatError(`empty k=v key in '${token}'`);
+    if (value.length === 0) throw new ControlLineFormatError(`empty k=v value in '${token}'`);
+    if (key in args) throw new ControlLineFormatError(`duplicate key '${key}'`);
+    args[key] = value;
+  }
+  return { verb, positional, args };
+}
+
+function isVerbToken(token: string): boolean {
+  return /^[A-Z0-9_]+$/.test(token);
+}
+
+/** Client → server verb builders. Kept symmetrical with C# SfuLines. */
+export const Verbs = {
+  join(room: string, name?: string): string {
+    return name ? `JOIN ${room} name=${encodeURIComponent(name)}` : `JOIN ${room}`;
+  },
+  auth(token: string): string {
+    return `AUTH ${token}`;
+  },
+  publish(sid: number, media: 'video' | 'audio'): string {
+    return `PUBLISH ${sid} ${media}`;
+  },
+  unpublish(sid: number): string {
+    return `UNPUBLISH ${sid}`;
+  },
+  subscribe(sid: number, rung: 'auto' | 1 | 2 = 'auto'): string {
+    return rung === 'auto' ? `SUBSCRIBE ${sid} rung=auto` : `SUBSCRIBE ${sid} rung=${rung}`;
+  },
+  unsubscribe(sid: number): string {
+    return `UNSUBSCRIBE ${sid}`;
+  },
+  keyframe(frameId: number): string {
+    return `KEYFRAME frame_id=${frameId}`;
+  },
+  msg(text: string): string {
+    return `MSG text=${encodeURIComponent(text)}`;
+  },
+  bye(): string {
+    return 'BYE';
+  },
+  ping(): string {
+    return 'PING';
+  },
+} as const;
+
+/** Server → client event lines, parsed into typed shapes. */
+export type ServerEvent =
+  | { kind: 'ok' }
+  | { kind: 'err'; reason: string }
+  | { kind: 'joined'; name: string }
+  | { kind: 'left'; name: string }
+  | { kind: 'msg'; from: string; tsMs: number; text: string }
+  | { kind: 'unknown'; line: string };
+
+export function parseServerLine(line: string): ServerEvent {
+  const parsed = parseControlLine(line);
+  switch (parsed.verb) {
+    case 'OK':
+      return { kind: 'ok' };
+    case 'ERR':
+      return { kind: 'err', reason: decodeArg(parsed.args['reason']) };
+    case 'JOINED':
+      return { kind: 'joined', name: decodeArg(parsed.args['name'] ?? '') };
+    case 'LEFT':
+      return { kind: 'left', name: decodeArg(parsed.args['name'] ?? '') };
+    case 'MSG': {
+      const from = decodeArg(parsed.args['from'] ?? '');
+      const tsMs = Number(parsed.args['ts'] ?? '0');
+      const text = decodeArg(parsed.args['text'] ?? '');
+      return { kind: 'msg', from, tsMs, text };
+    }
+    default:
+      return { kind: 'unknown', line };
+  }
+}
+
+function decodeArg(value: string): string {
+  // '+' is a literal plus on this wire, matching C# Uri.EscapeDataString.
+  return decodeURIComponent(value);
+}

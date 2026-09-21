@@ -16,3 +16,6 @@ TempDiag/
 
 # bundled selftest artifact
 qovs_selftest.cjs
+
+# protocol test bundle
+packages/protocol/test/protocol.test.cjs

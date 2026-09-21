@@ -1,0 +1,27 @@
+{
+  "lines": {
+    "join": "JOIN general name=alice",
+    "auth": "AUTH tok_abc123",
+    "publish": "PUBLISH 3 video",
+    "unpublish": "UNPUBLISH 3",
+    "subscribeAuto": "SUBSCRIBE 7 rung=auto",
+    "subscribeRung2": "SUBSCRIBE 7 rung=2",
+    "unsubscribe": "UNSUBSCRIBE 7",
+    "keyframe": "KEYFRAME frame_id=42",
+    "msg": "MSG text=hello%20world",
+    "bye": "BYE"
+  },
+  "serverLines": {
+    "ok": "OK",
+    "err": "ERR reason=invalid%20token",
+    "joined": "JOINED name=bob",
+    "msg": "MSG from=alice ts=1789999999000 text=hello%20world"
+  },
+  "events": {
+    "ok": { "kind": "ok" },
+    "err": { "kind": "err", "reason": "invalid token" },
+    "joined": { "kind": "joined", "name": "bob" },
+    "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" }
+  },
+  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7)."
+}

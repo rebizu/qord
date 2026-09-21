@@ -1,0 +1,146 @@
+// @qord/protocol unit tests — esbuild+node, same harness style as the QOV-S
+// selftest. Covers the line grammar, builders, server-event parsing, and the
+// media envelope; plus the golden control transcript shared with the C# suite
+// (handoff §7: protocol drift must fail a gate, not a call).
+import {
+  ControlLineFormatError,
+  Verbs,
+  parseControlLine,
+  parseServerLine,
+  parseQovpHeader,
+  writeQovpHeader,
+  writeMediaEnvelope,
+  readMediaEnvelope,
+  QOVP_HEADER_SIZE,
+} from '../src/index';
+import * as golden from '../../../tools/golden/control-transcript.json';
+
+let failures = 0;
+function check(cond: boolean, label: string): void {
+  if (cond) console.log(`  ok  ${label}`);
+  else {
+    failures++;
+    console.log(`FAIL  ${label}`);
+  }
+}
+
+function main(): number {
+  console.log('@qord/protocol unit tests');
+
+  // --- generic grammar
+  const join = parseControlLine('JOIN general name=alice');
+  check(join.verb === 'JOIN' && join.positional[0] === 'general' && join.args['name'] === 'alice',
+    'parse verb + positional + k=v');
+  const multi = parseControlLine('REPORT loss=1.2 rtt=45000 buf=120');
+  check(Object.keys(multi.args).length === 3 && multi.args['rtt'] === '45000', 'parse multiple k=v');
+  const bare = parseControlLine('BYE');
+  check(bare.verb === 'BYE' && bare.positional.length === 0, 'bare verb is legal');
+  check(throws(() => parseControlLine('')), 'empty line rejected');
+  check(throws(() => parseControlLine('REPORT loss=')), 'empty k=v value rejected');
+  check(throws(() => parseControlLine('REPORT loss=1 loss=2')), 'duplicate k=v key rejected');
+
+  // --- builders mirror the server's expected wire format
+  check(Verbs.join('general', 'alice') === 'JOIN general name=alice', 'join builder');
+  check(Verbs.auth('tok_x') === 'AUTH tok_x', 'auth builder');
+  check(Verbs.publish(3, 'video') === 'PUBLISH 3 video', 'publish builder');
+  check(Verbs.subscribe(3, 'auto') === 'SUBSCRIBE 3 rung=auto', 'subscribe auto');
+  check(Verbs.subscribe(3, 2) === 'SUBSCRIBE 3 rung=2', 'subscribe rung 2');
+  check(Verbs.msg('hello world') === 'MSG text=hello%20world', 'msg escapes text');
+  check(Verbs.keyframe(42) === 'KEYFRAME frame_id=42', 'keyframe builder');
+
+  // --- server events
+  check(parseServerLine('OK').kind === 'ok', 'parse OK');
+  const err = parseServerLine('ERR reason=invalid%20token');
+  check(err.kind === 'err' && err.reason === 'invalid token', 'parse ERR with escaping');
+  const joined = parseServerLine('JOINED name=bob');
+  check(joined.kind === 'joined' && joined.name === 'bob', 'parse JOINED');
+  const msg = parseServerLine('MSG from=alice ts=1789999999000 text=hello%20world');
+  check(msg.kind === 'msg' && msg.from === 'alice' && msg.text === 'hello world' && msg.tsMs === 1789999999000,
+    'parse MSG');
+
+  // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
+  const header: import('../src/envelope').QovpHeader = {
+    packetType: 0x00,
+    version: 0x02,
+    seq: 1234,
+    frameId: 77,
+    fragmentId: 0,
+    fragmentCount: 1,
+    payloadSize: 8,
+  };
+  const payload = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+  const packet = new Uint8Array(QOVP_HEADER_SIZE + payload.length);
+  packet.set(writeQovpHeader(header));
+  packet.set(payload, QOVP_HEADER_SIZE);
+
+  const envelope = writeMediaEnvelope(3, 0, packet);
+  check(envelope[0] === 3 && envelope[1] === 0, 'envelope prefix written');
+  const read = readMediaEnvelope(envelope);
+  check(read !== null && read.sid === 3 && read.header.seq === 1234 && read.header.frameId === 77,
+    'envelope round trip header fields');
+  check(read !== null && read.payload.every((b, i) => b === payload[i]), 'payload untouched');
+
+  const corrupted = envelope.slice();
+  corrupted[2 + 0] = 0x58; // break the QOVP magic
+  check(readMediaEnvelope(corrupted) === null, 'bad magic rejected');
+  check(readMediaEnvelope(envelope.slice(0, 15)) === null, 'short envelope rejected');
+  const chopped = envelope.slice(0, envelope.length - 3);
+  check(readMediaEnvelope(chopped) === null, 'payload-size mismatch rejected');
+
+  check(parseQovpHeader(new Uint8Array(10)) === null, 'short header rejected');
+
+  // --- golden control transcript (shared fixture with Qord.Sfu.Tests)
+  const lines = golden['lines'] as Record<string, string>;
+  const serverLines = golden['serverLines'] as Record<string, string>;
+  const events = golden['events'] as Record<string, Record<string, string>>;
+  let goldenOk = true;
+  for (const [label, expected] of Object.entries(lines)) {
+    if (buildLine(label) !== expected) {
+      goldenOk = false;
+      console.log(`FAIL  golden builder '${label}' → expected '${expected}', got '${buildLine(label)}'`);
+    }
+  }
+  for (const [label, wire] of Object.entries(serverLines)) {
+    const ev = parseServerLine(wire);
+    const expected = events[label]!;
+    const actual = ev as unknown as Record<string, unknown>;
+    for (const [key, value] of Object.entries(expected)) {
+      const expectedValue = key === 'tsMs' ? Number(value) : value;
+      if (actual[key] !== expectedValue) {
+        goldenOk = false;
+        console.log(`FAIL  golden event '${label}' field '${key}': expected ${expectedValue}, got ${actual[key]}`);
+      }
+    }
+  }
+  check(goldenOk, 'golden control transcript matches (tools/golden/control-transcript.json)');
+
+  console.log(failures === 0 ? 'PROTOCOL TESTS GREEN' : `${failures} FAILURES`);
+  return failures === 0 ? 0 : 1;
+}
+
+function buildLine(label: string): string {
+  switch (label) {
+    case 'join': return Verbs.join('general', 'alice');
+    case 'auth': return Verbs.auth('tok_abc123');
+    case 'publish': return Verbs.publish(3, 'video');
+    case 'unpublish': return Verbs.unpublish(3);
+    case 'subscribeAuto': return Verbs.subscribe(7, 'auto');
+    case 'subscribeRung2': return Verbs.subscribe(7, 2);
+    case 'unsubscribe': return Verbs.unsubscribe(7);
+    case 'keyframe': return Verbs.keyframe(42);
+    case 'msg': return Verbs.msg('hello world');
+    case 'bye': return Verbs.bye();
+    default: throw new Error(`unknown golden label '${label}'`);
+  }
+}
+
+function throws(fn: () => unknown): boolean {
+  try {
+    fn();
+    return false;
+  } catch (e) {
+    return e instanceof ControlLineFormatError;
+  }
+}
+
+process.exit(main());

@@ -54,7 +54,7 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement chat + persistence to green
   - Wire message handlers into sessions/rooms; `Qord.Sfu/Storage/` sqlite
     store; server serves the built web client in dev.
-- [ ] Task: packages/protocol client layer + TS unit tests
+- [x] Task: packages/protocol client layer + TS unit tests
   - `@qord/protocol`: verb builders/parsers mirroring the C# framing, sid
     envelope writer, WebSocket session helper; node-runnable unit tests
     (esbuild, same harness pattern as the selftest).
