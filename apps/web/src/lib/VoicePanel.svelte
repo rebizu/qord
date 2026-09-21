@@ -98,6 +98,8 @@
       <dd>{kb(state.stats.suppressedBytes)} ({state.stats.chunksSuppressed} chunks)</dd>
       <dt>chunks sent</dt>
       <dd>{state.stats.chunksSent}</dd>
+      <dt>chunks suppressed</dt>
+      <dd>{state.stats.chunksSuppressed}</dd>
       <dt>packets dropped (loss sim)</dt>
       <dd>{state.stats.packetsDroppedByLoss}</dd>
       <dt>packets received</dt>

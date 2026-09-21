@@ -41,8 +41,6 @@ export interface VoiceState {
   };
 }
 
-const MY_SID = 1;
-
 export class VoiceSession {
   private textConnection: SfuConnection | null = null;
   private voiceConnection: SfuConnection | null = null;
@@ -132,11 +130,14 @@ export class VoiceSession {
       this.master.connect(this.ctx.destination);
       this.receiver = new VoiceReceiver(connection, this.ctx, this.master);
 
-      connection.send(Verbs.publish(MY_SID, 'audio'));
+      // Publisher-chosen sid (handoff §2); the room may already hold our
+      // pick, so retry on ERR until a free one is allocated.
+      const sid = await this.publishAudio(connection);
+      this.mySid = sid;
 
       this.mic = await openMic();
       this.sender = new VoiceSender(connection, {
-        sid: MY_SID,
+        sid,
         dtx: this.state.settings.dtx,
         mode: this.state.settings.mode,
         lossRate: this.state.settings.lossRate,
@@ -185,6 +186,26 @@ export class VoiceSession {
 
   private myMuted = false;
   private myDeafened = false;
+  private mySid = 1;
+
+  /** Sends PUBLISH with a random sid, retrying on collision ERR. Resolves
+   * once the server accepts (first ok/err after our send is our reply —
+   * the session processes commands serially). */
+  private async publishAudio(connection: SfuConnection): Promise<number> {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const sid = 1 + Math.floor(Math.random() * 250);
+      const reply = new Promise<ServerEvent>((resolve) => {
+        const off = connection.events.add((ev) => {
+          if (ev.kind !== 'ok' && ev.kind !== 'err') return;
+          off();
+          resolve(ev);
+        });
+      });
+      connection.send(Verbs.publish(sid, 'audio'));
+      if ((await reply).kind === 'ok') return sid;
+    }
+    throw new Error('could not allocate a free sid in the voice room');
+  }
 
   /** TOKEN handoff over the authenticated text connection. */
   private requestToken(connection: SfuConnection, room: string): Promise<string> {
@@ -267,6 +288,15 @@ export class VoiceSession {
         if (ev.media === 'audio' && ev.name !== me) {
           this.sidOwners.set(ev.sid, ev.name);
           this.receiver?.subscribe(ev.sid);
+        }
+        break;
+      case 'pubs':
+        // Backfill of publications that predate our join (PUBLISHED covers
+        // only the live ones).
+        for (const entry of ev.entries) {
+          if (entry.media !== 'audio' || entry.name === me) continue;
+          this.sidOwners.set(entry.sid, entry.name);
+          this.receiver?.subscribe(entry.sid);
         }
         break;
       case 'unpublished':

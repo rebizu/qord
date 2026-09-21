@@ -80,7 +80,12 @@ public static class SfuLines
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>
     public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media)> publications)
-        => $"PUBS entries={string.Join(",", publications.Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}"))}";
+    {
+        var entries = publications.Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}").ToList();
+        // An empty list must stay grammatical: bare "PUBS" (the k=v grammar
+        // rejects empty values). A non-empty list always has entries=.
+        return entries.Count == 0 ? "PUBS" : $"PUBS entries={string.Join(",", entries)}";
+    }
 
     /// <summary>All current members, escaped and comma-joined.</summary>
     public static string Members(IEnumerable<string> names)
