@@ -1,0 +1,4 @@
+Review Fixes (conductor-review of m0-foundation_20260921)
+Findings applied: concurrent-SQLite (High), EndOfMessage accumulation (Medium), identity-based broadcast exclusion (Low), gitignore db (Low), indent standard note (Low).
+Tests: dotnet test → 54/54 (added ConcurrentAppends + JoinBroadcastExcludesOnlyTheOriginator regressions); selftest + protocol tests unaffected (no TS changes).
+Commit: 0e017b6
