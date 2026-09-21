@@ -1,0 +1,5 @@
+Task: Implement members/presence to green (C#)
+- SfuLines.Members/Presence/Speaking; Room.SetPresence/GetPresence/MemberPresence (state resets on leave); RoomRelay.BroadcastAsync (ChatRelay delegates); session sends MEMBERS+PRESENCE backfill before history; PRESENCE/SPEAKING verbs with strict bool/on-off parsing.
+- Also fixed the M0 review finding here: ReceiveMessageAsync accumulates until EndOfMessage (4 MiB cap) — the receive-loop restructure landed with this task.
+Tests: 59/59 (5 new presence loopback specs; M0 tests updated to consume the backfill — contract change flagged in red commit 951d505).
+Commit: 9034609
