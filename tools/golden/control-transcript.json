@@ -9,19 +9,27 @@
     "unsubscribe": "UNSUBSCRIBE 7",
     "keyframe": "KEYFRAME frame_id=42",
     "msg": "MSG text=hello%20world",
+    "presence": "PRESENCE muted=true deafened=false",
+    "speaking": "SPEAKING state=on",
     "bye": "BYE"
   },
   "serverLines": {
     "ok": "OK",
     "err": "ERR reason=invalid%20token",
     "joined": "JOINED name=bob",
-    "msg": "MSG from=alice ts=1789999999000 text=hello%20world"
+    "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
+    "members": "MEMBERS names=alice,bob",
+    "presence": "PRESENCE name=alice muted=true deafened=false",
+    "speaking": "SPEAKING name=alice state=on"
   },
   "events": {
     "ok": { "kind": "ok" },
     "err": { "kind": "err", "reason": "invalid token" },
     "joined": { "kind": "joined", "name": "bob" },
-    "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" }
+    "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" },
+    "members": { "kind": "members", "names": ["alice", "bob"] },
+    "presence": { "kind": "presence", "name": "alice", "muted": true, "deafened": false },
+    "speaking": { "kind": "speaking", "name": "alice", "speaking": true }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7)."
 }

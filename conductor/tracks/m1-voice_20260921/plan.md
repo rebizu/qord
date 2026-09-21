@@ -14,7 +14,7 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement members/presence to green (C#)
   - Room member list snapshot + per-member presence state; broadcast on change;
     MEMBERS + PRESENCE replay after AUTH (before chat history).
-- [ ] Task: Extend @qord/protocol (builders + parsers) and golden fixture
+- [x] Task: Extend @qord/protocol (builders + parsers) and golden fixture
   - MEMBERS/PRESENCE/SPEAKING in `Verbs`/`parseServerLine` + fixture entries;
     TS tests green; fixture updated in the same commit (drift gate).
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)

@@ -47,6 +47,8 @@ function main(): number {
   check(Verbs.subscribe(3, 2) === 'SUBSCRIBE 3 rung=2', 'subscribe rung 2');
   check(Verbs.msg('hello world') === 'MSG text=hello%20world', 'msg escapes text');
   check(Verbs.keyframe(42) === 'KEYFRAME frame_id=42', 'keyframe builder');
+  check(Verbs.presence(true, false) === 'PRESENCE muted=true deafened=false', 'presence builder');
+  check(Verbs.speaking(true) === 'SPEAKING state=on', 'speaking builder');
 
   // --- server events
   check(parseServerLine('OK').kind === 'ok', 'parse OK');
@@ -57,6 +59,14 @@ function main(): number {
   const msg = parseServerLine('MSG from=alice ts=1789999999000 text=hello%20world');
   check(msg.kind === 'msg' && msg.from === 'alice' && msg.text === 'hello world' && msg.tsMs === 1789999999000,
     'parse MSG');
+  const members = parseServerLine('MEMBERS names=alice,bob');
+  check(members.kind === 'members' && members.names.length === 2 && members.names[1] === 'bob',
+    'parse MEMBERS');
+  const presence = parseServerLine('PRESENCE name=alice muted=true deafened=false');
+  check(presence.kind === 'presence' && presence.muted === true && presence.deafened === false,
+    'parse PRESENCE');
+  const speaking = parseServerLine('SPEAKING name=alice state=on');
+  check(speaking.kind === 'speaking' && speaking.speaking === true, 'parse SPEAKING');
 
   // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
   const header: import('../src/envelope').QovpHeader = {
@@ -106,9 +116,13 @@ function main(): number {
     const actual = ev as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(expected)) {
       const expectedValue = key === 'tsMs' ? Number(value) : value;
-      if (actual[key] !== expectedValue) {
+      const actualValue = actual[key];
+      const equal =
+        JSON.stringify(actualValue) === JSON.stringify(expectedValue) ||
+        actualValue === expectedValue;
+      if (!equal) {
         goldenOk = false;
-        console.log(`FAIL  golden event '${label}' field '${key}': expected ${expectedValue}, got ${actual[key]}`);
+        console.log(`FAIL  golden event '${label}' field '${key}': expected ${JSON.stringify(expectedValue)}, got ${JSON.stringify(actualValue)}`);
       }
     }
   }
@@ -129,6 +143,8 @@ function buildLine(label: string): string {
     case 'unsubscribe': return Verbs.unsubscribe(7);
     case 'keyframe': return Verbs.keyframe(42);
     case 'msg': return Verbs.msg('hello world');
+    case 'presence': return Verbs.presence(true, false);
+    case 'speaking': return Verbs.speaking(true);
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

@@ -70,6 +70,12 @@ export const Verbs = {
   msg(text: string): string {
     return `MSG text=${encodeURIComponent(text)}`;
   },
+  presence(muted: boolean, deafened: boolean): string {
+    return `PRESENCE muted=${muted} deafened=${deafened}`;
+  },
+  speaking(on: boolean): string {
+    return `SPEAKING state=${on ? 'on' : 'off'}`;
+  },
   bye(): string {
     return 'BYE';
   },
@@ -85,6 +91,9 @@ export type ServerEvent =
   | { kind: 'joined'; name: string }
   | { kind: 'left'; name: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string }
+  | { kind: 'members'; names: string[] }
+  | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
+  | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -103,6 +112,26 @@ export function parseServerLine(line: string): ServerEvent {
       const tsMs = Number(parsed.args['ts'] ?? '0');
       const text = decodeArg(parsed.args['text'] ?? '');
       return { kind: 'msg', from, tsMs, text };
+    }
+    case 'MEMBERS': {
+      const raw = parsed.args['names'] ?? '';
+      const names = raw.length === 0 ? [] : raw.split(',').map(decodeArg);
+      return { kind: 'members', names };
+    }
+    case 'PRESENCE': {
+      return {
+        kind: 'presence',
+        name: decodeArg(parsed.args['name'] ?? ''),
+        muted: parsed.args['muted'] === 'true',
+        deafened: parsed.args['deafened'] === 'true',
+      };
+    }
+    case 'SPEAKING': {
+      return {
+        kind: 'speaking',
+        name: decodeArg(parsed.args['name'] ?? ''),
+        speaking: parsed.args['state'] === 'on',
+      };
     }
     default:
       return { kind: 'unknown', line };
