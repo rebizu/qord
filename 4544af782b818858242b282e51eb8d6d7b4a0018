@@ -1,5 +1,6 @@
-Task: Extend @qord/protocol and golden fixture
-- Verbs.presence/speaking; parseServerLine members/presence/speaking (escaped names, state booleans); fixture lines/serverLines/events extended.
-- Golden loop compare now structural (JSON.stringify) for array fields like members.names.
-Tests: protocol 29/29 green; C# side already asserted identical wire bytes (59/59).
-Commit: 4544af7
+Phase 1 Verification & Checkpoint (M1 Voice)
+Scope: f5179d9..4544af7 (10 server/TS files + tests).
+Automated: dotnet test → 59/59 (5 new presence loopback specs); protocol tests 29/29; selftest GREEN; pnpm -r build clean.
+Coverage note: every new code file (SfuVerbs, Room presence, RoomRelay, session verbs, protocol line.ts) is exercised by the loopback/protocol suites; RoomBroadcaster unchanged.
+Manual verification steps for owner (deferred to M1 gate): 1) join from two windows; 2) second joiner sees MEMBERS listing both + PRESENCE lines; 3) mute in one window (once UI wired) relays PRESENCE to the other.
+Checkpoint target commit: 4544af7
