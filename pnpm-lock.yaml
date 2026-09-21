@@ -13,6 +13,12 @@ importers:
       '@qord/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@qord/qov':
+        specifier: workspace:*
+        version: link:../../packages/qov
+      '@qord/voice':
+        specifier: workspace:*
+        version: link:../../packages/voice
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.0.0

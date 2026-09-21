@@ -9,7 +9,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@qord/protocol": "workspace:*"
+    "@qord/protocol": "workspace:*",
+    "@qord/qov": "workspace:*",
+    "@qord/voice": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

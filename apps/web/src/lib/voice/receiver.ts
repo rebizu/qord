@@ -50,9 +50,6 @@ export class VoiceReceiver {
 
     const gain = this.ctx.createGain();
     gain.connect(this.master);
-
-    const gain = this.ctx.createGain();
-    gain.connect(this.master);
     const clock = new PlaybackClock(40);
 
     const stream: RemoteStream = {

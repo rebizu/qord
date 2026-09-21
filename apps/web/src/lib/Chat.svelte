@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { SfuConnection } from '@qord/protocol';
+  import VoicePanel from './VoicePanel.svelte';
+  import { VoiceSession, type VoiceState } from './voice/voiceSession';
 
   let {
     connection,
@@ -18,6 +20,37 @@
     from: string;
     tsMs: number;
     text: string;
+  }
+
+  const voiceSession = new VoiceSession();
+  let voice: VoiceState | null = $state(null);
+  $effect(() => voiceSession.subscribe((state) => (voice = state)));
+
+  function toggleVoice() {
+    if (voice && (voice.status === 'joined' || voice.status === 'connecting')) {
+      void voiceSession.leave();
+    } else {
+      void voiceSession.join(connection, room, me);
+    }
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (!voice || voice.status !== 'joined') return;
+    if (event.ctrlKey && event.shiftKey && event.code === 'KeyM') {
+      event.preventDefault();
+      const me = voice.participants.find((p) => p.self);
+      voiceSession.setMuted(!(me?.muted ?? false));
+    } else if (event.ctrlKey && event.shiftKey && event.code === 'KeyD') {
+      event.preventDefault();
+      const me = voice.participants.find((p) => p.self);
+      voiceSession.setDeafened(!(me?.deafened ?? false));
+    } else if (!event.repeat && event.code === voice.settings.pttKey) {
+      voiceSession.setPttHeld(true);
+    }
+  }
+
+  function handleKeyup(event: KeyboardEvent) {
+    if (event.code === (voice?.settings.pttKey ?? 'Space')) voiceSession.setPttHeld(false);
   }
 
   let messages = $state<ChatEntry[]>([]);
@@ -77,6 +110,8 @@
   }
 </script>
 
+<svelte:window onkeydown={handleKeydown} onkeyup={handleKeyup} />
+
 <div class="shell">
   <aside class="rail" title="qord">
     <span class="mark">q</span>
@@ -85,8 +120,17 @@
   <nav class="channels">
     <h2>{room}</h2>
     <ul class="channel-list">
-      <li class="active"># general</li>
-      <li class="muted">🔊 voice (m1)</li>
+      <li class="active"># {room}</li>
+      <li
+        class="voice-channel"
+        class:live={voice?.status === 'joined'}
+        role="button"
+        tabindex="0"
+        onclick={toggleVoice}
+        onkeydown={(e) => e.key === 'Enter' && toggleVoice()}
+      >
+        {voice?.status === 'joined' ? '● voice (live)' : '🔊 voice — join'}
+      </li>
     </ul>
     <div class="members">
       <h3>online — {members.length}</h3>
@@ -107,6 +151,10 @@
       <span># {room}</span>
       <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
     </header>
+
+    {#if voice && (voice.status === 'joined' || voice.status === 'connecting' || voice.status === 'error')}
+      <VoicePanel session={voiceSession} state={voice} onLeave={() => voiceSession.leave()} />
+    {/if}
 
     <ul class="messages" bind:this={listEl}>
       {#each messages as message (message.id)}
@@ -182,6 +230,15 @@
   .channel-list li.muted {
     color: var(--fg-2);
   }
+  .channel-list li.voice-channel {
+    cursor: pointer;
+  }
+  .channel-list li.voice-channel:hover {
+    color: var(--fg-0);
+  }
+  .channel-list li.voice-channel.live {
+    color: var(--accent);
+  }
   .members {
     margin-top: auto;
     border-top: 1px solid var(--line);
@@ -215,7 +272,7 @@
   }
   .pane {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
     min-width: 0;
   }
   header {

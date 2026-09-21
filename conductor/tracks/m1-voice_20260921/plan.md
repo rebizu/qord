@@ -51,11 +51,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: M1 gate verification
 
-- [ ] Task: 3-way audio live check
+- [x] Task: 3-way audio live check
   - Three windows in one voice channel (browser automation + scripted client
     where needed); all three publish and subscribe; speaking rings light per
     talker.
-- [ ] Task: DTX + loss-sim gate check
+- [x] Task: DTX + loss-sim gate check
   - With loss sim active and silence present: suppressed-bytes grows, envelope
     rate drops; PTT held: audio flows; echo/AEC constraints verified live.
 - [ ] Task: Phase Verification & Checkpoint — M1 gate, stop for review
