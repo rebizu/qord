@@ -252,6 +252,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 var cfgSid = byte.Parse(RequireArg(control, "sid"));
                 var cfgData = RequireArg(control, "data");
+                if (cfgData.Length > MaxConfigDataChars)
+                    throw new ControlLineFormatException($"CONFIG data exceeds {MaxConfigDataChars} chars");
                 var cfgRoom = Room();
                 if (cfgRoom.TryGetPublication(cfgSid, out var cfgPub) && cfgPub is not null
                     && cfgPub.Publisher == this)
@@ -267,9 +269,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             case SfuVerbs.Report:
                 RequireAuthenticated();
                 var repSid = byte.Parse(RequireArg(control, "sid"));
-                var loss = double.Parse(RequireArg(control, "loss"), System.Globalization.CultureInfo.InvariantCulture);
+                var loss = Math.Clamp(double.Parse(RequireArg(control, "loss"), System.Globalization.CultureInfo.InvariantCulture), 0, 100);
                 var rtt = ulong.Parse(RequireArg(control, "rtt"));
-                var buf = double.Parse(RequireArg(control, "buf"), System.Globalization.CultureInfo.InvariantCulture);
+                var buf = Math.Clamp(double.Parse(RequireArg(control, "buf"), System.Globalization.CultureInfo.InvariantCulture), 0, 10000);
                 var repRoom = Room();
                 if (repRoom.AddReport(this, repSid, new Rooms.ReportEntry(loss, rtt, buf, DateTimeOffset.UtcNow), out var merged)
                     && repRoom.TryGetPublication(repSid, out var repPub) && repPub is not null
@@ -422,6 +424,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     }
 
     private DateTimeOffset _lastKeyframeReq = DateTimeOffset.MinValue;
+
+    /// <summary>Real QOV headers are 24/32 bytes; 8 KiB of base64 is a
+    /// generous ceiling that still blocks memory-amplification abuse.</summary>
+    private const int MaxConfigDataChars = 8192;
 
     private static async Task SafeSendLineAsync(WebSocketSession session, string line)
     {

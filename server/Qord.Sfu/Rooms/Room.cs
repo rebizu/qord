@@ -290,6 +290,8 @@ public sealed class Room
             foreach (var pub in _publications.Values)
                 pub.RemoveSubscriber(session);
             _presence.Remove(session);
+            foreach (var key in _reports.Keys.Where(k => k.Session == session).ToList())
+                _reports.Remove(key);
             var removed = _members.Remove(session);
             if (removed)
                 Event?.Invoke(new RoomEvent(RoomEventKind.MemberLeft, Name, session.Name, Member: session));

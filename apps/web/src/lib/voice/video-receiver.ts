@@ -122,14 +122,22 @@ export class VideoReceiver {
   handleConfig(sid: number, base64: string): void {
     const state = this.sids.get(sid);
     if (!state || state.decoder) return;
-    const bin = atob(base64);
-    const header = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) header[i] = bin.charCodeAt(i);
-    this.initDecoder(state, header);
+    try {
+      const bin = atob(base64);
+      const header = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) header[i] = bin.charCodeAt(i);
+      this.initDecoder(state, header);
+    } catch {
+      // malformed base64 from the wire — ignore, keep rendering gated
+    }
   }
 
   async stop(): Promise<void> {
-    for (const state of this.sids.values()) state.receiver.stop();
+    for (const sid of [...this.sids.keys()]) {
+      this.connection.send(Verbs.unsubscribe(sid));
+      const state = this.sids.get(sid)!;
+      state.receiver.stop();
+    }
     this.sids.clear();
     this.stopListeners();
   }
@@ -203,7 +211,11 @@ export class VideoReceiver {
     for (const [sid, state] of this.sids) {
       const total = state.packetsSeen + state.packetsDropped;
       const lossPercent = total === 0 ? 0 : (state.packetsDropped / total) * 100;
-      this.connection.send(Verbs.report(sid, Number(lossPercent.toFixed(2)), 0, 0));
+      try {
+        this.connection.send(Verbs.report(sid, Number(lossPercent.toFixed(2)), 0, 0));
+      } catch {
+        return; // connection closed — stop hammering this tick
+      }
       state.peer.stats.lossPercent = Number(lossPercent.toFixed(2));
       state.peer.stats.kbps = Math.round((state.bytesSinceReport * 8) / 500);
       state.bytesSinceReport = 0;

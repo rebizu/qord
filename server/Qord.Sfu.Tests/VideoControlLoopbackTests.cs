@@ -188,6 +188,44 @@ public class VideoControlLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task OversizedConfigRejected()
+    {
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+
+        // Real headers are 32 bytes; data beyond 8 KiB is refused outright.
+        var giant = new string('A', 9000);
+        await alice.SendLineAsync($"CONFIG sid=3 data={giant}");
+        Assert.StartsWith("ERR reason=", await alice.ReadLineAsync());
+        await bob.ExpectNoLineAsync(windowMs: 300);
+    }
+
+    [Fact]
+    public async Task ReportValuesAreClampedToSaneRanges()
+    {
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+
+        await bob.SendLineAsync("REPORT sid=3 loss=1e9 rtt=99999999999 buf=5");
+        var relayed = await alice.ReadLineAsync();
+        Assert.StartsWith("REPORT sid=3 loss=100 rtt=99999999999 buf=5", relayed);
+    }
+
+    [Fact]
     public async Task ReportAndKeyframeReqRejectedBeforeAuth()
     {
         var wsUrl = await StartHostAsync();

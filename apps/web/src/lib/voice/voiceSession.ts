@@ -178,6 +178,13 @@ export class VoiceSession {
   async leave(): Promise<void> {
     this.unsubscribeEvents?.();
     this.unsubscribeEvents = null;
+    // Video teardown must happen while the socket is still open (unpublish)
+    // and before the audio pipeline stops — otherwise the encode/report
+    // intervals keep firing on a dead socket.
+    await this.cameraOff();
+    this.videoReceiver?.stop();
+    this.videoReceiver = null;
+    this.peerVideos.clear();
     await this.sender?.stop();
     await this.receiver?.stop();
     await this.mic?.stop();
