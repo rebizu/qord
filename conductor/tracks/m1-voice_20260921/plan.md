@@ -34,7 +34,7 @@ checkpoints, git notes). All paths repo-relative.
     loss-simulator drop % wrapper with counters; browser smoke + logic tests.
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Playback + voice UI
+## Phase 3: Playback + voice UI [checkpoint: eeb7743]
 
 - [ ] Task: Audio receive path — decoder + playback scheduling
   - `voice/receiver.ts`: `AudioDecoder` (opus) fed from received envelopes
