@@ -2,8 +2,11 @@
 
 From handoff §1. The full rationale lives there; this records the choices.
 
-## Server: C# / .NET 8
+## Server: C# / .NET 10 (decision 2026-09-21, was .NET 8 in handoff §1)
 
+- Owner decision 2026-09-21: target **net10.0** — the local toolchain is .NET SDK
+  10.0.112 with no net8 runtime installed; handoff §1 originally said .NET 8.
+  Nothing in the SFU design depends on the difference.
 - ASP.NET Core (Kestrel) with native WebSockets (`app.UseWebSockets()`); text-line
   control framing over `System.IO.Pipelines`.
 - SFU is I/O-bound (20-byte header parse + buffer copy + text control lines);

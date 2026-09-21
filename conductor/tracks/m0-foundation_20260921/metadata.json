@@ -1,0 +1,9 @@
+{
+  "trackId": "m0-foundation_20260921",
+  "type": "MVP",
+  "status": "new",
+  "createdAt": "2026-09-21T00:00:00Z",
+  "updatedAt": "2026-09-21T00:00:00Z",
+  "milestone": "M0",
+  "gate": "Two browser windows chat live; npm run selftest green inside the workspace"
+}

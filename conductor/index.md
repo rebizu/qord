@@ -13,4 +13,5 @@
 
 ## Tracks
 
--   [Tracks Registry](./tracks/registry.md)
+-   [Tracks Registry](./tracks.md)
+-   [Tracks Directory](./tracks/)
