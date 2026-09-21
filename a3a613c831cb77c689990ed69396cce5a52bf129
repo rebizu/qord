@@ -1,0 +1,6 @@
+Task: Implement framing to green
+- Qord.Sfu/Protocol/: ControlLine.cs (grammar + ControlLineFormatException), SfuVerbs.cs (verb constants, line builders, SfuSubscribe typed parser), MediaEnvelope.cs (QovpHeader + MediaEnvelope Read/Write).
+- Design note: generic layer treats bare tokens as positional; per-verb strictness (SUBSCRIBE rung=) enforced by typed parsers.
+- Also: Dapper package added (owner decision: sqlite + dapper).
+Verification: dotnet test Qord.slnx → 20/20 passed.
+Commit: a3a613c
