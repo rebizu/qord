@@ -1,0 +1,7 @@
+Tasks: rooms/tokens tests (red) + implementation (green)
+- Red: b68292d (token store, room registry specs). Green: 1118dec.
+- Real-socket loopback suite (SessionLoopbackTests) pins: JOIN-then-AUTH gating, bad-token ERR, JOINED broadcast to other members, verbatim [sid][mediaType][QOVP] fan-out alice→bob, BYE close.
+- Debugging note: two failures were (1) RoomBroadcaster not wired in SfuApp.Build, (2) generic grammar rejecting bare verbs so BYE errored; fixed by wiring broadcaster + moving strictness to typed parsers.
+- WebSocket framing note: message boundaries carry framing (text=line, binary=envelope); Pipelines line reader deferred to a raw-TCP/datagram carrier.
+Verification: dotnet test Qord.slnx → 42/42; dotnet run boots, listens, prints token.
+Commit: 1118dec
