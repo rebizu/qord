@@ -197,10 +197,55 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 break;
 
             case SfuVerbs.Keyframe:
-                // M0: acknowledged, not forwarded. M2 wires the ≤1/s token
-                // bucket and admission gating (handoff §2 job 4).
+                // Publisher announcement (handoff §2 job 4): recorded per sid
+                // and relayed to that sid's subscribers for gated rendering.
                 RequireAuthenticated();
-                await SendLineAsync(SfuLines.Ok(), ct);
+                var kfSid = byte.Parse(control.Args["sid"]);
+                var frameId = uint.Parse(control.Args["frame_id"]);
+                if (Room().RecordKeyframe(this, kfSid, frameId))
+                {
+                    var kfRoom = Room();
+                    if (kfRoom.TryGetPublication(kfSid, out var kfPub) && kfPub is not null)
+                    {
+                        foreach (var subscriber in kfPub.Subscribers.ToList())
+                        {
+                            if (subscriber is WebSocketSession ws)
+                                _ = SafeSendLineAsync(ws, SfuLines.Keyframe(kfSid, frameId));
+                        }
+                    }
+                }
+                break;
+
+            case SfuVerbs.KeyframeReq:
+                RequireAuthenticated();
+                var reqSid = byte.Parse(control.Args["sid"]);
+                var reqRoom = Room();
+                if (reqRoom.TryGetPublication(reqSid, out var reqPub) && reqPub is not null)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    if (now - _lastKeyframeReq >= TimeSpan.FromMilliseconds(1000))
+                    {
+                        _lastKeyframeReq = now;
+                        if (reqPub.Publisher is WebSocketSession publisher)
+                            await publisher.SendLineAsync(SfuLines.KeyframeReq(reqSid, Name), ct);
+                    }
+                    // Within the 1/s bucket: silently dropped (spec §2.2).
+                }
+                break;
+
+            case SfuVerbs.Report:
+                RequireAuthenticated();
+                var repSid = byte.Parse(control.Args["sid"]);
+                var loss = double.Parse(control.Args["loss"], System.Globalization.CultureInfo.InvariantCulture);
+                var rtt = ulong.Parse(control.Args["rtt"]);
+                var buf = double.Parse(control.Args["buf"], System.Globalization.CultureInfo.InvariantCulture);
+                var repRoom = Room();
+                if (repRoom.AddReport(this, repSid, new Rooms.ReportEntry(loss, rtt, buf, DateTimeOffset.UtcNow), out var merged)
+                    && repRoom.TryGetPublication(repSid, out var repPub) && repPub is not null
+                    && repPub.Publisher is WebSocketSession publisherSession)
+                {
+                    await publisherSession.SendLineAsync(SfuLines.Report(repSid, merged.Loss, merged.RttUs, merged.BufMs), ct);
+                }
                 break;
 
             case SfuVerbs.Msg:
@@ -343,6 +388,19 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         RequireJoined();
         if (!Authenticated)
             throw new InvalidOperationException("AUTH required");
+    }
+
+    private DateTimeOffset _lastKeyframeReq = DateTimeOffset.MinValue;
+
+    private static async Task SafeSendLineAsync(WebSocketSession session, string line)
+    {
+        try
+        {
+            await session.SendLineAsync(line);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static bool ParseFlag(ControlLine control, string key)

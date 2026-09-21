@@ -46,7 +46,7 @@ function main(): number {
   check(Verbs.subscribe(3, 'auto') === 'SUBSCRIBE 3 rung=auto', 'subscribe auto');
   check(Verbs.subscribe(3, 2) === 'SUBSCRIBE 3 rung=2', 'subscribe rung 2');
   check(Verbs.msg('hello world') === 'MSG text=hello%20world', 'msg escapes text');
-  check(Verbs.keyframe(42) === 'KEYFRAME frame_id=42', 'keyframe builder');
+  check(Verbs.keyframe(3, 42) === 'KEYFRAME sid=3 frame_id=42', 'keyframe builder');
   check(Verbs.presence(true, false) === 'PRESENCE muted=true deafened=false', 'presence builder');
   check(Verbs.speaking(true) === 'SPEAKING state=on', 'speaking builder');
   check(Verbs.token('vc:general') === 'TOKEN room=vc%3Ageneral', 'token builder');
@@ -149,7 +149,7 @@ function buildLine(label: string): string {
     case 'subscribeAuto': return Verbs.subscribe(7, 'auto');
     case 'subscribeRung2': return Verbs.subscribe(7, 2);
     case 'unsubscribe': return Verbs.unsubscribe(7);
-    case 'keyframe': return Verbs.keyframe(42);
+    case 'keyframe': return Verbs.keyframe(3, 42);
     case 'msg': return Verbs.msg('hello world');
     case 'presence': return Verbs.presence(true, false);
     case 'speaking': return Verbs.speaking(true);

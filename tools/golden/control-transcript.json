@@ -7,7 +7,7 @@
     "subscribeAuto": "SUBSCRIBE 7 rung=auto",
     "subscribeRung2": "SUBSCRIBE 7 rung=2",
     "unsubscribe": "UNSUBSCRIBE 7",
-    "keyframe": "KEYFRAME frame_id=42",
+    "keyframe": "KEYFRAME sid=3 frame_id=42",
     "msg": "MSG text=hello%20world",
     "presence": "PRESENCE muted=true deafened=false",
     "speaking": "SPEAKING state=on",

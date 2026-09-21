@@ -29,7 +29,7 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("subscribeAuto").GetString(), SfuLines.Subscribe(7, RungSelection.Auto));
         Assert.Equal(lines.GetProperty("subscribeRung2").GetString(), SfuLines.Subscribe(7, RungSelection.Rung2));
         Assert.Equal(lines.GetProperty("unsubscribe").GetString(), SfuLines.Unsubscribe(7));
-        Assert.Equal(lines.GetProperty("keyframe").GetString(), SfuLines.Keyframe(42));
+        Assert.Equal(lines.GetProperty("keyframe").GetString(), SfuLines.Keyframe(3, 42));
         var msgEvent = Fixture().GetProperty("events").GetProperty("msg");
         Assert.Equal(Fixture().GetProperty("serverLines").GetProperty("msg").GetString(), SfuLines.Chat(
             msgEvent.GetProperty("from").GetString()!,

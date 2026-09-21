@@ -62,6 +62,9 @@ public sealed class Publication
 /// recorded in M0; the rung picker consumes it from M2 on (v1: 2 rungs).</summary>
 public readonly record struct Subscription(ISfuSession Session, RungSelection Rung);
 
+/// <summary>One receiver's channel report for a sid (spec §2.2/§6).</summary>
+public readonly record struct ReportEntry(double Loss, ulong RttUs, double BufMs, DateTimeOffset At);
+
 /// <summary>A member's audio presence state (mute/deafen). Defaults are
 /// false; state lives with membership and disappears on leave.</summary>
 public readonly record struct PresenceState(bool Muted, bool Deafened)
@@ -78,6 +81,9 @@ public sealed class Room
     private readonly List<ISfuSession> _members = new();
     private readonly Dictionary<byte, Publication> _publications = new();
     private readonly Dictionary<ISfuSession, PresenceState> _presence = new();
+    private readonly Dictionary<(ISfuSession Session, byte Sid), ReportEntry> _reports = new();
+    private readonly Dictionary<byte, DateTimeOffset> _lastReportRelay = new();
+    private readonly Dictionary<byte, uint> _lastKeyframe = new();
 
     internal Room(string name) => Name = name;
 
@@ -172,6 +178,49 @@ public sealed class Room
         lock (_gate)
         {
             return _presence.TryGetValue(session, out var state) ? state : PresenceState.Default;
+        }
+    }
+
+    /// <summary>Stores a subscriber's report and merges all stored reports of
+    /// the sid. Returns false when the sid is unknown or the 500 ms relay
+    /// window is still open (the merge is stored either way). Merge rule
+    /// (handoff §2): worst loss, max RTT, min buffer.</summary>
+    public bool AddReport(ISfuSession session, byte sid, ReportEntry entry, out ReportEntry merged)
+    {
+        lock (_gate)
+        {
+            merged = default;
+            if (!_publications.ContainsKey(sid))
+                return false;
+
+            _reports[(session, sid)] = entry;
+            var entries = _reports.Values
+                .Where(r => r.At >= DateTimeOffset.UtcNow.AddSeconds(-10))
+                .ToList();
+            merged = new ReportEntry(
+                entries.Max(r => r.Loss),
+                entries.Max(r => r.RttUs),
+                entries.Min(r => r.BufMs),
+                entry.At);
+
+            var now = DateTimeOffset.UtcNow;
+            if (_lastReportRelay.TryGetValue(sid, out var last) && now - last < TimeSpan.FromMilliseconds(500))
+                return false;
+            _lastReportRelay[sid] = now;
+            return true;
+        }
+    }
+
+    /// <summary>Records a keyframe announcement for a sid. Returns false when
+    /// the sid is unknown or the session is not its publisher.</summary>
+    public bool RecordKeyframe(ISfuSession session, byte sid, uint frameId)
+    {
+        lock (_gate)
+        {
+            if (!_publications.TryGetValue(sid, out var pub) || pub.Publisher != session)
+                return false;
+            _lastKeyframe[sid] = frameId;
+            return true;
         }
     }
 

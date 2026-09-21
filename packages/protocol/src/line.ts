@@ -44,6 +44,11 @@ function isVerbToken(token: string): boolean {
   return /^[A-Z0-9_]+$/.test(token);
 }
 
+function fmt(n: number): string {
+  // Invariant "0.##" — mirrors C# SfuLines.Report formatting.
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+}
+
 /** Client → server verb builders. Kept symmetrical with C# SfuLines. */
 export const Verbs = {
   join(room: string, name?: string): string {
@@ -64,8 +69,14 @@ export const Verbs = {
   unsubscribe(sid: number): string {
     return `UNSUBSCRIBE ${sid}`;
   },
-  keyframe(frameId: number): string {
-    return `KEYFRAME frame_id=${frameId}`;
+  keyframe(sid: number, frameId: number): string {
+    return `KEYFRAME sid=${sid} frame_id=${frameId}`;
+  },
+  keyframeReq(sid: number): string {
+    return `KEYFRAMEREQ sid=${sid}`;
+  },
+  report(sid: number, loss: number, rttUs: number, bufMs: number): string {
+    return `REPORT sid=${sid} loss=${fmt(loss)} rtt=${rttUs} buf=${fmt(bufMs)}`;
   },
   msg(text: string): string {
     return `MSG text=${encodeURIComponent(text)}`;

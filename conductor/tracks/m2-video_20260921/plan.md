@@ -6,7 +6,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Protocol + server — REPORT merge, KEYFRAME tracking, token bucket
 
-- [ ] Task: Write failing xUnit tests for REPORT merge + relay
+- [x] Task: Write failing xUnit tests for REPORT merge + relay
   - `REPORT sid=… loss=… rtt=… buf=…` (auth'd) accepted from subscribers; SFU
     keeps the latest report per (session, sid); relay to the publisher of that
     sid merges worst-loss/max-rtt/min-buf; relay rate-limited to 1/500 ms per

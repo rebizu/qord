@@ -11,6 +11,8 @@ public static class SfuVerbs
     public const string Subscribe = "SUBSCRIBE";
     public const string Unsubscribe = "UNSUBSCRIBE";
     public const string Keyframe = "KEYFRAME";
+    public const string KeyframeReq = "KEYFRAMEREQ";
+    public const string Report = "REPORT";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -65,7 +67,16 @@ public static class SfuLines
 
     public static string Unsubscribe(byte sid) => $"UNSUBSCRIBE {sid}";
 
-    public static string Keyframe(uint frameId) => $"KEYFRAME frame_id={frameId}";
+    public static string Keyframe(byte sid, uint frameId)
+        => $"KEYFRAME sid={sid} frame_id={frameId}";
+
+    public static string KeyframeReq(byte sid, string requester)
+        => $"KEYFRAMEREQ sid={sid} name={Uri.EscapeDataString(requester)}";
+
+    /// <summary>Merged receiver report; numbers in invariant culture,
+    /// loss/buf trimmed to at most two decimals.</summary>
+    public static string Report(byte sid, double loss, ulong rttUs, double bufMs)
+        => $"REPORT sid={sid} loss={loss.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} rtt={rttUs} buf={bufMs.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
 
     public static string Msg(string text) => $"MSG text={Uri.EscapeDataString(text)}";
 
