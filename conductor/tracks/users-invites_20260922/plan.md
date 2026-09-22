@@ -28,8 +28,9 @@ checkpoints, git notes). All paths repo-relative.
   missing/malformed args → ERR, never session abort (80f7d94)
 - [x] Task: Implement control-loop changes + role enforcement to green (C#)
   (7cd6243)
-- [ ] Task: Extend `@qord/protocol` + golden transcript fixture (new
+- [x] Task: Extend `@qord/protocol` + golden transcript fixture (new
   builders/parsers, identity fields) — TS tests green in the same commit
+  (aaf6fac)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Web client — login, signup, sessions, admin panel
