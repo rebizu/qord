@@ -1,0 +1,16 @@
+Task: Global PTT hotkey + tray + preload bridge — follow-up (M3 Phase 4, task 3/4 in-flight)
+
+User-reported during the Linux gate: capture froze the whole GUI after
+picking a source, and with the auto-grant there was no way to choose what
+to share.
+- Freeze root cause: Wayland session markers in the env made Chromium
+  route desktopCapturer enumeration through the XDG portal, which never
+  completes under XWayland (getSources hung forever; 38 ms with a clean
+  X11 env). main.ts now drops WAYLAND_DISPLAY and pins
+  XDG_SESSION_TYPE=x11 before Chromium services spawn.
+- displayCapture callback hardened to one-shot (a failing grant threw and
+  the .catch double-invoked it, masking the real error).
+- Real picker: a picker BrowserWindow lists screens + windows with live
+  thumbnails (primary highlighted); choice granted via dedicated
+  pickerPreload IPC; closing denies. willReadFrequently on sender canvases
+  (Chrome perf note).
