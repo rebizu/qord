@@ -36,7 +36,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
 - [x] Task: Implement range endpoint + background retention sweeper to green (7a2667c)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Client — recordings panel, scrub player, clip cutter
+## Phase 4: Client — recordings panel, scrub player, clip cutter [checkpoint: 054343a]
 
 - [x] Task: Failing node tests — framework-free pieces: range
   `StreamDataSource` (injected fetch; getSize via content-length,
@@ -50,7 +50,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   the scripted node encoder (tools/gate/m4_record.ts, 19/19 GREEN) instead
   of a second browser; the browser pass drives claim -> panel listing ->
   replay canvas -> scrub -> clip download (054343a)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Self-host kit + M4 gate
 
