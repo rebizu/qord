@@ -4,3 +4,4 @@
 --- - [x] **Track: M1 Voice — N-way voice channels via the SFU, VAD/PTT, Opus DTX, presence, speaking rings** *Link: [tracks/m1-voice_20260921/index.md](./tracks/m1-voice_20260921/index.md)*
 --- - [x] **Track: M2 Video — camera 2-rung simulcast, rung picker, keyframe gating, quality HUD** *Link: [tracks/m2-video_20260921/index.md](./tracks/m2-video_20260921/index.md)*
 --- - [x] **Track: M3 Screen Share + Native — screen share text preset, viewer count, Electron shell (PTT/tray)** *Link: [tracks/m3-screenshare-native_20260921/index.md](./tracks/m3-screenshare-native_20260921/index.md)*
+--- - [ ] **Track: Users & Invites — persistent accounts (name#1234), sessions, invite lifecycle, basic roles** *Link: [tracks/users-invites_20260922/index.md](./tracks/users-invites_20260922/index.md)*

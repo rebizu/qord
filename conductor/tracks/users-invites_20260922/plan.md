@@ -1,0 +1,55 @@
+# Plan: Users & Invites — Persistent Accounts, Sessions, Invites, Roles
+
+Track: `users-invites_20260922` · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Identity core — C# stores (users, sessions, invites)
+
+- [ ] Task: Write failing xUnit tests — user store: create with (name,
+  discriminator) uniqueness + reroll; session store: issue → resolve →
+  revoke, hashed at rest, multiple sessions per user; invite store: mint
+  (max_uses, expires_ms), list, revoke, claim validation rejects
+  exhausted/expired/revoked, single-use burns; legacy `tok_` room tokens
+  validate as unlimited-use invites
+- [ ] Task: Implement `users`/`sessions`/`invites` tables (QordDb schema) +
+  Dapper stores to green; crypto-RNG token minting, SHA-256 hashing for
+  sessions/bootstrap
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity
+
+- [ ] Task: Write failing xUnit loopback tests — pin wire grammar with
+  fixtures: `CLAIM` (invite → account + session, discriminator auto-assign +
+  reroll), `AUTH` resolving session/invite/legacy/bootstrap tokens with
+  identity+role reply; bootstrap burns after one redemption;
+  `INVITE_MINT`/`INVITE_LIST`/`INVITE_REVOKE` admin-gated (member → ERR);
+  JOINED/member list/chat replay carry user id + `name#discriminator`;
+  missing/malformed args → ERR, never session abort
+- [ ] Task: Implement control-loop changes + role enforcement to green (C#)
+- [ ] Task: Extend `@qord/protocol` + golden transcript fixture (new
+  builders/parsers, identity fields) — TS tests green in the same commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Web client — login, signup, sessions, admin panel
+
+- [ ] Task: Failing tests for the framework-free auth-state module (session
+  storage, auto-auth, claim flow)
+- [ ] Task: Login screen — invite entry → inline signup (display name +
+  discriminator reroll); returning users auto-auth from stored session;
+  logout (current device)
+- [ ] Task: Admin invites panel — mint (single/multi-use, optional expiry),
+  list, revoke; UI visible to admin/owner only
+- [ ] Task: Live check — two browsers claim invites, member list shows both
+  identities, chat attribution correct
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Gate + docs
+
+- [ ] Task: Gate verification — acceptance criteria 1–7 from spec.md:
+  restart-resume on sessions, invite expiry/revoke/count enforcement, role
+  ERRs, bootstrap one-shot, legacy tokens, all suites green
+- [ ] Task: Docs — AGENTS.md identity/auth behavior notes, README auth
+  section
+- [ ] Task: Phase Verification & Checkpoint — Users & Invites gate, stop for
+  review

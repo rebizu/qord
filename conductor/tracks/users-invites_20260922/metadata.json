@@ -1,0 +1,8 @@
+{
+  "trackId": "users-invites_20260922",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-22",
+  "milestone": "Identity layer (pre-M4 prerequisite; pulled forward from v0.2 roles item)",
+  "gate": "Two browsers claim invites -> distinct name#discriminator accounts; restart-resume on session tokens; invite count/expiry/revoke enforced; role ERRs; bootstrap one-shot; legacy room tokens still valid; all suites green"
+}
