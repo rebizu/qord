@@ -14,3 +14,35 @@ to share.
   thumbnails (primary highlighted); choice granted via dedicated
   pickerPreload IPC; closing denies. willReadFrequently on sender canvases
   (Chrome perf note).
+
+Phase 4 Verification & Checkpoint — M3 GATE (Electron shell + gate), stop for review
+
+Automated tests (all green, 2026-09-22):
+- pnpm -r build; npm run selftest GREEN; @qord/voice GREEN; @qord/protocol
+  GREEN; dotnet test 79/79.
+- tools/gate/m3_screen.ts vs live SFU: SCREEN WIRE GATE GREEN — 2 rungs
+  kind=screen (PUBLISHED + PUBS backfill), VIEWERS 1→2→1→0, 60 frames
+  decoded at rung 2, stream 906 B/s ≪ 300 kbps budget, worst text MAE
+  3.2 < 30 (readable at the low rung under loss sim).
+
+M3 gate criteria (spec.md):
+1. Screen share publishes 2 rungs; viewer decodes; synthetic text readable
+   at rung 2 under 300 kbps — WIRE GATE GREEN (MAE 3.2).
+2. Second subscriber increments sharer's viewer count — GREEN (VIEWERS
+   1→2, xUnit + wire gate).
+3. Camera + screen simultaneously → two rendered tiles for a viewer —
+   GREEN (Phase 3 live check, user-confirmed with screenshot).
+4. Electron (Linux): shell opens web build, getDisplayMedia captures,
+   PTT hotkey holds, tray present — GREEN (user-verified in-shell; picker
+   with screen+window thumbnails; in-window hold + global toggle).
+5. All existing suites stay green — GREEN.
+
+In-flight fixes during the gate (user-reported): 528b229 VoicePanel 'state'
+prop/$state rune collision (s.subscribe crash); e8a197b Wayland-portal
+capture hang (env markers dropped, one-shot grant callback) + share-source
+picker window; 0859d06 README Wayland limitation + Chrome-under-XWayland
+workaround (native Wayland windows invisible to X11 capture; portal path
+hangs on this setup — verified both).
+
+Win/macOS: manual checklist documented in apps/native/README.md (not
+exercised by the gate, per spec).
