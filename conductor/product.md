@@ -31,13 +31,16 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
 
 ## Feature tiers
 
-- **MVP v0.1** — accounts/invite tokens; communities → channels (text + voice);
+- **MVP v0.1** — persistent accounts (`name#1234`) with managed invites
+  (use-count, expiry, revoke) and owner/admin/member roles (shipped: Users
+  & Invites track); communities → channels (text + voice);
   text chat (markdown, SQLite persistence, uploads); voice channels (VAD + PTT,
   Opus 16 kHz mono over QOV-S with DTX silence gating); presence; camera video with
   two-rung simulcast through the SFU; **screen share as flagship** (picker,
   optimize-for-text preset, viewer count); per-tile quality HUD (the brand).
-- **v0.2** — manual rung override, low-bandwidth badge, DTX stats; stream recording
-  → QOV VOD + clips; message search; roles/permissions; native client GA;
+- **v0.2** — manual rung override, low-bandwidth badge, DTX stats; stream
+  recording → QOV VOD + clips; message search; per-channel permissions
+  (basic admin roles shipped); native client GA;
   self-host kit (docker-compose, caps, bitrate budgets).
 - **v0.3** — watch-together rooms; inline QOV player for clips; "survival mode" as a
   marketed feature (160×120 @ 64 kbps floor); bot API; E2EE DMs (MLS, later);
