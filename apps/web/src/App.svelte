@@ -1,18 +1,16 @@
 <script lang="ts">
   import Chat from './lib/Chat.svelte';
   import Login from './lib/Login.svelte';
-  import type { SfuConnection } from '@qord/protocol';
+  import type { SfuConnection, Identity } from '@qord/protocol';
 
   type View =
     | { mode: 'login' }
-    | { mode: 'chat'; connection: SfuConnection; name: string; room: string };
+    | { mode: 'chat'; connection: SfuConnection; identity: Identity | null; room: string };
 
-  // Minimal join state: the M0 gate is a live chat pipe, identity/auth
-  // surfaces (tokens, communities) grow from here.
   let view: View = $state({ mode: 'login' });
 
-  function handleStart(connection: SfuConnection, name: string, room: string) {
-    view = { mode: 'chat', connection, name, room };
+  function handleStart(connection: SfuConnection, identity: Identity | null, room: string) {
+    view = { mode: 'chat', connection, identity, room };
   }
 
   function handleLeave() {
@@ -24,5 +22,5 @@
 {#if view.mode === 'login'}
   <Login onStart={handleStart} />
 {:else}
-  <Chat connection={view.connection} me={view.name} room={view.room} onLeave={handleLeave} />
+  <Chat connection={view.connection} identity={view.identity} room={view.room} onLeave={handleLeave} />
 {/if}

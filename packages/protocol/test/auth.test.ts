@@ -35,7 +35,7 @@ function memoryStore(): AuthStore & { dump(): Record<string, string> } {
   };
 }
 
-function scriptedFactory(lines: string[]): { factory: SocketFactory; sockets: ScriptedSocket[] } {
+function scriptedFactory(linesPerSocket: string[][]): { factory: SocketFactory; sockets: ScriptedSocket[] } {
   const sockets: ScriptedSocket[] = [];
   const factory: SocketFactory = async () => {
     let lineHandler: ((line: string) => void) | null = null;
@@ -43,7 +43,7 @@ function scriptedFactory(lines: string[]): { factory: SocketFactory; sockets: Sc
       sent: [],
       send(line) {
         socket.sent.push(line);
-        const next = lines[sockets.indexOf(socket)]?.shift();
+        const next = linesPerSocket[sockets.indexOf(socket)]?.shift();
         if (next !== undefined) lineHandler?.(next);
       },
       onLine(handler) {

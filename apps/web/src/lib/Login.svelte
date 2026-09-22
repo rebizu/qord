@@ -1,77 +1,206 @@
 <script lang="ts">
-  import { SfuConnection } from '@qord/protocol';
+  import {
+    SfuConnection,
+    AuthFlow,
+    AuthError,
+    awaitIdent,
+    browserStore,
+    webSocketFactory,
+    type Identity,
+  } from '@qord/protocol';
 
   let {
     onStart,
   }: {
-    onStart: (connection: SfuConnection, name: string, room: string) => void;
+    onStart: (connection: SfuConnection, identity: Identity | null, room: string) => void;
   } = $props();
 
-  let name = $state(localStorage.getItem('qord.name') ?? '');
-  let token = $state(localStorage.getItem('qord.token') ?? '');
+  function wsUrl(): string {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    return `${proto}://${location.host}/ws`;
+  }
+
+  const authFlow = new AuthFlow(browserStore, webSocketFactory, wsUrl());
+
+  type Mode = 'login' | 'claiming' | 'connecting' | 'invite-needed';
+  let mode = $state<Mode>('login');
+  let name = $state(authFlow.storedName() ?? '');
+  let token = $state('');
+  let discrim = $state('');
   let room = $state(localStorage.getItem('qord.room') ?? 'general');
   let error = $state('');
-  let connecting = $state(false);
 
-  async function join(event: SubmitEvent) {
-    event.preventDefault();
-    if (!name.trim() || !token.trim()) {
-      error = 'name and token are required';
-      return;
-    }
-    connecting = true;
+  // Auto-resume: a stored session connects straight into the stored room.
+  $effect(() => {
+    if (mode === 'login' && authFlow.storedSession()) void resume();
+  });
+
+  function persistRoom() {
+    localStorage.setItem('qord.room', room.trim() || 'general');
+  }
+
+  /** Stored-session path: JOIN + AUTH ses. "not a member of this room" keeps
+   * the connection open so an invite can grant membership without losing the
+   * identity; anything else (dead session) falls back to the login form. */
+  async function resume() {
+    mode = 'connecting';
     error = '';
-    // ws(s):// same origin; Vite dev proxies /ws to the SFU.
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const url = `${proto}://${location.host}/ws`;
+    const stored = authFlow.storedSession()!;
     const connection = new SfuConnection({
-      url,
+      url: wsUrl(),
       room: room.trim() || 'general',
-      name: name.trim(),
-      token: token.trim(),
+      name: authFlow.storedName() ?? 'me',
+      token: stored,
     });
+    const identityPromise = awaitIdent(connection);
     try {
       await connection.connect();
-      localStorage.setItem('qord.name', name.trim());
-      localStorage.setItem('qord.token', token.trim());
-      localStorage.setItem('qord.room', room.trim() || 'general');
-      onStart(connection, name.trim(), room.trim() || 'general');
+      persistRoom();
+      onStart(connection, await identityPromise, room.trim() || 'general');
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (message.includes('not a member')) {
+        mode = 'invite-needed';
+        token = '';
+        return;
+      }
+      authFlow.logout();
+      mode = 'login';
+      error = message.includes('invalid token') ? 'your session expired — sign in with an invite' : message;
+    }
+  }
+
+  /** Membership retry on the still-open resume connection. */
+  async function joinWithInvite(event: SubmitEvent) {
+    event.preventDefault();
+    if (!token.trim()) {
+      error = 'an invite token is required';
+      return;
+    }
+    mode = 'connecting';
+    error = '';
+    // The connection is surfaced through the resume attempt; rebuild here to
+    // keep the component stateless about sockets.
+    const connection = new SfuConnection({
+      url: wsUrl(),
+      room: room.trim() || 'general',
+      name: authFlow.storedName() ?? 'me',
+      token: authFlow.storedSession() ?? 'ses_none',
+    });
+    const identityPromise = awaitIdent(connection);
+    try {
+      await connection.connect();
+      mode = 'invite-needed'; // unreachable; connect throws on the same ERR
+    } catch {
+      // expected: membership missing on the fresh socket
+    }
+    try {
+      await connection.authWithToken(token.trim());
+      persistRoom();
+      onStart(connection, await identityPromise, room.trim() || 'general');
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
-    } finally {
-      connecting = false;
+      mode = 'invite-needed';
     }
+  }
+
+  /** Invite → inline signup → session → straight into the room. */
+  async function claimAndJoin(event: SubmitEvent) {
+    event.preventDefault();
+    if (!name.trim() || !token.trim()) {
+      error = 'display name and invite token are required';
+      return;
+    }
+    mode = 'claiming';
+    error = '';
+    try {
+      const identity = await authFlow.claim(
+        token.trim(),
+        name.trim(),
+        room.trim() || 'general',
+        discrim.trim() || undefined,
+      );
+      const connection = new SfuConnection({
+        url: wsUrl(),
+        room: room.trim() || 'general',
+        name: identity.name,
+        token: identity.session,
+      });
+      const identityPromise = awaitIdent(connection);
+      await connection.connect();
+      persistRoom();
+      onStart(connection, (await identityPromise) ?? identity, room.trim() || 'general');
+    } catch (e) {
+      error = e instanceof AuthError ? e.message : e instanceof Error ? e.message : String(e);
+      mode = 'login';
+    }
+  }
+
+  function reroll() {
+    discrim = String(1 + Math.floor(Math.random() * 9999)).padStart(4, '0');
   }
 </script>
 
 <div class="login">
-  <form onsubmit={join}>
-    <h1><span class="mark">qord</span></h1>
-    <p class="hint">paste your invite token to enter</p>
+  {#if mode === 'invite-needed'}
+    <form onsubmit={joinWithInvite}>
+      <h1><span class="mark">qord</span></h1>
+      <p class="hint">welcome back, {authFlow.storedName() ?? 'friend'} — you need an invite for #{room}</p>
 
-    <label>
-      display name
-      <input bind:value={name} placeholder="alice" maxlength="32" />
-    </label>
+      <label>
+        invite token for #{room}
+        <input bind:value={token} placeholder="inv_…" spellcheck="false" />
+      </label>
 
-    <label>
-      invite token
-      <input bind:value={token} placeholder="tok_…" spellcheck="false" />
-    </label>
+      {#if error}
+        <p class="error" role="alert">{error}</p>
+      {/if}
 
-    <label>
-      room
-      <input bind:value={room} placeholder="general" spellcheck="false" />
-    </label>
+      <button class="primary" type="submit" disabled={mode === 'connecting'}>
+        {mode === 'connecting' ? 'connecting…' : 'join with invite'}
+      </button>
+      <button class="link" type="button" onclick={() => { authFlow.logout(); mode = 'login'; token = ''; }}>
+        sign in as someone else
+      </button>
+    </form>
+  {:else}
+    <form onsubmit={claimAndJoin}>
+      <h1><span class="mark">qord</span></h1>
+      <p class="hint">paste your invite token to create your account</p>
 
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
+      <label>
+        display name
+        <input bind:value={name} placeholder="alice" maxlength="32" />
+      </label>
 
-    <button class="primary" type="submit" disabled={connecting}>
-      {connecting ? 'connecting…' : 'join'}
-    </button>
-  </form>
+      <label>
+        invite token
+        <input bind:value={token} placeholder="tok_… / inv_…" spellcheck="false" />
+      </label>
+
+      <label>
+        room
+        <input bind:value={room} placeholder="general" spellcheck="false" />
+      </label>
+
+      <details>
+        <summary>choose your own discriminator (optional)</summary>
+        <div class="discrim">
+          <span>#</span>
+          <input bind:value={discrim} placeholder="auto" inputmode="numeric" maxlength="4" />
+          <button type="button" onclick={reroll}>reroll</button>
+        </div>
+      </details>
+
+      {#if error}
+        <p class="error" role="alert">{error}</p>
+      {/if}
+
+      <button class="primary" type="submit" disabled={mode === 'claiming'}>
+        {mode === 'claiming' ? 'creating account…' : 'claim invite & join'}
+      </button>
+    </form>
+  {/if}
 </div>
 
 <style>
@@ -112,9 +241,41 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
+  details {
+    font-size: 12px;
+    color: var(--fg-1);
+  }
+  summary {
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .discrim {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .discrim input {
+    width: 70px;
+  }
+  .discrim button {
+    flex: none;
+  }
   .error {
     margin: 0;
     color: var(--danger);
     font-size: 13px;
+  }
+  .link {
+    background: none;
+    border: none;
+    color: var(--fg-1);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .link:hover {
+    color: var(--fg-0);
   }
 </style>

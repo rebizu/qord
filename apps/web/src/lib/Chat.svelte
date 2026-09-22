@@ -1,19 +1,37 @@
 <script lang="ts">
-  import type { SfuConnection } from '@qord/protocol';
+  import { SfuConnection, AuthFlow, browserStore, webSocketFactory, type Identity } from '@qord/protocol';
+  import Invites from './Invites.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
 
   let {
     connection,
-    me,
+    identity,
     room,
     onLeave,
   }: {
     connection: SfuConnection;
-    me: string;
+    identity: Identity | null;
     room: string;
     onLeave: () => void;
   } = $props();
+
+  const isAdmin = identity !== null && (identity.role === 'owner' || identity.role === 'admin');
+  const me = identity?.name ?? 'anon';
+  const myTag = identity ? `${identity.name}#${identity.discrim}` : null;
+
+  const authFlow = new AuthFlow(browserStore, webSocketFactory, wsUrl());
+
+  function wsUrl(): string {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    return `${proto}://${location.host}/ws`;
+  }
+
+  /** Leave AND forget the session on this device (leave alone keeps it). */
+  function logout() {
+    authFlow.logout();
+    onLeave();
+  }
 
   interface ChatEntry {
     id: number;
@@ -140,9 +158,15 @@
         {/each}
       </ul>
     </div>
+    {#if isAdmin}
+      <Invites {connection} {room} />
+    {/if}
     <div class="me">
-      <span>{me}</span>
+      <span title={myTag ?? undefined}>{me}{myTag ? '' : ' (guest)'}</span>
       <button type="button" onclick={onLeave}>leave</button>
+      {#if identity}
+        <button type="button" onclick={logout}>log out</button>
+      {/if}
     </div>
   </nav>
 

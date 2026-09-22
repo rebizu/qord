@@ -4,7 +4,8 @@
  * line per text frame, mirroring the server session.
  */
 
-import { parseServerLine, ServerEvent, Verbs } from './line';
+import { parseServerLine, Verbs } from './line';
+import type { ServerEvent } from './line';
 
 export interface SfuConnectionOptions {
   url: string;
@@ -52,11 +53,19 @@ export class SfuConnection {
     const joinReply = await this.waitForLine();
     if (joinReply.kind !== 'ok') throw new Error(`JOIN refused: ${describe(joinReply)}`);
 
-    this.send(Verbs.auth(this.options.token));
-    const authReply = await this.waitForLine();
-    if (authReply.kind !== 'ok') throw new Error(`AUTH refused: ${describe(authReply)}`);
+    await this.authWithToken(this.options.token);
 
     this.status.emit('joined');
+  }
+
+  /** Sends AUTH with a token on the open connection and resolves on OK.
+   * Used by the resume flow: when the session AUTH is refused for missing
+   * room membership, the client retries with an invite on the same socket
+   * (the server keeps the resolved identity attached). */
+  async authWithToken(token: string): Promise<void> {
+    this.send(Verbs.auth(token));
+    const authReply = await this.waitForLine();
+    if (authReply.kind !== 'ok') throw new Error(`AUTH refused: ${describe(authReply)}`);
   }
 
   send(text: string): void {

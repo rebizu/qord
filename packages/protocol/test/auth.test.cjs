@@ -298,7 +298,7 @@ function memoryStore() {
     dump: () => Object.fromEntries(map)
   };
 }
-function scriptedFactory(lines) {
+function scriptedFactory(linesPerSocket) {
   const sockets = [];
   const factory = async () => {
     let lineHandler = null;
@@ -306,7 +306,7 @@ function scriptedFactory(lines) {
       sent: [],
       send(line) {
         socket.sent.push(line);
-        const next = lines[sockets.indexOf(socket)]?.shift();
+        const next = linesPerSocket[sockets.indexOf(socket)]?.shift();
         if (next !== void 0) lineHandler?.(next);
       },
       onLine(handler) {

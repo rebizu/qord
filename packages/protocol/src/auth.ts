@@ -5,7 +5,9 @@
  * script the exchange and the store.
  */
 
-import { parseServerLine, Verbs, UserRole } from './line';
+import { parseServerLine, Verbs } from './line';
+import type { UserRole } from './line';
+import type { SfuConnection } from './connection';
 
 export class AuthError extends Error {}
 
@@ -129,4 +131,31 @@ export class AuthFlow {
     this.store.remove(SessionKeys.session);
     this.store.remove(SessionKeys.name);
   }
+}
+
+/** The authenticated-account shape carried by IDENT/CLAIMED lines. */
+export interface ResolvedIdentity {
+  user: number;
+  name: string;
+  discrim: string;
+  role: UserRole;
+}
+
+/** Resolves the first IDENT event on a connection (attach the subscription
+ * BEFORE calling connect(), the line arrives mid-handshake), or null when no
+ * identity arrives within the timeout — anonymous legacy sessions never
+ * send one. */
+export function awaitIdent(connection: SfuConnection, timeoutMs = 5000): Promise<ResolvedIdentity | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      off();
+      resolve(null);
+    }, timeoutMs);
+    const off = connection.events.add((ev) => {
+      if (ev.kind !== 'ident') return;
+      clearTimeout(timer);
+      off();
+      resolve({ user: ev.user, name: ev.name, discrim: ev.discrim, role: ev.role });
+    });
+  });
 }
