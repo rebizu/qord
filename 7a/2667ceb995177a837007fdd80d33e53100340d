@@ -1,0 +1,13 @@
+Task: Phase 3 — HTTP serving + retention to green (m4-vod-selfhost_20260922)
+
+- RecordingEndpoints.MapRecordings: GET /recordings/{id}?token=ses_...
+  resolves via the track-1 session store; room-membership gate (403),
+  unknown id/file 404; Results.File with enableRangeProcessing serves
+  206 slices for the scrub decoder.
+- RecordingManager.Find + SweepExpired(retentionDays, now): store gains
+  ListExpiredCompleted/Delete; sweep deletes file (IOException-tolerant)
+  then row; 0 days = keep forever. Program.cs runs an hourly
+  PeriodicTimer sweep when Recording:RetentionDays > 0 (never in tests:
+  composition lives in Program only).
+
+dotnet 152/152 (145 + 5 RecordingHttpTests + 2 sweeper tests).
