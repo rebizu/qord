@@ -3,28 +3,28 @@
 
   let {
     session,
-    state,
+    voice,
     onLeave,
   }: {
     session: VoiceSession;
-    state: VoiceState;
+    voice: VoiceState;
     onLeave: () => void;
   } = $props();
 
   function toggleMute() {
-    const me = state.participants.find((p) => p.self);
+    const me = voice.participants.find((p) => p.self);
     session.setMuted(!(me?.muted ?? false));
   }
 
   function toggleDeafen() {
-    const me = state.participants.find((p) => p.self);
+    const me = voice.participants.find((p) => p.self);
     session.setDeafened(!(me?.deafened ?? false));
   }
 
   // The honest-quality badge must track reality: re-snapshot tile stats at
   // the receiver's report cadence while any tile (or the local preview) is up.
   $effect(() => {
-    if (state.videoTiles.length === 0 && !state.cameraOn) return;
+    if (voice.videoTiles.length === 0 && !voice.cameraOn) return;
     const timer = setInterval(() => session.refreshTiles(), 500);
     return () => clearInterval(timer);
   });
@@ -70,12 +70,12 @@
   }
 
   function toggleCamera() {
-    if (state.cameraOn) void session.cameraOff();
+    if (voice.cameraOn) void session.cameraOff();
     else void session.cameraOn();
   }
 
   function toggleScreen() {
-    if (state.screenOn) void session.screenShareOff();
+    if (voice.screenOn) void session.screenShareOff();
     else void session.screenShareOn();
   }
 
@@ -90,10 +90,10 @@
   });
   $effect(() => {
     const onKey = (down: boolean, event: KeyboardEvent) => {
-      if (event.code !== state.settings.pttKey) return;
+      if (event.code !== voice.settings.pttKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (state.settings.mode !== 'ptt') return;
+      if (voice.settings.mode !== 'ptt') return;
       event.preventDefault();
       keyHeld = down;
     };
@@ -115,18 +115,18 @@
   });
 </script>
 
-<aside class="voice" data-status={state.status}>
+<aside class="voice" data-status={voice.status}>
   <header>
     <h2>voice — general</h2>
     <button type="button" onclick={onLeave}>leave</button>
   </header>
 
-  {#if state.error}
-    <p class="error" role="alert">{state.error}</p>
+  {#if voice.error}
+    <p class="error" role="alert">{voice.error}</p>
   {/if}
 
   <ul class="participants">
-    {#each state.participants as p (p.name)}
+    {#each voice.participants as p (p.name)}
       <li class:speaking={p.speaking} class:muted={p.muted} class:deafened={p.deafened}>
         <span class="ring" aria-hidden="true"></span>
         <span class="name">{p.name}{p.self ? ' (you)' : ''}</span>
@@ -138,7 +138,7 @@
     {/each}
   </ul>
 
-  {#if state.cameraOn}
+  {#if voice.cameraOn}
     <div class="tiles">
       <div class="tile">
         <div class="canvas-anchor" use:mountSelfPreview></div>
@@ -147,18 +147,18 @@
     </div>
   {/if}
 
-  {#if state.screenOn}
+  {#if voice.screenOn}
     <div class="tiles">
       <div class="tile screen">
         <div class="canvas-anchor" use:mountScreenPreview></div>
-        <span class="hud">🖥 you · screen · 👁 {state.screenViewers}</span>
+        <span class="hud">🖥 you · screen · 👁 {voice.screenViewers}</span>
       </div>
     </div>
   {/if}
 
-  {#if state.videoTiles.length > 0}
+  {#if voice.videoTiles.length > 0}
     <div class="tiles">
-      {#each state.videoTiles as tile (tile.key)}
+      {#each voice.videoTiles as tile (tile.key)}
         <div class="tile" class:screen={tile.kind === 'screen'}>
           <div class="canvas-anchor" use:mountPeerCanvas={tile.key}></div>
           <span class="hud">
@@ -171,18 +171,18 @@
 
   <div class="controls">
     <button type="button" onclick={toggleCamera}>
-      {state.cameraOn ? 'camera off' : 'camera on'}
+      {voice.cameraOn ? 'camera off' : 'camera on'}
     </button>
     <button type="button" onclick={toggleScreen}>
-      {state.screenOn ? 'stop sharing' : 'share screen'}
+      {voice.screenOn ? 'stop sharing' : 'share screen'}
       <span class="kbd">sharer only</span>
     </button>
     <button type="button" onclick={toggleMute}>
-      {state.participants.find((p) => p.self)?.muted ? 'unmute' : 'mute'}
+      {voice.participants.find((p) => p.self)?.muted ? 'unmute' : 'mute'}
       <span class="kbd">Ctrl+Shift+M</span>
     </button>
     <button type="button" onclick={toggleDeafen}>
-      {state.participants.find((p) => p.self)?.deafened ? 'undeafen' : 'deafen'}
+      {voice.participants.find((p) => p.self)?.deafened ? 'undeafen' : 'deafen'}
       <span class="kbd">Ctrl+Shift+D</span>
     </button>
   </div>
@@ -193,7 +193,7 @@
     <label class="row">
       <input
         type="checkbox"
-        checked={state.settings.dtx}
+        checked={voice.settings.dtx}
         onchange={(e) => session.updateSettings({ dtx: e.currentTarget.checked })}
       />
       don't transmit silence (DTX)
@@ -202,11 +202,11 @@
     <label class="row">
       mode
       <select
-        value={state.settings.mode}
+        value={voice.settings.mode}
         onchange={(e) => session.updateSettings({ mode: e.currentTarget.value as 'vad' | 'ptt' })}
       >
         <option value="vad">voice activity</option>
-        <option value="ptt">push-to-talk (hold {state.settings.pttKey}{window.qord ? ' · global Ctrl+Shift+Space' : ''})</option>
+        <option value="ptt">push-to-talk (hold {voice.settings.pttKey}{window.qord ? ' · global Ctrl+Shift+Space' : ''})</option>
       </select>
     </label>
 
@@ -216,23 +216,23 @@
         type="range"
         min="0"
         max="60"
-        value={state.settings.lossRate * 100}
+        value={voice.settings.lossRate * 100}
         oninput={(e) => session.updateSettings({ lossRate: e.currentTarget.valueAsNumber / 100 })}
       />
-      {Math.round(state.settings.lossRate * 100)}%
+      {Math.round(voice.settings.lossRate * 100)}%
     </label>
 
     <dl class="counters">
       <dt>suppressed silence</dt>
-      <dd>{kb(state.stats.suppressedBytes)} ({state.stats.chunksSuppressed} chunks)</dd>
+      <dd>{kb(voice.stats.suppressedBytes)} ({voice.stats.chunksSuppressed} chunks)</dd>
       <dt>chunks sent</dt>
-      <dd>{state.stats.chunksSent}</dd>
+      <dd>{voice.stats.chunksSent}</dd>
       <dt>chunks suppressed</dt>
-      <dd>{state.stats.chunksSuppressed}</dd>
+      <dd>{voice.stats.chunksSuppressed}</dd>
       <dt>packets dropped (loss sim)</dt>
-      <dd>{state.stats.packetsDroppedByLoss}</dd>
+      <dd>{voice.stats.packetsDroppedByLoss}</dd>
       <dt>packets received</dt>
-      <dd>{state.stats.packetsReceived}</dd>
+      <dd>{voice.stats.packetsReceived}</dd>
     </dl>
   </details>
 </aside>

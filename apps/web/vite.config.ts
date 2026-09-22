@@ -3,7 +3,15 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Dev: /ws proxies to the local SFU so the browser talks to Kestrel.
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [
+    svelte({
+      // The whole app is runes-written ($props/$state/$effect). Forcing
+      // runes mode keeps compilation deterministic: without it a rune can
+      // be misparsed as a legacy store subscription ($state → the store
+      // named `state`, i.e. the props object) and crash at runtime.
+      compilerOptions: { runes: true },
+    }),
+  ],
   server: {
     proxy: {
       '/ws': {

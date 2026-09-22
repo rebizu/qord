@@ -153,7 +153,7 @@
     </header>
 
     {#if voice && (voice.status === 'joined' || voice.status === 'connecting' || voice.status === 'error')}
-      <VoicePanel session={voiceSession} state={voice} onLeave={() => voiceSession.leave()} />
+      <VoicePanel session={voiceSession} voice={voice} onLeave={() => voiceSession.leave()} />
     {/if}
 
     <ul class="messages" bind:this={listEl}>
