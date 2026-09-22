@@ -25,4 +25,5 @@ packages/voice/test/voice.test.cjs
 
 # bundled gate artifact
 tools/gate/m3_screen.cjs
+tools/gate/m4_record.cjs
 TestResults/

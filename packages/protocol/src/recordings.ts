@@ -130,7 +130,7 @@ export class HttpRangeDataSource {
  * begin on a decodable frame); the chunk containing endUs is included; the
  * END chunk is never part of a clip. Returns null when no keyframe exists
  * at/before startUs (nothing cuttable) or the range holds no media. */
-export function clipByteRange(chunks: ClipChunk[], startUs: number, endUs: number): { from: number; to: number } | null {
+export function clipByteRange(chunks: ClipChunk[], startUs: number, endUs: number): { from: number; to: number; headerSize: number } | null {
   let startChunk: ClipChunk | null = null;
   let endChunk: ClipChunk | null = null;
   for (const chunk of chunks) {
@@ -141,10 +141,13 @@ export function clipByteRange(chunks: ClipChunk[], startUs: number, endUs: numbe
   // The window must actually contain media: if the newest chunk at-or-before
   // endUs predates startUs, the range sits past the recorded content.
   if (startChunk === null || endChunk === null || endChunk.timestamp < startUs) return null;
+  // The clip file needs the FULL file header (24 or 32 bytes by QOV version)
+  // — its end is the first chunk's offset.
+  const headerSize = chunks[0]?.offset ?? 0;
   const from = startChunk.offset;
   // ClipChunk.size is the TOTAL chunk size (10-byte header + payload),
   // matching the decoder's chunk index entries.
   const to = endChunk.offset + endChunk.size;
   if (to <= from) return null;
-  return { from, to };
+  return { from, to, headerSize };
 }

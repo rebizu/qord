@@ -2,6 +2,7 @@
   import { SfuConnection, AuthFlow, browserStore, webSocketFactory, type Identity } from '@qord/protocol';
   import Invites from './Invites.svelte';
   import VoicePanel from './VoicePanel.svelte';
+  import Recordings from './Recordings.svelte';
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
 
   let {
@@ -44,6 +45,10 @@
   const voiceSession = new VoiceSession();
   let voice: VoiceState | null = $state(null);
   $effect(() => voiceSession.subscribe((state) => (voice = state)));
+
+  // Recording badge (m4-vod-selfhost_20260922): RECORDING broadcasts toggle
+  // the live indicator in the header.
+  let recordingSids = $state<number[]>([]);
 
   function toggleVoice() {
     if (voice && (voice.status === 'joined' || voice.status === 'connecting')) {
@@ -124,6 +129,13 @@
       case 'left':
         removeMember(ev.name, ev.user);
         break;
+      case 'recording':
+        if (ev.state === 'started') {
+          if (!recordingSids.includes(ev.sid)) recordingSids = [...recordingSids, ev.sid];
+        } else {
+          recordingSids = recordingSids.filter((sid) => sid !== ev.sid);
+        }
+        break;
       case 'err':
         status = `error: ${ev.reason}`;
         break;
@@ -191,6 +203,7 @@
     {#if isAdmin}
       <Invites {connection} {room} />
     {/if}
+    <Recordings {connection} {identity} {room} {recordingSids} />
     <div class="me">
       <span title={myTag ?? undefined}>{me}{myTag ? '' : ' (guest)'}</span>
       <button type="button" onclick={onLeave}>leave</button>
@@ -202,7 +215,7 @@
 
   <main class="pane">
     <header>
-      <span># {room}</span>
+      <span># {room}{recordingSids.length > 0 ? ' ● REC' : ''}</span>
       <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
     </header>
 

@@ -104,8 +104,8 @@ async function main(): Promise<number> {
     ];
 
     const clip = clipByteRange(chunks, 30_000, 130_000);
-    check(clip !== null && clip.from === 24 && clip.to === 59,
-      'clip starts at the keyframe at/before start and includes the chunk containing end');
+    check(clip !== null && clip.from === 24 && clip.to === 59 && clip.headerSize === 24,
+      'clip starts at the keyframe at/before start, includes the end chunk, carries the header size');
 
     const exactKeyframe = clipByteRange(chunks, 60_000, 60_000);
     check(exactKeyframe !== null && exactKeyframe.from === 24,
