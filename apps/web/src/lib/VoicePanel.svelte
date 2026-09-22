@@ -101,6 +101,10 @@
     const up = (e: KeyboardEvent) => onKey(false, e);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    // Resync with the shell's global toggle state (survives reloads there).
+    void window.qord?.pttState?.().then((held) => {
+      shellHeld = held;
+    });
     const offPtt = window.qord?.onPtt((held) => {
       shellHeld = held;
     });

@@ -15,6 +15,8 @@ const api = {
       ipcRenderer.removeListener('qord:ptt', listener);
     };
   },
+  /** Current global PTT state — lets a freshly (re)loaded renderer resync. */
+  pttState: (): Promise<boolean> => ipcRenderer.invoke('qord:ptt-state'),
 };
 
 contextBridge.exposeInMainWorld('qord', api);

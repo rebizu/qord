@@ -387,6 +387,11 @@ export class VoiceSession {
       if (owner.key === key) this.videoSidOwners.delete(sid);
     }
     this.peerVideos.delete(key);
+    // Drop the canvas binding too: the tile element is gone from the DOM,
+    // and a stale hook would subscribe the next share to the detached
+    // canvas — viewers would see a black tile after every stop/re-share.
+    this.canvases.delete(key);
+    this.canvasHooks.delete(key);
     this.refreshTiles();
   }
 

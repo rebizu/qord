@@ -28,7 +28,9 @@ pnpm --filter @qord/native start # opens the shell
   so typing in chat inputs never keys the mic.
 - **Global** (shell only): the accelerator toggles the mic state from
   anywhere. `globalShortcut` cannot deliver key-up, so the global hotkey is
-  push-to-toggle by design; the panel combines both sources.
+  push-to-toggle by design; the panel combines both sources. Note: a held
+  global toggle transmits regardless of the selected mode (it forces the
+  mic open in VAD mode too) — that is the intended override semantics.
 
 ## Display capture
 

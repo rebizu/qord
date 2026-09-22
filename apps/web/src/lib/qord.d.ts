@@ -8,6 +8,8 @@ declare global {
       platform: string;
       /** Subscribes to the global PTT hotkey; returns an unsubscribe fn. */
       onPtt: (callback: (held: boolean) => void) => () => void;
+      /** Current global PTT state (for resync after a reload). */
+      pttState: () => Promise<boolean>;
     };
   }
 }

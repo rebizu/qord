@@ -61,7 +61,8 @@ async function showSourcePicker(): Promise<DesktopCapturerSource | null> {
   return new Promise<DesktopCapturerSource | null>((resolve) => {
     const picker = new BrowserWindow({
       width: Math.min(860, 120 + ordered.length * 260),
-      height: 360,
+      height: 420,
+      maxHeight: 560,
       title: 'share a screen or window',
       backgroundColor: '#0b0d11',
       alwaysOnTop: true,
@@ -100,7 +101,8 @@ async function showSourcePicker(): Promise<DesktopCapturerSource | null> {
       .join('\n');
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       body { margin: 0; padding: 14px; background: #0b0d11; color: #e8eaf0;
-             font: 13px system-ui, sans-serif; }
+             font: 13px system-ui, sans-serif; max-height: 100vh;
+             box-sizing: border-box; overflow-y: auto; }
       h1 { font-size: 14px; margin: 0 0 10px; color: #9aa3b2; font-weight: 500; }
       .grid { display: flex; flex-wrap: wrap; gap: 10px; }
       button { width: 240px; padding: 8px; cursor: pointer; text-align: left;
