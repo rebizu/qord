@@ -1,0 +1,8 @@
+In-flight refinement 3 (Phase 4 Linux gate, user-reported console errors):
+'Uncaught TypeError: s.subscribe is not a function' on join. Root cause:
+the VoicePanel prop named 'state' collided with the $state rune namespace
+— svelte 5.57 compiled the panel's template reads as
+store_get(props.state, '$state', ...) → props.state.subscribe, a plain
+object. Fixes: prop renamed to 'voice' (VoicePanel + Chat.svelte) and
+vite svelte compilerOptions.runes:true forced (app is fully runes-written;
+deterministic compilation). (528b229)
