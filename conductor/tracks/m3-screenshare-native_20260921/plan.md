@@ -30,10 +30,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Viewer — screen tiles, viewer count, wire gate
 
-- [ ] Task: Failing wire test — tools/gate/m3_screen.ts: synthetic text
+- [x] Task: Failing wire test — tools/gate/m3_screen.ts: synthetic text
   pattern through the screen preset; rung-2 decoded frames readable (MAE on
   the text region) under 300 kbps loss sim; VIEWERS relay observed
-- [ ] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
+  (c210266)
+- [~] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
   VIEWERS handling to green
 - [ ] Task: Camera + screen simultaneously — both tiles render for a viewer
   (live check)
