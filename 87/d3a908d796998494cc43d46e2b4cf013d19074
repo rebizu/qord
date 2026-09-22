@@ -1,0 +1,15 @@
+Task: Phase 4 — framework-free recordings module to green (m4-vod-selfhost_20260922)
+
+- HttpRangeDataSource: StreamDataSource shape for QovStreamingDecoder —
+  HEAD sizes via content-length (finite source -> isComplete true),
+  reads issue exact 'bytes=from-to' Range GETs, clean init failure on
+  bad URLs. Structural match, no qov dependency.
+- RecordingListCollector: folds RECORDINGS count=N + N recordingRow
+  events into ordered rows; rows before the count kept; done() gates on
+  the promised count.
+- clipByteRange: start rewinds to the last keyframe chunk at/before
+  startUs; chunk containing endUs included (ClipChunk.size = TOTAL size
+  matching the decoder index); END excluded; null when the window holds
+  no media or no keyframe precedes it.
+
+Protocol suites: 99 checks green, tsc --noEmit clean.
