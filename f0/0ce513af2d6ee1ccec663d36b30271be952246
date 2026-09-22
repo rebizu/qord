@@ -1,0 +1,21 @@
+Task: Phase 2 — write failing tests (oidc-signup_20260922)
+
+StubOidcProvider: real-HTTP in-process IdP (Kestrel dynamic port) with
+discovery doc, auto-consenting /authorize (claims ride the armed code),
+code-exchange /token validating grant+client+redirect_uri (codes
+single-use), RS256 JWKS. Mirror of the repo's real-socket loopback
+ethos for the OIDC path.
+
+OidcHttpLoopbackTests (9): methods empty when disabled / advertise
+id+label+url (never the secret); login 302 carries response_type=code,
+client_id, scope 'openid email profile', redirect_uri, state+nonce (no
+secret); callback 400 on forged state; full flow creates member
+account (name#discrim, member role, verified email stored) + identity
+link + session that AUTHenticates over a real WebSocket via the
+unchanged multi-token path (session-only refused w/o membership, invite
+grants, session then IDENTs); repeat login same account (1 user row);
+verified email links existing account; unverified email never links,
+never seeds users.email; nonce mismatch rejected with 0 users created.
+
+Red: SfuHost has no oidc parameter yet (CS1739) — the API the green
+task adds. Stub compiles.
