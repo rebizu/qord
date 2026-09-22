@@ -1,21 +1,20 @@
-Task: Phase 2 — implement HTTP endpoints to green (oidc-signup_20260922)
+Phase 2 verification report (oidc-signup_20260922)
 
-- OidcService (generic OIDC relying party): discovery fetched once per
-  instance, JWKS per callback (rotation picked up immediately); authorize
-  URL carries state+nonce (10-min single-use pending map); code exchange
-  (client credentials server-side only); RS256 id_token validation —
-  signature vs JWKS, iss, aud (string or array), exp w/ 60s skew, nonce
-  echo. Account resolution: known (oidc, sub) -> sign in; verified email
-  match -> link (UNIQUE race = already-linked); else member account
-  (name from claims, trimmed/capped at CLAIM's 32, fallback email
-  local-part then 'user'; discrim auto) + link. Unverified email never
-  links/matches/stores. Session = track-1 store, unchanged.
-- OidcEndpoints: /auth/methods always mapped (empty providers when off);
-  login+callback only when enabled; redirect_uri derived from request
-  host; callback 302s to /auth/oidc/complete.html#session=<token>.
-- Wiring: SfuApp.Build + SfuHost gain oidc param; Program.cs binds
-  Auth:Oidc (warn+off on bad config), prints provider at startup.
-- Stub fix: id_token nonce now echoes the authorize request's (real-IdP
-  behavior); explicit nonce = fault injection for the mismatch test.
+Automated: dotnet test server/Qord.slnx --nologo -v q -> 131/131 green
+(122 prior + 9 OidcHttpLoopbackTests against the in-process stub IdP:
+methods on/off, login redirect state+nonce, forged-state 400, full
+redirect flow -> member account + live WS session, repeat login same
+account, verified-email link, unverified never links/seeds, nonce
+mismatch 400). Coverage scope f00ce51..HEAD: OidcService + OidcEndpoints
+(direct, via loopback), SfuApp/Program wiring (exercised by every
+loopback start).
 
-dotnet 131/131 (122 prior + 9 loopback). No new NuGet deps.
+Manual verification steps (owner-runnable):
+1. cd server/Qord.Sfu && QORD_DB=/tmp/qord-p2.db dotnet run
+2. curl http://127.0.0.1:8080/auth/methods -> {"providers":[]}
+3. Auth__Oidc__Enabled=true dotnet run -> warning printed, server runs,
+   /auth/methods still empty (bad config never crashes).
+4. Real-Google browser pass = Phase 3 README checklist; the automated
+   stub loopback covers the redirect chain end to end.
+
+User confirmation: YES (checkpoint approved 2026-09-22).
