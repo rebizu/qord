@@ -1,0 +1,13 @@
+Task: Failing node tests (packages/voice) — screen rung spec factory, GREEN (M3 Phase 2, task 1)
+
+Summary: SCREEN_PRESET + screenRungSpecs() implemented in
+packages/voice/src/index.ts to the pinned spec; all 24 voice test checks
+green (17 pre-existing + the new screen section).
+Derivation: scale = min(1, 1920/w, 1080/h); rung1 = round(capture×scale);
+rung2 = 50% linear scale; both rungs carry quality 80, fpsCap 10,
+keyframeIntervalMs 1000.
+
+Files: packages/voice/src/index.ts
+
+Why: one decision point for the text preset, shared by the wire gate
+(Phase 3) and the ScreenSender (task 2).
