@@ -34,9 +34,9 @@ checkpoints, git notes). All paths repo-relative.
   pattern through the screen preset; rung-2 decoded frames readable (MAE on
   the text region) under 300 kbps loss sim; VIEWERS relay observed
   (c210266)
-- [~] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
-  VIEWERS handling to green
-- [ ] Task: Camera + screen simultaneously — both tiles render for a viewer
+- [x] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
+  VIEWERS handling to green (3c65da0)
+- [~] Task: Camera + screen simultaneously — both tiles render for a viewer
   (live check)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
