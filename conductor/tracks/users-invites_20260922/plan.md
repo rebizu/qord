@@ -6,15 +6,15 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Identity core — C# stores (users, sessions, invites)
 
-- [~] Task: Write failing xUnit tests — user store: create with (name,
+- [x] Task: Write failing xUnit tests — user store: create with (name,
   discriminator) uniqueness + reroll; session store: issue → resolve →
   revoke, hashed at rest, multiple sessions per user; invite store: mint
   (max_uses, expires_ms), list, revoke, claim validation rejects
   exhausted/expired/revoked, single-use burns; legacy `tok_` room tokens
-  validate as unlimited-use invites
-- [ ] Task: Implement `users`/`sessions`/`invites` tables (QordDb schema) +
+  validate as unlimited-use invites (a4528c1)
+- [x] Task: Implement `users`/`sessions`/`invites` tables (QordDb schema) +
   Dapper stores to green; crypto-RNG token minting, SHA-256 hashing for
-  sessions/bootstrap
+  sessions/bootstrap (c8369bf)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity
