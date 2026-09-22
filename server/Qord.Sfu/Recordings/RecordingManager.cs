@@ -234,6 +234,39 @@ public sealed class RecordingManager
         return _store.List(room);
     }
 
+    /// <summary>One recording's row, or null (HTTP serving surface).</summary>
+    public RecordingRow? Find(long id)
+    {
+        return _store.Find(id);
+    }
+
+    /// <summary>Retention sweep: deletes expired completed recordings (file
+    /// and row). retentionDays 0 means keep forever. Returns the count
+    /// removed; individual failures (missing file) do not abort the sweep.</summary>
+    public int SweepExpired(int retentionDays, DateTimeOffset now)
+    {
+        if (retentionDays <= 0)
+            return 0;
+        var cutoff = now.AddDays(-retentionDays).ToUnixTimeMilliseconds();
+        var expired = _store.ListExpiredCompleted(cutoff);
+        var removed = 0;
+        foreach (var row in expired)
+        {
+            try
+            {
+                File.Delete(row.FilePath);
+            }
+            catch (IOException)
+            {
+                // File already gone or locked: the row still goes below, a
+                // half-swept recording must not wedge future sweeps.
+            }
+            _store.Delete(row.Id);
+            removed++;
+        }
+        return removed;
+    }
+
     /// <summary>Caller holds <see cref="_gate"/>: END chunk, close, row.
     /// Removes the entry from the active set (no-op when the caller already
     /// removed it), so a post-cap Tap can never touch a closed stream.</summary>

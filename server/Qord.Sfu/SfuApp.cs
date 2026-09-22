@@ -35,6 +35,7 @@ public static class SfuApp
         app.UseWebSockets();
 
         app.MapOidcAuth(oidc, identity!);
+        app.MapRecordings(recordings, identity!);
 
         configure?.Invoke(app);
 

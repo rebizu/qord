@@ -24,9 +24,22 @@ var rooms = new RoomRegistry();
 // Recordings (m4-vod-selfhost_20260922): bytes under QORD_RECORDINGS,
 // metadata in the shared db, caps from the Recording config section.
 var recordingsDir = Environment.GetEnvironmentVariable("QORD_RECORDINGS") ?? "recordings";
+var recordingRetentionDays = builder.Configuration.GetValue("Recording:RetentionDays", 0);
 var recordings = new RecordingManager(dbPath, recordingsDir, new RecordingCaps(
     MaxConcurrent: builder.Configuration.GetValue("Recording:MaxConcurrent", 2),
     MaxFileBytes: builder.Configuration.GetValue("Recording:MaxFileBytes", 1L << 30)));
+
+// Retention sweep on an hourly cadence (0 days = keep forever, no timer).
+if (recordingRetentionDays > 0)
+{
+    var sweeper = new PeriodicTimer(TimeSpan.FromHours(1));
+    _ = Task.Run(async () =>
+    {
+        recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
+        while (await sweeper.WaitForNextTickAsync())
+            recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
+    });
+}
 
 // Off-unless-valid binding: bad config logs a warning and leaves the
 // provider off — the server starts regardless (oidc-signup_20260922).

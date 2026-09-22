@@ -57,4 +57,20 @@ public sealed class SqliteRecordingStore
         return connection.Query<RecordingRow>($"{SelectRecording} WHERE room = @room ORDER BY id DESC",
             new { room }).ToList();
     }
+
+    /// <summary>Completed recordings whose end precedes the cutoff, for the
+    /// retention sweeper (in-progress rows never expire).</summary>
+    public IReadOnlyList<RecordingRow> ListExpiredCompleted(long cutoffMs)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Query<RecordingRow>(
+            $"{SelectRecording} WHERE state = 'completed' AND ended_ms IS NOT NULL AND ended_ms < @cutoffMs ORDER BY id",
+            new { cutoffMs }).ToList();
+    }
+
+    public void Delete(long id)
+    {
+        using var connection = _db.OpenConnection();
+        connection.Execute("DELETE FROM recordings WHERE id = @id", new { id });
+    }
 }
