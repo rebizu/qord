@@ -1,0 +1,21 @@
+Task: Phase 1 — identity stores to green (users-invites_20260922)
+
+Summary: Implemented the identity core storage behind the red tests from
+a4528c1. QordDb schema gains users (UNIQUE name+discrim), sessions
+(SHA-256 token_hash only), invites (max_uses/uses/expires_ms/revoked, with
+the legacy tok_ fold-in as unlimited-use invites), and the one-shot
+bootstrap singleton. New Storage/IdentityStores.cs: SqliteUserStore
+(discriminator auto-assign, Find/FindByName), SqliteSessionStore
+(Issue/Resolve/Revoke, hashed at rest), SqliteInviteStore
+(Mint/List/Revoke/TryConsume — burn is one atomic UPDATE), SqliteBootstrapStore
+(EnsureBootstrapToken/TryRedeem), UserRoles (owner/admin/member, IsAdmin).
+
+Files: server/Qord.Sfu/Storage/IdentityStores.cs (new),
+server/Qord.Sfu/Storage/SqliteStore.cs (schema),
+server/Qord.Sfu.Tests/IdentityStoreTests.cs (16 tests).
+
+Why: persistent identity is the prerequisite for sessions, managed invites
+and roles; tests prove restart-persistence, hash-at-rest, burn/expiry/
+revoke semantics and legacy back-compat. Coverage: no collector configured
+in this project (consistent with M0–M3); all 16 tests exercise every public
+store method. Suite: 96/96 green.
