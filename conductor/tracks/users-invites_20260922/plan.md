@@ -61,5 +61,5 @@ checkpoints, git notes). All paths repo-relative.
   section. Deviation: no README exists yet and the fresh-eyes self-host
   README is the M4 gate deliverable — auth docs landed in AGENTS.md
   (identity & auth notes); README deferred to M4
-- [ ] Task: Phase Verification & Checkpoint — Users & Invites gate, stop for
-  review
+- [x] Task: Phase Verification & Checkpoint — Users & Invites gate, stop for
+  review (d09ee02)
