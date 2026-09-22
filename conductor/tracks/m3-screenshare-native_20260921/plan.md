@@ -10,8 +10,9 @@ checkpoints, git notes). All paths repo-relative.
   stored; PUBLISHED/PUBS carry `kind` (camera stays kind-less);
   `VIEWERS sid= count=` relayed to the publisher on subscribe/unsubscribe
   (f03900e)
-- [~] Task: Implement kind on Publication + VIEWERS relay to green (C#)
-- [ ] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
+- [x] Task: Implement kind on Publication + VIEWERS relay to green (C#)
+  (95b1eb4)
+- [~] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
   `VIEWERS` event) — TS tests green in the same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
