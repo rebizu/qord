@@ -56,6 +56,11 @@
   function mountPeerCanvas(node: HTMLDivElement, key: string) {
     const canvas = session.getPeerCanvas(key);
     if (canvas) {
+      // Runtime-inserted elements never match Svelte's scoped selectors,
+      // so sizing must be inline (the <style> block uses :global too).
+      canvas.style.width = '100%';
+      canvas.style.height = 'auto';
+      canvas.style.display = 'block';
       node.replaceChildren(canvas);
       // The session canvas doubles as the render target; binding triggers
       // the subscription (and the keyframe-gated decode) for this peer tile.
@@ -316,7 +321,9 @@
   .tile.screen {
     width: 320px;
   }
-  .tile canvas,
+  /* Canvas + video are inserted at runtime (replaceChildren) — scoped
+   * selectors can't match them, hence :global. */
+  .tile :global(canvas),
   .tile :global(video) {
     display: block;
     width: 100%;
