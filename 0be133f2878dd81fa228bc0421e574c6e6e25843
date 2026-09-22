@@ -1,0 +1,16 @@
+Task: Display capture plumbing — setDisplayMediaRequestHandler + desktopCapturer picker (per-OS code paths) (M3 Phase 4, task 2)
+
+Summary: apps/native/src/displayCapture.ts — the shell answers
+getDisplayMedia requests in the main process (Electron requires a handler;
+owning it is the Tauri-decision payoff). Policy: enumerate screen+window
+sources, pick the primary display's entire screen (display_id matched via
+screen.getPrimaryDisplay()); empty enumeration (macOS without Screen
+Recording permission) DENIES the request so the renderer's promise rejects
+into the existing permission-denied messaging rather than hanging.
+Window sources enumerated for a future renderer-side picker; system picker
+not available in Electron 33.
+
+Files: apps/native/src/displayCapture.ts (new), apps/native/src/main.ts
+
+Why: spec reqs 6+7 — reliable per-OS capture plumbing behind the web app's
+existing getDisplayMedia share flow.
