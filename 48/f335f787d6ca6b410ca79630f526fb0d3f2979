@@ -1,0 +1,22 @@
+Task: Review Fixes — apply review suggestions (oidc-signup_20260922)
+
+Principal-engineer review found 2 Medium + 2 Low; 2 Medium + 1 Low applied:
+1. Phantom placeholder member (Medium): OIDC resumes JOIN under
+   name=me (client can't know the account name pre-AUTH); the JOINED
+   broadcast fired at JOIN and nothing corrected other members' lists,
+   while the eventual LEFT carried the real name. Fix: the ses_ AUTH
+   branch now re-announces the correction when the pre-AUTH name
+   differs — LEFT name=<placeholder> + JOINED name=<account> user=
+   discrim= to the other room members (additive, grammar unchanged,
+   golden transcript untouched). Pinned by
+   PlaceholderJoinNameIsCorrectedToTheRoom.
+2. Unbounded pending-handshake map (Medium): /auth/oidc/login entries
+   for abandoned logins never left the map. Fix: TTL sweep on each new
+   StartLogin.
+3. Malformed provider JWKS key surfaced as 500 (Low): RSA.ImportParameters
+   garbage now maps to OidcHandshakeException(502).
+Not applied (accepted, recorded): same-verified-email duplicate-account
+race (spec: users.email non-unique); Host-header-derived redirect_uri
+(documented in README; AllowedHosts is operator hardening).
+
+Suites: dotnet 132/132 (+1 new test), protocol/selftest/build untouched-green.
