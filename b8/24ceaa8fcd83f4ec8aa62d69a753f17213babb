@@ -13,3 +13,21 @@ client as the second user and IAB screenshots):
    collapsed composer when voice unmounted (pre-existing), invite row wrap.
 
 Suites: protocol+auth green, tsc clean, pnpm -r build green, dotnet 107/107.
+
+---
+
+Phase Verification Report — Phase 3: Web client (users-invites_20260922)
+
+Automated: pnpm -r build 0 errors; protocol + auth node suites GREEN;
+svelte-check clean for changed files (pre-existing qov verbatimModuleSyntax
+noise untouched); dotnet 107/107.
+
+Manual (executed by implementer via browser automation, screenshots
+attached to session): claim flows (member via invite, owner via bootstrap
+one-shot), member list identities, chat attribution (user=2 on alice's
+client), session auto-resume on reload, logout, admin panel role gating
+both ways, mint/list/revoke. Live check surfaced and fixed b824cea
+(member tracking, pane layout) and 2ad54de (identity preservation).
+
+Owner confirmation: pending — presented for checkpoint approval
+(2026-09-22).
