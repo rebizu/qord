@@ -15,7 +15,7 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
 | Decision | Choice |
 |---|---|
 | Name / branding | **qord** (lowercase working name; wordmark TBD later) |
-| Auth v1 | **Invite/room tokens only** — no SMTP, no password reset flow |
+| Auth v1 | **Invite/room tokens only** — no SMTP, no password reset flow; **opt-in OIDC sign-in** (config-gated, identity only — generic handler with a Google preset) never replaces the invite as the room-access mechanism |
 | Repo strategy | **Fresh repo** (`qord`); `qov-sp` remains the format home and upstream |
 | Mobile | **Later** — mobile web is a stretch target; Safari WebCodecs quirks deferred |
 | Simulcast rungs (v1) | **2** — native resolution + 160×120 floor; third rung only when a use case demands it |
@@ -32,8 +32,10 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
 ## Feature tiers
 
 - **MVP v0.1** — persistent accounts (`name#1234`) with managed invites
-  (use-count, expiry, revoke) and owner/admin/member roles (shipped: Users
-  & Invites track); communities → channels (text + voice);
+  (use-count, expiry, revoke), owner/admin/member roles (shipped: Users
+  & Invites track), and opt-in "Sign in with Google" OIDC sign-in
+  (config-gated, identity only; shipped: Google Signup track);
+  communities → channels (text + voice);
   text chat (markdown, SQLite persistence, uploads); voice channels (VAD + PTT,
   Opus 16 kHz mono over QOV-S with DTX silence gating); presence; camera video with
   two-rung simulcast through the SFU; **screen share as flagship** (picker,
