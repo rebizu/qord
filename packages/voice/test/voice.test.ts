@@ -9,6 +9,7 @@ import {
   SpeakingAnnouncer,
   SimulcastRouter,
   RungPicker,
+  KeyframeGate,
   MULTIRATE,
 } from '../src/index';
 
@@ -119,7 +120,7 @@ function main(): number {
 
   // --- Keyframe gate: render only after the gate opens post-switch
   {
-    const gate = new (require('../src/index').KeyframeGate)();
+    const gate = new KeyframeGate();
     check(gate.canRender() === false, 'closed until a keyframe arrives');
     gate.open(42);
     check(gate.canRender() === true, 'opens on keyframe announcement');
