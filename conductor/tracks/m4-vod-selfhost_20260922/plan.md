@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Depends on
 `m2-video_20260921`, `users-invites_20260922`, `m3-screenshare-native_20260921`.
 
-## Phase 1: Recording core — reassembler, store, RECORD verbs (C#)
+## Phase 1: Recording core — reassembler, store, RECORD verbs (C#) [checkpoint: cd69e4c]
 
 - [x] Task: Write failing xUnit tests — QOVP envelope reassembler (fragment
   → chunk assembly, in-order delivery, END synthesis, no payload parsing);
@@ -17,7 +17,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
 - [x] Task: Implement reassembler + RecordingStore (`QORD_RECORDINGS`, sqlite
   migration) + `RECORD_START`/`RECORD_STOP`/`RECORDINGS` verbs + `RECORDING`
   broadcasts + caps to green (cd69e4c)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol — @qord/protocol + golden fixture (dual contract)
 
