@@ -20,6 +20,7 @@ public static class SfuVerbs
     public const string Pubs = "PUBS";
     public const string Presence = "PRESENCE";
     public const string Speaking = "SPEAKING";
+    public const string Viewers = "VIEWERS";
     public const string Bye = "BYE";
     public const string Pong = "PONG";
 }
@@ -88,21 +89,31 @@ public static class SfuLines
 
     public static string TokenReply(string token) => $"TOKEN token={token}";
 
-    public static string Published(string name, byte sid, SfuMedia media, int? rung)
-        => $"PUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}";
+    public static string Published(string name, byte sid, SfuMedia media, int? rung, string? kind = null)
+        => $"PUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";
 
-    public static string Unpublished(string name, byte sid, SfuMedia media, int? rung)
-        => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}";
+    public static string Unpublished(string name, byte sid, SfuMedia media, int? rung, string? kind = null)
+        => $"UNPUBLISHED name={Uri.EscapeDataString(name)} sid={sid} media={MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";
 
     private static string RungSuffix(int? rung) => rung is null ? "" : $" rung={rung}";
 
+    private static string KindSuffix(string? kind) => kind is null ? "" : $" kind={kind}";
+
+    /// <summary>Subscriber-count change for a sid, sent to its publisher
+    /// (M3: the screen tile shows 👁 N).</summary>
+    public static string Viewers(byte sid, int count)
+        => $"VIEWERS sid={sid} count={count}";
+
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>
-    public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media, int? Rung)> publications)
+    public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media, int? Rung, string? Kind)> publications)
     {
-        // Entry: name:sid:media or name:sid:media:rung (rung only for video).
+        // Entry: name:sid:media, name:sid:media:rung (rung only for video),
+        // plus :kind when the publication carries one (M3 screens).
         var entries = publications
-            .Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}" + (p.Rung is null ? "" : $":{p.Rung}"))
+            .Select(p => $"{Uri.EscapeDataString(p.Name)}:{p.Sid}:{SfuLines.MediaName(p.Media)}"
+                + (p.Rung is null ? "" : $":{p.Rung}")
+                + (p.Kind is null ? "" : $":{p.Kind}"))
             .ToList();
         // An empty list must stay grammatical: bare "PUBS" (the k=v grammar
         // rejects empty values). A non-empty list always has entries=.

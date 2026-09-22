@@ -188,8 +188,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     if (rung is not (1 or 2))
                         throw new ControlLineFormatException("v1 simulcast rungs are 1|2");
                 }
-                Room().Publish(this, pubSid, media, rung);
-                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung));
+                var kind = control.Args.TryGetValue("kind", out var rawKind) ? rawKind : null;
+                Room().Publish(this, pubSid, media, rung, kind);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung, kind));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
@@ -199,8 +200,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var unpub = Room().FindPublication(unpubSid);
                 var unpubMedia = unpub?.Media ?? SfuMedia.Video;
                 var unpubRung = unpub?.Rung;
+                var unpubKind = unpub?.Kind;
                 Room().Unpublish(this, unpubSid);
-                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia, unpubRung));
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia, unpubRung, unpubKind));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 

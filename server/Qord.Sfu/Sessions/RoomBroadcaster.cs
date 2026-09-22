@@ -20,6 +20,11 @@ public sealed class RoomBroadcaster
 
     private void Broadcast(RoomEvent e)
     {
+        if (e.Kind is RoomEventKind.Subscribed or RoomEventKind.Unsubscribed)
+        {
+            SendViewersCount(e);
+            return;
+        }
         if (e.Kind is not (RoomEventKind.MemberJoined or RoomEventKind.MemberLeft))
             return;
         if (!_rooms.TryGetRoom(e.Room, out var room) || room is null)
@@ -42,6 +47,22 @@ public sealed class RoomBroadcaster
                 continue;
             _ = SafeSendAsync(ws, line);
         }
+    }
+
+    /// <summary>M3 viewer count: the publisher of the affected sid (and only
+    /// the publisher) learns the new subscriber count, on subscribe,
+    /// unsubscribe and implicit unsubscribe-by-disconnect alike. Screen
+    /// publications only — camera wire behavior is unchanged from M2.</summary>
+    private void SendViewersCount(RoomEvent e)
+    {
+        if (!_rooms.TryGetRoom(e.Room, out var room) || room is null)
+            return;
+        var pub = room.FindPublication(e.Sid);
+        if (pub is null || pub.Kind != Rooms.Publication.ScreenKind)
+            return;
+        if (pub.Publisher is not WebSocketSession publisher)
+            return;
+        _ = SafeSendAsync(publisher, Protocol.SfuLines.Viewers(e.Sid, pub.Subscriptions.Count));
     }
 
     private static async Task SafeSendAsync(WebSocketSession session, string line)

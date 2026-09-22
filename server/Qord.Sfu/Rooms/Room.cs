@@ -22,18 +22,24 @@ public readonly record struct RoomEvent(
     SfuMedia Media = SfuMedia.Video,
     ISfuSession? Member = null);
 
-/// <summary>One publication: a sid a member sends on, with its media type
-/// and the set of subscribers (handoff §2: publish once, copy per subscriber).</summary>
+/// <summary>One publication: a sid a member sends on, with its media type,
+/// the sharing kind and the set of subscribers (handoff §2: publish once,
+/// copy per subscriber).</summary>
 public sealed class Publication
 {
+    /// <summary>The only publication kind v1 knows; camera publishes stay
+    /// kind-less on the wire.</summary>
+    public const string ScreenKind = "screen";
+
     private readonly List<Subscription> _subscriptions = new();
 
-    private Publication(ISfuSession publisher, byte sid, SfuMedia media, int? rung)
+    private Publication(ISfuSession publisher, byte sid, SfuMedia media, int? rung, string? kind)
     {
         Publisher = publisher;
         Sid = sid;
         Media = media;
         Rung = rung;
+        Kind = kind;
     }
 
     public ISfuSession Publisher { get; }
@@ -43,11 +49,15 @@ public sealed class Publication
     /// <summary>Simulcast rung for video publications (v1: 1 native, 2 =
     /// 160×120 floor); null for audio.</summary>
     public int? Rung { get; }
+
+    /// <summary>Sharing kind ("screen" for screen shares); null = camera
+    /// default. Clients render a distinct screen tile for kind=screen.</summary>
+    public string? Kind { get; }
     public IReadOnlyList<Subscription> Subscriptions => _subscriptions;
     public IEnumerable<ISfuSession> Subscribers => _subscriptions.Select(s => s.Session);
 
-    public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media, int? rung)
-        => new(publisher, sid, media, rung);
+    public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media, int? rung, string? kind = null)
+        => new(publisher, sid, media, rung, kind);
 
     public void AddSubscriber(ISfuSession session, RungSelection rung)
     {
@@ -107,14 +117,21 @@ public sealed class Room
 
     public event Action<RoomEvent>? Event;
 
-    public void Publish(ISfuSession session, byte sid, SfuMedia media, int? rung)
+    public void Publish(ISfuSession session, byte sid, SfuMedia media, int? rung, string? kind = null)
     {
         lock (_gate)
         {
             RequireMember(session);
+            if (kind is not null)
+            {
+                if (media != SfuMedia.Video)
+                    throw new InvalidOperationException("only video publications can carry a kind");
+                if (kind != Publication.ScreenKind)
+                    throw new InvalidOperationException($"unknown publication kind '{kind}'");
+            }
             if (_publications.ContainsKey(sid))
                 throw new InvalidOperationException($"sid {sid} already published in '{Name}'");
-            _publications[sid] = Publication.Create(session, sid, media, rung);
+            _publications[sid] = Publication.Create(session, sid, media, rung, kind);
             Event?.Invoke(new RoomEvent(RoomEventKind.Published, Name, session.Name, sid, media, session));
         }
     }
@@ -241,12 +258,12 @@ public sealed class Room
     }
 
     /// <summary>Snapshot of live publications (for the PUBS backfill line).</summary>
-    public List<(string Name, byte Sid, SfuMedia Media, int? Rung)> PublicationSnapshot()
+    public List<(string Name, byte Sid, SfuMedia Media, int? Rung, string? Kind)> PublicationSnapshot()
     {
         lock (_gate)
         {
             return _publications.Values
-                .Select(p => (Name: p.Publisher.Name, Sid: p.Sid, Media: p.Media, Rung: p.Rung))
+                .Select(p => (Name: p.Publisher.Name, Sid: p.Sid, Media: p.Media, Rung: p.Rung, Kind: p.Kind))
                 .ToList();
         }
     }
@@ -299,7 +316,12 @@ public sealed class Room
         lock (_gate)
         {
             foreach (var pub in _publications.Values)
-                pub.RemoveSubscriber(session);
+            {
+                // A dropping viewer unsubscribes implicitly; the publisher
+                // still needs the count change (VIEWERS relay).
+                if (pub.RemoveSubscriber(session))
+                    Event?.Invoke(new RoomEvent(RoomEventKind.Unsubscribed, Name, session.Name, pub.Sid, pub.Media, session));
+            }
             _presence.Remove(session);
             foreach (var key in _reports.Keys.Where(k => k.Session == session).ToList())
                 _reports.Remove(key);
