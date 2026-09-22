@@ -17,7 +17,8 @@ public static class RecordingEndpoints
         if (recordings is null)
             return;
 
-        app.MapGet(Path, (long id, string? token) =>
+        // GET + HEAD: the replay data source sizes the file with HEAD.
+        app.MapMethods(Path, new[] { "GET", "HEAD" }, (long id, string? token) =>
         {
             var userId = identity.Sessions.Resolve(token ?? "");
             if (userId is null)
