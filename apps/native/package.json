@@ -4,7 +4,6 @@
   "private": true,
   "description": "qord Electron shell — loads the apps/web build, display-capture plumbing, global PTT hotkey, tray",
   "main": "out/main.js",
-  "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "electron ."
