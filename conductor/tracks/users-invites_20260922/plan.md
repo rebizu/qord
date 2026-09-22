@@ -6,7 +6,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Identity core — C# stores (users, sessions, invites)
 
-- [ ] Task: Write failing xUnit tests — user store: create with (name,
+- [~] Task: Write failing xUnit tests — user store: create with (name,
   discriminator) uniqueness + reroll; session store: issue → resolve →
   revoke, hashed at rest, multiple sessions per user; invite store: mint
   (max_uses, expires_ms), list, revoke, claim validation rejects
