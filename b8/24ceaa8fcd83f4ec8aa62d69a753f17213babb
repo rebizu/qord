@@ -1,0 +1,15 @@
+Task: Phase 3 — live check (users-invites_20260922)
+
+Two-browser pass against the built client served by the SFU (plus a node WS
+client as the second user and IAB screenshots):
+1) claim -> account (alice#1290, bob#4743, distinct discriminators, same
+   multi-use legacy invite); 2) member list shows all identities; 3) chat
+   attribution: alice received 'MSG from=bob ... user=2'; history replayed
+   to opa; 4) session auto-resume on reload; logout -> login; 5) role gating:
+   members see no admin panel, owner (bootstrap one-shot claim, opa#4168)
+   sees it — mint (inv_...#gaming 0/2), list (legacy tok_ 3/∞), revoke UI;
+6) UI bugs found & fixed in b824cea: user-id-keyed member tracking (self-
+   removal via duplicate-socket LEFT), MEMBERS backfill honored, pane layout
+   collapsed composer when voice unmounted (pre-existing), invite row wrap.
+
+Suites: protocol+auth green, tsc clean, pnpm -r build green, dotnet 107/107.
