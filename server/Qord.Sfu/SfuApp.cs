@@ -1,4 +1,5 @@
 using Qord.Sfu.Auth;
+using Qord.Sfu.Recordings;
 using Qord.Sfu.Rooms;
 using Qord.Sfu.Storage;
 
@@ -23,6 +24,7 @@ public static class SfuApp
         RoomRegistry rooms,
         IdentityStores? identity = null,
         OidcOptions? oidc = null,
+        RecordingManager? recordings = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -45,7 +47,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -71,9 +73,10 @@ public sealed class SfuHost : IAsyncDisposable
     public IdentityStores Identity { get; }
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
-        OidcOptions? oidc = null)
+        OidcOptions? oidc = null, RecordingManager? recordings = null)
     {
         Oidc = oidc;
+        Recordings = recordings;
         if (dbPath is null)
         {
             _tempDbPath = Path.Combine(Path.GetTempPath(), $"qord-host-{Guid.NewGuid():N}.db");
@@ -91,6 +94,9 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>OIDC provider options this host was composed with (null = off).</summary>
     public OidcOptions? Oidc { get; }
 
+    /// <summary>Recording manager this host was composed with (null = off).</summary>
+    public RecordingManager? Recordings { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -100,7 +106,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

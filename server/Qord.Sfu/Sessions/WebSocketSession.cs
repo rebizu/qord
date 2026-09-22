@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using Qord.Sfu.Auth;
+using Qord.Sfu.Recordings;
 using Qord.Sfu.Storage;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Rooms;
@@ -21,6 +22,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly IChatStore _chat;
     private readonly RoomRegistry _rooms;
     private readonly IdentityStores _identity;
+    private readonly Recordings.RecordingManager? _recordings;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
@@ -37,13 +39,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private const int MaxConfigDataChars = 8192;
 
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
-        IdentityStores identity)
+        IdentityStores identity, Recordings.RecordingManager? recordings = null)
     {
         _socket = socket;
         _tokens = tokens;
         _chat = chat;
         _rooms = rooms;
         _identity = identity;
+        _recordings = recordings;
         Name = "anon";
     }
 
@@ -87,6 +90,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
         finally
         {
+            // Finalize any recordings this session's sids were feeding
+            // (BYE, abrupt disconnect, host shutdown alike).
+            _recordings?.HandleDisconnect(RoomName, User?.Id);
             _rooms.Leave(this);
         }
     }
@@ -246,6 +252,58 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
+            case SfuVerbs.RecordStart:
+                // Recording is admin/owner-gated; the target sid may belong to
+                // any member, but its publisher must hold an account for
+                // attribution (anonymous legacy streams are refused). Grammar
+                // follows CONFIG/KEYFRAME: `RECORD_START sid=<n>`.
+                RequireAuthenticated();
+                RequireAdmin();
+                var recStartSid = byte.Parse(RequireArg(control, "sid"));
+                if (!Room().TryGetPublication(recStartSid, out var recPub) || recPub is null)
+                    throw new ControlLineFormatException("sid is not published");
+                var recPublisherUid = recPub.Publisher.User?.Id
+                    ?? throw new ControlLineFormatException("publisher is anonymous");
+                var recHeader = _recordings?.ConfigFor(RoomName!, recStartSid)
+                    ?? throw new ControlLineFormatException("no stream header seen for sid (CONFIG missing)");
+                RecordingRow startedRec;
+                try
+                {
+                    startedRec = _recordings!.Start(RoomName!, recStartSid, recPublisherUid, recHeader);
+                }
+                catch (InvalidOperationException e)
+                {
+                    throw new ControlLineFormatException(e.Message);
+                }
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Recording(startedRec.Id, recStartSid, "started"));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.RecordStop:
+                RequireAuthenticated();
+                RequireAdmin();
+                var recStopSid = byte.Parse(RequireArg(control, "sid"));
+                var stoppedRecording = _recordings?.Stop(RoomName!, recStopSid)
+                    ?? throw new ControlLineFormatException("sid is not recording");
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Recording(stoppedRecording.Id, recStopSid, "stopped"));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.Recordings:
+                // Listing is member-visible: you can browse recordings of the
+                // rooms you belong to (serving is member-checked separately).
+                RequireAuthenticated();
+                var listRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (!_identity.Users.IsMember(User!.Id, listRoom))
+                    throw new ControlLineFormatException("not a member of this room");
+                var rows = _recordings?.List(listRoom) ?? [];
+                await SendLineAsync(SfuLines.RecordingsCount(rows.Count), ct);
+                foreach (var row in rows)
+                    await SendLineAsync(SfuLines.RecordingRow(row.Id,
+                        Uri.EscapeDataString(row.Room), PublisherLabel(row.Publisher),
+                        row.StartedMs, row.EndedMs ?? 0, row.SizeBytes, row.State), ct);
+                break;
+
             case SfuVerbs.Unpublish:
                 RequireAuthenticated();
                 var unpubSid = ParseSid(control);
@@ -253,6 +311,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var unpubMedia = unpub?.Media ?? SfuMedia.Video;
                 var unpubRung = unpub?.Rung;
                 var unpubKind = unpub?.Kind;
+                // Finalize first so the stopped relay precedes UNPUBLISHED.
+                var stoppedRec = _recordings?.HandleUnpublish(RoomName!, unpubSid);
+                if (stoppedRec is not null)
+                    await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Recording(stoppedRec.Id, unpubSid, "stopped"));
                 Room().Unpublish(this, unpubSid);
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Unpublished(Name, unpubSid, unpubMedia, unpubRung, unpubKind));
                 await SendLineAsync(SfuLines.Ok(), ct);
@@ -318,6 +380,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 if (cfgData.Length > MaxConfigDataChars)
                     throw new ControlLineFormatException($"CONFIG data exceeds {MaxConfigDataChars} chars");
                 var cfgRoom = Room();
+                _recordings?.ObserveConfig(cfgRoom.Name, cfgSid, User?.Id ?? 0, cfgData);
                 if (cfgRoom.TryGetPublication(cfgSid, out var cfgPub) && cfgPub is not null
                     && cfgPub.Publisher == this)
                 {
@@ -528,6 +591,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
     }
 
+    /// <summary>The escaped publisher label for a recordings row:
+    /// name%23discrim, or 'unknown' when the account is gone.</summary>
+    private string PublisherLabel(long publisherUid)
+    {
+        var user = _identity.Users.Find(publisherUid);
+        return user is null ? "unknown" : $"{Uri.EscapeDataString(user.Name)}%23{user.Discriminator}";
+    }
+
     private ValueTask HandleBinaryAsync(ArraySegment<byte> segment)
     {
         RequireAuthenticated();
@@ -539,6 +610,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             return ValueTask.CompletedTask;
         if (pub.Publisher != this)
             return ValueTask.CompletedTask; // only the publisher injects a sid's stream
+
+        // Recording tee (m4-vod-selfhost_20260922): envelope fields only, the
+        // payload bytes pass through the reassembler untouched.
+        _recordings?.Tap(RoomName!, envelope.Sid, envelope.Header, envelope.Payload);
 
         // Fan-out copies the whole envelope (prefix + QOVP + payload) as-is.
         return ForwardAsync(segment, pub, CancellationToken.None);

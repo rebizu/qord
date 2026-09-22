@@ -12,10 +12,10 @@ namespace Qord.Sfu.Tests;
 // written byte-for-byte: the SFU never parses payload content (handoff §2).
 public class QovChunkReassemblerTests
 {
-    private static QovpHeader Fragment(byte packetType, uint frameId, ushort fragmentId, ushort fragmentCount, int payloadSize) =>
+    private static QovpHeader Fragment(QovPacketType packetType, uint frameId, ushort fragmentId, ushort fragmentCount, int payloadSize) =>
         new()
         {
-            PacketType = packetType,
+            PacketType = (byte)packetType,
             Version = QovpHeader.Version2,
             Seq = 0,
             FrameId = frameId,

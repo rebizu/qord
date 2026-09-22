@@ -19,6 +19,9 @@ public static class SfuVerbs
     public const string KeyframeReq = "KEYFRAMEREQ";
     public const string Report = "REPORT";
     public const string Config = "CONFIG";
+    public const string RecordStart = "RECORD_START";
+    public const string RecordStop = "RECORD_STOP";
+    public const string Recordings = "RECORDINGS";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -34,6 +37,10 @@ public static class SfuVerbs
     public const string IdentReply = "IDENT";
     public const string InvitesReply = "INVITES";
     public const string InviteReply = "INVITE";
+
+    // Recording lines (m4-vod-selfhost_20260922).
+    public const string RecordingsReply = "RECORDINGS";
+    public const string RecordingEvent = "RECORDING";
 }
 
 /// <summary>Media type byte of the binary envelope prefix.</summary>
@@ -158,6 +165,22 @@ public static class SfuLines
     /// (M3: the screen tile shows 👁 N).</summary>
     public static string Viewers(byte sid, int count)
         => $"VIEWERS sid={sid} count={count}";
+
+    /// <summary>Recording lifecycle event (m4-vod-selfhost_20260922):
+    /// relayed to the whole room on RECORD_START/RECORD_STOP and on
+    /// auto-finalize. <paramref name="state"/> is started|stopped.</summary>
+    public static string Recording(long recId, byte sid, string state)
+        => $"RECORDING rec={recId} sid={sid} state={state}";
+
+    /// <summary>RECORDINGS listing: count line then one row per recording
+    /// (room is implied by the query). ended_ms=0 while still recording;
+    /// publisher is the URL-escaped name#discrim label.</summary>
+    public static string RecordingsCount(int count)
+        => $"RECORDINGS count={count}";
+
+    public static string RecordingRow(long recId, string escapedRoom, string escapedPublisher,
+        long startedMs, long endedMs, long sizeBytes, string state)
+        => $"RECORDING rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state}";
 
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>

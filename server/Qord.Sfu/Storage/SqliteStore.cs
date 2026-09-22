@@ -95,6 +95,22 @@ public sealed class QordDb
             created_ms   INTEGER NOT NULL,
             UNIQUE (provider, provider_uid)
         );
+
+        -- Recording metadata (m4-vod-selfhost_20260922): bytes live in flat
+        -- .qov files under QORD_RECORDINGS; 'recording' rows finalize to
+        -- 'completed' when the END chunk is written.
+        CREATE TABLE IF NOT EXISTS recordings (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            room       TEXT    NOT NULL,
+            sid        INTEGER NOT NULL,
+            publisher  INTEGER NOT NULL,
+            file_path  TEXT    NOT NULL,
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            started_ms INTEGER NOT NULL,
+            ended_ms   INTEGER,
+            state      TEXT    NOT NULL DEFAULT 'recording'
+        );
+        CREATE INDEX IF NOT EXISTS idx_recordings_room ON recordings(room, id);
         """;
 
     private const string MessagesSenderUidMigration =

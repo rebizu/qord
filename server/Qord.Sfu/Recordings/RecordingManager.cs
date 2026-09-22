@@ -1,0 +1,249 @@
+using Qord.Sfu.Protocol;
+using Qord.Sfu.Storage;
+
+namespace Qord.Sfu.Recordings;
+
+/// <summary>Self-host caps for the recording path (m4-vod-selfhost_20260922
+/// spec §5). Defaults are safe for small disks.</summary>
+public sealed record RecordingCaps(int MaxConcurrent, long MaxFileBytes)
+{
+    public static RecordingCaps Defaults => new(MaxConcurrent: 2, MaxFileBytes: 1L << 30);
+}
+
+/// <summary>One recording's metadata row (recordings table) — the wire row
+/// and the HTTP serving surface are built from this.</summary>
+public sealed record RecordingRow(
+    long Id,
+    string Room,
+    long Sid,
+    long Publisher,
+    string FilePath,
+    long SizeBytes,
+    long StartedMs,
+    long? EndedMs,
+    string State);
+
+/// <summary>
+/// Orchestrates recording a published sid to a scrubbable .qov file: the
+/// CONFIG-supplied file header, then the reassembled chunk stream, then a
+/// synthesized END chunk on finalize. All bytes pass through untouched — the
+/// manager only tracks sizes and offsets (envelope-only rule, handoff §2).
+/// Conference-room scale: one lock guards the active set and file writes.
+/// </summary>
+public sealed class RecordingManager
+{
+    /// <summary>QOV file headers are 24 or 32 bytes (QOV-S §2.1, versioned).</summary>
+    private static readonly int[] ValidHeaderLengths = [24, 32];
+
+    private sealed class ActiveRecording
+    {
+        public required long Id;
+        public required string Room;
+        public required byte Sid;
+        public required long PublisherUid;
+        public required string FilePath;
+        public required FileStream Stream;
+        public required QovChunkReassembler Reassembler;
+        public long SizeBytes;
+    }
+
+    private readonly SqliteRecordingStore _store;
+    private readonly string _directory;
+    private readonly RecordingCaps _caps;
+    private readonly object _gate = new();
+    private readonly Dictionary<(string Room, byte Sid), ActiveRecording> _active = new();
+    private readonly Dictionary<(string Room, byte Sid), (long PublisherUid, byte[] Header)> _headers = new();
+
+    public RecordingManager(string dbPath, string directory, RecordingCaps caps)
+    {
+        _store = new SqliteRecordingStore(dbPath);
+        _directory = directory;
+        _caps = caps;
+        Directory.CreateDirectory(directory);
+    }
+
+    /// <summary>Remembers the latest CONFIG file header for a sid (publisher
+    /// announce). Recordings started later pick it up — CONFIG precedes any
+    /// RECORD_START on the wire.</summary>
+    public void ObserveConfig(string room, byte sid, long publisherUid, string base64Header)
+    {
+        byte[] header;
+        try
+        {
+            header = Convert.FromBase64String(base64Header);
+        }
+        catch (FormatException)
+        {
+            return; // a malformed CONFIG is the publisher's problem, not ours
+        }
+        lock (_gate)
+        {
+            _headers[(room, sid)] = (publisherUid, header);
+        }
+    }
+
+    /// <summary>The stored file header for a sid, or null when its CONFIG has
+    /// not been seen (a recording without a header cannot be decoded).</summary>
+    public byte[]? ConfigFor(string room, byte sid)
+    {
+        lock (_gate)
+        {
+            return _headers.TryGetValue((room, sid), out var entry) ? entry.Header : null;
+        }
+    }
+
+    /// <summary>Starts recording a sid's stream. Throws
+    /// InvalidOperationException (surfaced as ERR by the verb layer) when a
+    /// cap or the one-recording-per-sid rule is hit, or the header is invalid.</summary>
+    public RecordingRow Start(string room, byte sid, long publisherUid, ReadOnlySpan<byte> header)
+    {
+        if (!ValidHeaderLengths.Contains(header.Length))
+            throw new InvalidOperationException("stream header must be 24 or 32 bytes");
+        lock (_gate)
+        {
+            if (_active.ContainsKey((room, sid)))
+                throw new InvalidOperationException("sid is already recording");
+            if (_active.Count >= _caps.MaxConcurrent)
+                throw new InvalidOperationException("recording cap reached (concurrent)");
+
+            var filePath = Path.Combine(_directory,
+                $"rec-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.qov");
+            var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            stream.Write(header);
+            var row = _store.Insert(room, sid, publisherUid, filePath,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            _active[(room, sid)] = new ActiveRecording
+            {
+                Id = row.Id,
+                Room = room,
+                Sid = sid,
+                PublisherUid = publisherUid,
+                FilePath = filePath,
+                Stream = stream,
+                Reassembler = new QovChunkReassembler(),
+                SizeBytes = header.Length,
+            };
+            return row;
+        }
+    }
+
+    /// <summary>Wire tap for a media packet on a (possibly) recorded sid —
+    /// feed the reassembler and persist whatever chunks it completed.</summary>
+    public IReadOnlyList<byte[]> Tap(string room, byte sid, in QovpHeader header, ReadOnlyMemory<byte> payload)
+    {
+        ActiveRecording? active;
+        lock (_gate)
+        {
+            _active.TryGetValue((room, sid), out active);
+        }
+        if (active is null)
+            return [];
+        var chunks = active.Reassembler.Feed(header, payload);
+        var written = new List<byte[]>(chunks.Count);
+        foreach (var chunk in chunks)
+        {
+            if (WriteChunk(active, chunk))
+                written.Add(chunk);
+        }
+        return written;
+    }
+
+    /// <summary>Persists one already-assembled chunk (file-format bytes).</summary>
+    public IReadOnlyList<byte[]> Tap(string room, byte sid, byte[] chunk)
+    {
+        ActiveRecording? active;
+        lock (_gate)
+        {
+            _active.TryGetValue((room, sid), out active);
+        }
+        return active is not null && WriteChunk(active, chunk) ? [chunk] : [];
+    }
+
+    /// <summary>Writes a chunk; finalizes instead when the chunk would push
+    /// the file past MaxFileBytes. Returns false when the recording was (or
+    /// just got) finalized.</summary>
+    private bool WriteChunk(ActiveRecording active, byte[] chunk)
+    {
+        lock (_gate)
+        {
+            if (_active.GetValueOrDefault((active.Room, active.Sid)) != active)
+                return false; // finalized under us (size cap)
+            if (active.SizeBytes + chunk.Length > _caps.MaxFileBytes)
+            {
+                FinalizeLocked(active);
+                return false;
+            }
+            active.Stream.Write(chunk);
+            active.SizeBytes += chunk.Length;
+            return true;
+        }
+    }
+
+    /// <summary>Stops the recording (END chunk + row completion); null when
+    /// the sid was not recording.</summary>
+    public RecordingRow? Stop(string room, byte sid)
+    {
+        lock (_gate)
+        {
+            if (!_active.Remove((room, sid), out var active))
+                return null;
+            FinalizeLocked(active);
+            return _store.Find(active.Id);
+        }
+    }
+
+    /// <summary>Publisher unpublished the sid: finalize and report the row so
+    /// the caller relays the stopped broadcast (null when not recording).</summary>
+    public RecordingRow? HandleUnpublish(string room, byte sid)
+    {
+        lock (_gate)
+        {
+            _headers.Remove((room, sid));
+            if (!_active.Remove((room, sid), out var active))
+                return null;
+            FinalizeLocked(active);
+            return _store.Find(active.Id);
+        }
+    }
+
+    /// <summary>A publishing session is gone: finalize everything it was
+    /// recording in the room and drop its cached headers (no relay — the
+    /// socket is dead).</summary>
+    public void HandleDisconnect(string? room, long? publisherUid)
+    {
+        if (room is null || publisherUid is null)
+            return;
+        lock (_gate)
+        {
+            foreach (var key in _active.Where(kv => kv.Key.Room == room && kv.Value.PublisherUid == publisherUid)
+                         .Select(kv => kv.Key).ToList())
+            {
+                if (_active.Remove(key, out var active))
+                    FinalizeLocked(active);
+            }
+            foreach (var key in _headers.Where(kv => kv.Key.Room == room && kv.Value.PublisherUid == publisherUid)
+                         .Select(kv => kv.Key).ToList())
+            {
+                _headers.Remove(key);
+            }
+        }
+    }
+
+    public IReadOnlyList<RecordingRow> List(string room)
+    {
+        return _store.List(room);
+    }
+
+    /// <summary>Caller holds <see cref="_gate"/>: END chunk, close, row.
+    /// Removes the entry from the active set (no-op when the caller already
+    /// removed it), so a post-cap Tap can never touch a closed stream.</summary>
+    private void FinalizeLocked(ActiveRecording active)
+    {
+        _active.Remove((active.Room, active.Sid));
+        var end = new byte[] { 0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 };
+        active.Stream.Write(end);
+        active.SizeBytes += end.Length;
+        active.Stream.Dispose();
+        _store.Complete(active.Id, active.SizeBytes, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+}

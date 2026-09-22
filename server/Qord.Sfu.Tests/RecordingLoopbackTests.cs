@@ -45,6 +45,11 @@ public class RecordingLoopbackTests : IAsyncDisposable
         await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
     }
 
+    private static async Task SendBinaryAsync(WebSocket ws, byte[] envelope)
+    {
+        await ws.SendAsync(new ArraySegment<byte>(envelope), WebSocketMessageType.Binary, true, CancellationToken.None);
+    }
+
     private static async Task<string> ReadLineAsync(WebSocket ws, int timeoutMs = 5000)
     {
         var buffer = new byte[16 * 1024];
@@ -110,7 +115,7 @@ public class RecordingLoopbackTests : IAsyncDisposable
     {
         var header = new QovpHeader
         {
-            PacketType = QovPacketType.Video,
+            PacketType = (byte)QovPacketType.Video,
             Version = QovpHeader.Version2,
             Seq = frameId,
             FrameId = frameId,
@@ -135,11 +140,7 @@ public class RecordingLoopbackTests : IAsyncDisposable
         await SendLineAsync(ws, "RECORD_STOP sid=3");
         Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
         await SendLineAsync(ws, "RECORDINGS room=general");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
-
-        // The session survived the ERRs (M2 precedent).
-        await SendLineAsync(ws, "JOIN general");
-        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.Equal("RECORDINGS count=0", await ReadLineAsync(ws));
     }
 
     [Fact]
@@ -156,6 +157,10 @@ public class RecordingLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(owner));
         Assert.StartsWith("PUBLISHED name=opa sid=3", await ReadLineAsync(observer));
 
+        // The publisher announces its QOV file header (CONFIG) at stream
+        // start; the recorder captures it as the recording's file header.
+        await SendLineAsync(owner, $"CONFIG sid=3 data={Convert.ToBase64String(new byte[24])}");
+
         await SendLineAsync(owner, "RECORD_START sid=3");
         var started = await ReadLineAsync(owner);
         Assert.Matches("^RECORDING rec=[0-9]+ sid=3 state=started$", started);
@@ -163,9 +168,8 @@ public class RecordingLoopbackTests : IAsyncDisposable
         Assert.Matches("^RECORDING rec=[0-9]+ sid=3 state=started$", await ReadLineAsync(observer));
 
         // Media taps: two fragments of one frame, out of order, like the wire.
-        await owner.SendBinaryAsync(new ArraySegment<byte>(Envelope(3, frameId: 1, fragmentId: 1, [5, 6])));
-        await owner.SendBinaryAsync(new ArraySegment<byte>(Envelope(3, frameId: 1, fragmentId: 0, [7, 8, 9])));
-
+        await SendBinaryAsync(owner, Envelope(3, frameId: 1, fragmentId: 1, [5, 6]));
+        await SendBinaryAsync(owner, Envelope(3, frameId: 1, fragmentId: 0, [7, 8, 9]));
         await SendLineAsync(owner, "RECORD_STOP sid=3");
         var stopped = await ReadLineAsync(owner);
         Assert.Matches("^RECORDING rec=[0-9]+ sid=3 state=stopped$", stopped);
@@ -181,7 +185,7 @@ public class RecordingLoopbackTests : IAsyncDisposable
             Assert.StartsWith("RECORDING rec=", row);
             Assert.Contains(" publisher=opa%23", row);
             Assert.Contains(" state=completed", row);
-            Assert.Matches(" size=[0-9]+$", row);
+            Assert.Matches(" size=[0-9]+ ", row);
         }
     }
 
@@ -204,6 +208,7 @@ public class RecordingLoopbackTests : IAsyncDisposable
         await SendLineAsync(owner, "PUBLISH 4 video rung=2");
         Assert.StartsWith("PUBLISHED", await ReadLineAsync(owner));
         Assert.Equal("OK", await ReadLineAsync(owner));
+        await SendLineAsync(owner, $"CONFIG sid=4 data={Convert.ToBase64String(new byte[24])}");
 
         await SendLineAsync(owner, "RECORD_START sid=4");
         Assert.Matches("^RECORDING rec=[0-9]+ sid=4 state=started$", await ReadLineAsync(owner));

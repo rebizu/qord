@@ -1,5 +1,6 @@
 using Qord.Sfu;
 using Qord.Sfu.Auth;
+using Qord.Sfu.Recordings;
 using Qord.Sfu.Rooms;
 using Qord.Sfu.Storage;
 
@@ -20,12 +21,19 @@ var chat = new SqliteChatStore(dbPath);
 var identity = new IdentityStores(dbPath);
 var rooms = new RoomRegistry();
 
+// Recordings (m4-vod-selfhost_20260922): bytes under QORD_RECORDINGS,
+// metadata in the shared db, caps from the Recording config section.
+var recordingsDir = Environment.GetEnvironmentVariable("QORD_RECORDINGS") ?? "recordings";
+var recordings = new RecordingManager(dbPath, recordingsDir, new RecordingCaps(
+    MaxConcurrent: builder.Configuration.GetValue("Recording:MaxConcurrent", 2),
+    MaxFileBytes: builder.Configuration.GetValue("Recording:MaxFileBytes", 1L << 30)));
+
 // Off-unless-valid binding: bad config logs a warning and leaves the
 // provider off — the server starts regardless (oidc-signup_20260922).
 var oidc = OidcOptions.FromConfiguration(builder.Configuration,
     warn: message => Console.WriteLine($"  oidc    : {message}"));
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, configure: app =>
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
@@ -54,6 +62,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
         Console.WriteLine($"  bootstrap: {bootstrapToken} (one-shot; first CLAIM becomes the owner)");
     if (oidc.Enabled)
         Console.WriteLine($"  oidc    : {oidc.Issuer} (sign in with {oidc.Label})");
+    Console.WriteLine($"  recordings: {Path.GetFullPath(recordingsDir)}");
 });
 
 app.Run();
