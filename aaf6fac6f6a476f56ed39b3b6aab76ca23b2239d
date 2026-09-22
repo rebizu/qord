@@ -1,0 +1,14 @@
+Task: Phase 2 — @qord/protocol + golden fixture (users-invites_20260922)
+
+Summary: extended @qord/protocol (line.ts) with CLAIM/INVITE_MINT/
+INVITE_LIST/INVITE_REVOKE builders and CLAIMED/IDENT/INVITES/INVITE event
+parsing; JOINED/LEFT/MSG carry optional user/discrim for claimed accounts.
+Golden transcript fixture extended with 10 new lines/events and executed by
+both implementations in this same commit (repo non-negotiable #4): node
+protocol tests + tsc --noEmit green; C# golden tests 106/106.
+
+Files: packages/protocol/src/line.ts, packages/protocol/test/protocol.test.ts,
+tools/golden/control-transcript.json, server Protocol/SfuVerbs.cs (symmetry
+builders), Qord.Sfu.Tests/GoldenTranscriptTests.cs.
+
+Why: the protocol contract lives twice; this commit is the drift gate.
