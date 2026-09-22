@@ -1,0 +1,9 @@
+{
+  "trackId": "oidc-signup_20260922",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-22",
+  "milestone": "Opt-in OIDC signup (Google preset); follows users-invites_20260922",
+  "dependsOn": "users-invites_20260922",
+  "gate": "OIDC off by default leaves track-1 behavior intact; stub-IdP flow creates/links accounts by verified email and issues working sessions; Google preset documented with manual checklist; all suites green"
+}

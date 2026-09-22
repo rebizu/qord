@@ -1,0 +1,42 @@
+# Plan: Google Signup — Opt-in OIDC Auth Provider
+
+Track: `oidc-signup_20260922` · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative. Depends on
+`users-invites_20260922`.
+
+## Phase 1: OIDC foundation — config + identities store (C#)
+
+- [ ] Task: Write failing xUnit tests — `Auth:Oidc` config binding
+  (disabled by default; missing/invalid config → provider off, no crash);
+  identities store: link + resolve by (provider, provider_uid), uniqueness
+  enforced, multi-link per account; `users.email` nullable column + verified
+  email lookup; session issuance shared with track 1 session store
+- [ ] Task: Implement config binding + schema (`identities` table, `email`
+  column) + Dapper stores to green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP)
+
+- [ ] Task: Write failing xUnit tests against a stub OIDC provider —
+  `/auth/methods` empty when disabled, lists provider when enabled; login
+  redirect carries `state`+`nonce`; callback validates both, requires
+  `email_verified`, resolves account (known identity → sign in; matching
+  verified email → link; else member account `name#discrim` + link); issues
+  standard session; repeat login → same account; secret never in responses
+- [ ] Task: Implement `/auth/methods`, `/auth/oidc/login`,
+  `/auth/oidc/callback` (generic OIDC handler) to green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Client, Google preset docs, gate
+
+- [ ] Task: Failing tests for the framework-free auth-methods module
+  (discovery of enabled providers, callback session capture)
+- [ ] Task: Login screen — "Sign in with …" button from advertised methods;
+  callback page stores session; disabled default leaves UI unchanged
+- [ ] Task: Docs — README Google preset (console setup → config snippet),
+  real-Google manual checklist (tunnel/local-HTTPS noted)
+- [ ] Task: Gate verification — criteria 1–5 from spec.md incl.
+  disabled-by-default intactness; all suites green
+- [ ] Task: Phase Verification & Checkpoint — OIDC signup gate, stop for
+  review
