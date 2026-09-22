@@ -1,0 +1,13 @@
+Task: Phase 1 — write failing tests (oidc-signup_20260922)
+
+Red phase: OidcOptionsTests pins the off-unless-valid config rule
+(absent/null section disabled; Enabled alone insufficient -> warning;
+missing secret or invalid issuer URL disables; valid config enables;
+Label defaults to issuer host). SqliteIdentityStoreTests pins the
+identity store: link/resolve by (provider, provider_uid), UNIQUE
+violation surfaced on duplicate, several links per account,
+reopen-persistence, session issuance shared with track 1.
+SqliteUserStoreTests gains FindByEmail (exact address, null on miss).
+
+Fails to compile by design: OidcOptions, SqliteIdentityStore and
+FindByEmail do not exist yet — CS0103/CS0246/CS1061 as the red run.
