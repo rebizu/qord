@@ -19,7 +19,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity
 
-- [ ] Task: Write failing xUnit loopback tests — pin wire grammar with
+- [~] Task: Write failing xUnit loopback tests — pin wire grammar with
   fixtures: `CLAIM` (invite → account + session, discriminator auto-assign +
   reroll), `AUTH` resolving session/invite/legacy/bootstrap tokens with
   identity+role reply; bootstrap burns after one redemption;

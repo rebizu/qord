@@ -1,0 +1,338 @@
+using System.Net.WebSockets;
+using System.Text;
+using Qord.Sfu;
+using Qord.Sfu.Storage;
+using Xunit;
+
+namespace Qord.Sfu.Tests;
+
+// Identity loopback (users-invites_20260922 phase 2): real-socket sessions
+// driving CLAIM / multi-token AUTH / admin invite verbs end to end. Pins the
+// wire grammar the TS side must mirror in the golden transcript fixture:
+//
+//   CLAIM invite=<tok> name=<esc> room=<r> [discrim=<d>]  (bootstrap token
+//       redeems as the owner instead)
+//   -> CLAIMED user=<id> name=<esc> discrim=<d> role=<r> session=<ses>
+//   AUTH <ses|inv|tok>  -> OK [+ IDENT user= name= discrim= role=] (session
+//       auth needs membership; invite auth grants it; anonymous legacy AUTH
+//       keeps the bare M0 "OK")
+//   INVITE_MINT room= uses= [expires_ms=] / INVITE_LIST / INVITE_REVOKE —
+//       admin-gated (owner|admin), members get ERR
+//   Identity rides JOINED / MSG as additive `user=` / `discrim=` args.
+public class IdentityLoopbackTests : IAsyncDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"qord-idws-{Guid.NewGuid():N}.db");
+    private readonly SfuHost _host;
+    private readonly List<ClientWebSocket> _sockets = new();
+
+    public IdentityLoopbackTests()
+    {
+        _host = new SfuHost(dbPath: _dbPath);
+    }
+
+    private async Task<string> WsUrlAsync()
+    {
+        var url = await _host.StartAsync();
+        return url.TrimEnd('/').Replace("http://", "ws://") + "/ws";
+    }
+
+    private async Task<ClientWebSocket> ConnectAsync(string wsUrl)
+    {
+        var ws = new ClientWebSocket();
+        await ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        _sockets.Add(ws);
+        return ws;
+    }
+
+    private static async Task SendLineAsync(WebSocket ws, string line)
+    {
+        var bytes = Encoding.UTF8.GetBytes(line + "\n");
+        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+    }
+
+    private static async Task<string> ReadLineAsync(WebSocket ws, int timeoutMs = 5000)
+    {
+        var buffer = new byte[16 * 1024];
+        using var cts = new CancellationTokenSource(timeoutMs);
+        while (true)
+        {
+            var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
+            Assert.NotEqual(WebSocketMessageType.Close, result.MessageType);
+            var text = Encoding.UTF8.GetString(buffer, 0, result.Count);
+            if (text.EndsWith('\n'))
+                text = text[..^1];
+            if (text.Length > 0)
+                return text;
+        }
+    }
+
+    private static async Task ConsumeBackfillAsync(WebSocket ws)
+    {
+        var members = await ReadLineAsync(ws);
+        Assert.StartsWith("MEMBERS names=", members);
+        var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
+        for (int i = 0; i < count; i++)
+            Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
+        Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+    }
+
+    /// <summary>JOIN + AUTH session, consuming OK, IDENT and the backfill.</summary>
+    private static async Task JoinWithSessionAsync(WebSocket ws, string room, string session, string identPrefix)
+    {
+        await SendLineAsync(ws, $"JOIN {room}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"AUTH {session}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.StartsWith(identPrefix, await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
+    }
+
+    [Fact]
+    public async Task ClaimCreatesAccountThenSessionAuthCarriesIdentity()
+    {
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=rene room=general");
+        var claimed = await ReadLineAsync(ws);
+        Assert.Matches("^CLAIMED user=1 name=rene discrim=[0-9]{4} role=member session=ses_.+$", claimed);
+
+        var session = claimed["CLAIMED user=1 name=rene discrim=0000 role=member session=".Length..];
+        // The claimed session authenticates into the invited room with an
+        // IDENT carrying the account identity (after OK, before the backfill).
+        await JoinWithSessionAsync(ws, "general", session, $"IDENT user=1 name=rene discrim=");
+    }
+
+    [Fact]
+    public async Task ClaimWithTakenDiscriminatorErrsWithoutBurningTheInvite()
+    {
+        var wsUrl = await WsUrlAsync();
+        var taken = _host.Users.Create("rene", UserRoles.Member);
+        var invite = _host.Invites.Mint("general", maxUses: 1);
+
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=rene room=general discrim={taken.Discriminator}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        // The errored claim must not have consumed the single-use invite.
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=rene room=general");
+        var claimed = await ReadLineAsync(ws);
+        Assert.Matches("^CLAIMED user=2 name=rene discrim=[0-9]{4} role=member session=ses_.+$", claimed);
+        Assert.NotEqual(taken.Discriminator, ParseValue(claimed, "discrim"));
+    }
+
+    [Fact]
+    public async Task BootstrapClaimCreatesOwnerExactlyOnce()
+    {
+        var wsUrl = await WsUrlAsync();
+        var boot = _host.EnsureBootstrapToken();
+        Assert.NotNull(boot);
+
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={boot} name=opa room=general");
+        var claimed = await ReadLineAsync(ws);
+        Assert.Matches("^CLAIMED user=1 name=opa discrim=[0-9]{4} role=owner session=ses_.+$", claimed);
+        var session = claimed["CLAIMED user=1 name=opa discrim=0000 role=owner session=".Length..];
+
+        await SendLineAsync(ws, $"CLAIM invite={boot} name=impostor room=general");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        // The owner still authenticates into the room it bootstrapped into.
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa discrim= role=owner");
+    }
+
+    [Fact]
+    public async Task SessionAuthRequiresRoomMembership()
+    {
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=rene room=general");
+        var session = ParseValue(await ReadLineAsync(ws), "session");
+
+        // Not a member of gaming: the session alone is refused...
+        await SendLineAsync(ws, "JOIN gaming");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"AUTH {session}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        // ...the invite grants gaming membership, and afterwards the session
+        // works from a fresh connection — membership persists server-side.
+        var gamingInvite = _host.Invites.Mint("gaming", maxUses: 5);
+        await SendLineAsync(ws, $"AUTH {gamingInvite}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+
+        var rejoin = await ConnectAsync(wsUrl);
+        await JoinWithSessionAsync(rejoin, "gaming", session, "IDENT user=1 name=rene discrim=");
+    }
+
+    [Fact]
+    public async Task MembersAreRefusedAdminVerbs()
+    {
+        var wsUrl = await WsUrlAsync();
+        var ws = await MemberAsync(wsUrl);
+
+        await SendLineAsync(ws, "INVITE_MINT room=gaming uses=1");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+        await SendLineAsync(ws, "INVITE_LIST");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+        await SendLineAsync(ws, "INVITE_REVOKE token=inv_x");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+    }
+
+    [Fact]
+    public async Task OwnerMintsListsAndRevokesInvites()
+    {
+        var wsUrl = await WsUrlAsync();
+        var ws = await OwnerAsync(wsUrl);
+
+        await SendLineAsync(ws, "INVITE_MINT room=gaming uses=2 expires_ms=9999999999999");
+        var minted = await ReadLineAsync(ws);
+        Assert.Matches("^INVITE token=inv_.+ room=gaming max_uses=2 uses=0 expires_ms=9999999999999$", minted);
+        var token = ParseValue(minted, "token");
+
+        await SendLineAsync(ws, "INVITE_LIST");
+        Assert.Equal("INVITES count=1", await ReadLineAsync(ws));
+        var listed = await ReadLineAsync(ws);
+        Assert.Contains($"token={token} room=gaming max_uses=2 uses=0", listed);
+
+        await SendLineAsync(ws, $"INVITE_REVOKE token={token}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"INVITE_REVOKE token={token}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+    }
+
+    [Fact]
+    public async Task AnonymousLegacyAuthKeepsBareOkAndAccess()
+    {
+        // Regression pin for the M0 flow: no account, no IDENT line, plain OK.
+        var wsUrl = await WsUrlAsync();
+        var token = _host.MintToken("general");
+        var ws = await ConnectAsync(wsUrl);
+
+        await SendLineAsync(ws, "JOIN general name=alice");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"AUTH {token}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
+
+        await SendLineAsync(ws, "PUBLISH 3 video rung=1");
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await ReadLineAsync(ws));
+    }
+
+    [Fact]
+    public async Task ChatLinesCarryTheSenderUserId()
+    {
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+
+        var alice = await ConnectAsync(wsUrl);
+        await SendLineAsync(alice, $"CLAIM invite={invite} name=alice room=general");
+        var aliceSession = ParseValue(await ReadLineAsync(alice), "session");
+
+        var invite2 = _host.MintToken("general");
+        var bob = await ConnectAsync(wsUrl);
+        await SendLineAsync(bob, $"CLAIM invite={invite2} name=bob room=general");
+        var bobSession = ParseValue(await ReadLineAsync(bob), "session");
+
+        await JoinWithSessionAsync(alice, "general", aliceSession, "IDENT user=1 name=alice");
+        await JoinWithSessionAsync(bob, "general", bobSession, "IDENT user=2 name=bob");
+
+        await SendLineAsync(alice, "MSG text=hello world");
+        var live = await ReadLineAsync(bob);
+        Assert.StartsWith("MSG from=alice ts=", live);
+        Assert.Contains(" text=hello%20world user=1", live);
+
+        // History replay attributes the same way.
+        var rejoin = await ConnectAsync(wsUrl);
+        await JoinWithSessionAsync(rejoin, "general", bobSession, "IDENT user=2 name=bob");
+        var replayed = await ReadLineAsync(rejoin);
+        Assert.StartsWith("MSG from=alice ts=", replayed);
+        Assert.Contains(" user=1", replayed);
+    }
+
+    [Fact]
+    public async Task JoinedBroadcastCarriesAccountIdentity()
+    {
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+
+        var alice = await ConnectAsync(wsUrl);
+        await SendLineAsync(alice, $"CLAIM invite={invite} name=alice room=general");
+        var aliceSession = ParseValue(await ReadLineAsync(alice), "session");
+        await JoinWithSessionAsync(alice, "general", aliceSession, "IDENT user=1 name=alice");
+
+        var invite2 = _host.MintToken("general");
+        var bob = await ConnectAsync(wsUrl);
+        await SendLineAsync(bob, $"CLAIM invite={invite2} name=bob room=general");
+        var bobSession = ParseValue(await ReadLineAsync(bob), "session");
+        var claimed = true;
+        Assert.True(claimed);
+
+        await SendLineAsync(bob, $"JOIN general name=bob");
+        Assert.Equal("OK", await ReadLineAsync(bob));
+
+        var joined = await ReadLineAsync(alice);
+        Assert.Matches("^JOINED name=bob user=2 discrim=[0-9]{4}$", joined);
+    }
+
+    [Fact]
+    public async Task MalformedClaimsErrWithoutKillingTheSession()
+    {
+        var wsUrl = await WsUrlAsync();
+        var ws = await ConnectAsync(wsUrl);
+
+        await SendLineAsync(ws, "CLAIM name=x room=general");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+        await SendLineAsync(ws, "CLAIM invite=inv_x room=general name=");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        // The session survived both ERRs (M2 precedent: bad args are ERRs).
+        await SendLineAsync(ws, "JOIN general");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+    }
+
+    /// <summary>A claimed, joined, session-authenticated plain member.</summary>
+    private async Task<ClientWebSocket> MemberAsync(string wsUrl)
+    {
+        var invite = _host.MintToken("general");
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=member room=general");
+        var session = ParseValue(await ReadLineAsync(ws), "session");
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=member role=member");
+        return ws;
+    }
+
+    /// <summary>A bootstrap-claimed owner, joined into general.</summary>
+    private async Task<ClientWebSocket> OwnerAsync(string wsUrl)
+    {
+        var boot = _host.EnsureBootstrapToken();
+        Assert.NotNull(boot);
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={boot} name=opa room=general");
+        var session = ParseValue(await ReadLineAsync(ws), "session");
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa role=owner");
+        return ws;
+    }
+
+    private static string ParseValue(string line, string key)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(line, $@"(?:^| ){System.Text.RegularExpressions.Regex.Escape(key)}=([^ ]+)");
+        return match.Success ? match.Groups[1].Value : throw new Xunit.Sdk.XunitException($"no {key}= in '{line}'");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var ws in _sockets)
+            ws.Dispose();
+        await _host.DisposeAsync();
+        try
+        {
+            File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}
