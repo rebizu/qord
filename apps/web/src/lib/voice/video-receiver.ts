@@ -194,6 +194,14 @@ export class VideoReceiver {
         if (!frame || frame.seq === state.paintedSeq) continue;
         state.paintedSeq = frame.seq;
         try {
+          // Track the stream's dimensions (screen rungs are big; camera is
+          // small): putImageData clips to the canvas bitmap, so a default
+          // 300×150 canvas would show only a frame's top-left corner.
+          const canvas = state.ctx.canvas;
+          if (canvas.width !== frame.width || canvas.height !== frame.height) {
+            canvas.width = frame.width;
+            canvas.height = frame.height;
+          }
           state.ctx.putImageData(new ImageData(frame.pixels, frame.width, frame.height), 0, 0);
           state.peer.stats.framesRendered++;
           state.paintedSinceReport++;
