@@ -1,0 +1,26 @@
+Task: Implement ScreenSender (apps/web) — getDisplayMedia capture, text preset via SimulcastRouter, CONFIG/KEYFRAME per rung, kind=screen publishes (M3 Phase 2, task 2)
+
+Summary: apps/web/src/lib/voice/screen-sender.ts — getDisplayMedia capture
+(frameRate capped at the preset's 10 fps), screenRungSpecs drives both rung
+pipelines (OffscreenCanvas draw + QovEncoder at spec size/quality 80, sRGB
+direct 0x10, has-index), timer-driven 10 fps encode loop (not rAF —
+background tabs), SimulcastRouter forces 1 s keyframes, per-rung CONFIG on
+start + every keyframe, KEYFRAME announcements per rung. previewElement for
+the sharer's own tile; onEnded fires when the user stops sharing from the
+browser picker UI. Refactor: toBase64 + writeVideoEnvelope extracted to
+media-utils.ts, camera sender reuses them.
+
+Note: publish-side (kind=screen verb + session state + panel control) is
+deliberately the next task per the plan split; the sender consumes
+pre-published sids exactly like VideoSender does.
+
+Verification: pnpm --filter @qord/web build green (vite + tsc); unit-level
+TDD happened at the spec-factory layer (task 1) — this file is browser
+glue, covered end-to-end by the Phase 3 wire gate.
+
+Files: apps/web/src/lib/voice/screen-sender.ts (new),
+apps/web/src/lib/voice/media-utils.ts (new),
+apps/web/src/lib/voice/video-sender.ts (dedupe)
+
+Why: spec req 2 — the optimize-for-text sender path is the flagship
+feature's engine.
