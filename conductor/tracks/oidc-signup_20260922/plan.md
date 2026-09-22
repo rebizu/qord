@@ -38,7 +38,14 @@ checkpoints, git notes). All paths repo-relative. Depends on
   (7d827c8)
 - [x] Task: Docs — README Google preset (console setup → config snippet),
   real-Google manual checklist (tunnel/local-HTTPS noted) (de7b4e1)
-- [ ] Task: Gate verification — criteria 1–5 from spec.md incl.
-  disabled-by-default intactness; all suites green
+- [x] Task: Gate verification — criteria 1–5 from spec.md incl.
+  disabled-by-default intactness; all suites green. 1 (off-by-default
+  intactness) = MethodsAreEmptyWhenOidcIsDisabled + empty-list UI rule +
+  full prior suite green; 2 = FullFlowCreatesMemberAccountAndLiveSession
+  + RepeatLoginResolvesTheSameAccount; 3 = VerifiedEmailMatchingUserLinks-
+  InsteadOfCreating; 4 = README.md (de7b4e1); 5 = battery green:
+  pnpm -r build 0 errors, npm run selftest GREEN, dotnet 131/131,
+  protocol node suites 83 checks green (real-Google live pass remains
+  owner-run per the README checklist)
 - [ ] Task: Phase Verification & Checkpoint — OIDC signup gate, stop for
   review
