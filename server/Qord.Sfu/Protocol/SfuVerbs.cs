@@ -59,8 +59,8 @@ public static class SfuLines
 
     public static string Auth(string token) => $"AUTH {token}";
 
-    public static string Publish(byte sid, SfuMedia media)
-        => $"PUBLISH {sid} {MediaName(media)}";
+    public static string Publish(byte sid, SfuMedia media, int? rung = null, string? kind = null)
+        => $"PUBLISH {sid} {MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";
 
     public static string Unpublish(byte sid) => $"UNPUBLISH {sid}";
 

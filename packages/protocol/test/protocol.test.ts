@@ -44,6 +44,8 @@ function main(): number {
   check(Verbs.auth('tok_x') === 'AUTH tok_x', 'auth builder');
   check(Verbs.publish(3, 'video') === 'PUBLISH 3 video', 'publish builder (audio shape)');
   check(Verbs.publish(5, 'video', 1) === 'PUBLISH 5 video rung=1', 'publish builder with rung');
+  check(Verbs.publish(6, 'video', 1, 'screen') === 'PUBLISH 6 video rung=1 kind=screen',
+    'publish builder with rung + screen kind');
   check(Verbs.subscribe(3, 'auto') === 'SUBSCRIBE 3 rung=auto', 'subscribe auto');
   check(Verbs.subscribe(3, 2) === 'SUBSCRIBE 3 rung=2', 'subscribe rung 2');
   check(Verbs.msg('hello world') === 'MSG text=hello%20world', 'msg escapes text');
@@ -77,12 +79,20 @@ function main(): number {
   const token = parseServerLine('TOKEN token=tok_abc123');
   check(token.kind === 'token' && token.token === 'tok_abc123', 'parse TOKEN');
   const pub = parseServerLine('PUBLISHED name=alice sid=3 media=audio');
-  check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio' && pub.rung === null, 'parse PUBLISHED');
+  check(pub.kind === 'published' && pub.sid === 3 && pub.media === 'audio' && pub.rung === null && pub.pubKind === null,
+    'parse PUBLISHED');
   const pubV = parseServerLine('PUBLISHED name=alice sid=5 media=video rung=1');
-  check(pubV.kind === 'published' && pubV.rung === 1, 'parse PUBLISHED video rung');
-  const pubs = parseServerLine('PUBS entries=alice:3:audio,bob:4:video:2');
-  check(pubs.kind === 'pubs' && pubs.entries.length === 2 && pubs.entries[0].rung === null && pubs.entries[1].rung === 2,
-    'parse PUBS with rung segments');
+  check(pubV.kind === 'published' && pubV.rung === 1 && pubV.pubKind === null, 'parse PUBLISHED video rung');
+  const pubS = parseServerLine('PUBLISHED name=dave sid=6 media=video rung=1 kind=screen');
+  check(pubS.kind === 'published' && pubS.pubKind === 'screen', 'parse PUBLISHED screen kind');
+  const pubs = parseServerLine('PUBS entries=alice:3:audio,bob:4:video:2,dave:6:video:1:screen');
+  check(pubs.kind === 'pubs' && pubs.entries.length === 3
+    && pubs.entries[0].rung === null && pubs.entries[0].kind === null
+    && pubs.entries[1].rung === 2 && pubs.entries[1].kind === null
+    && pubs.entries[2].rung === 1 && pubs.entries[2].kind === 'screen',
+    'parse PUBS with rung + kind segments');
+  const viewers = parseServerLine('VIEWERS sid=6 count=2');
+  check(viewers.kind === 'viewers' && viewers.sid === 6 && viewers.count === 2, 'parse VIEWERS');
 
   // --- envelope round trip (mirrors MediaEnvelopeTests on the C# side)
   const header: import('../src/envelope').QovpHeader = {
@@ -154,6 +164,7 @@ function buildLine(label: string): string {
     case 'auth': return Verbs.auth('tok_abc123');
     case 'publish': return Verbs.publish(3, 'video');
     case 'publishRung': return Verbs.publish(5, 'video', 1);
+    case 'publishScreen': return Verbs.publish(6, 'video', 1, 'screen');
     case 'unpublish': return Verbs.unpublish(3);
     case 'subscribeAuto': return Verbs.subscribe(7, 'auto');
     case 'subscribeRung2': return Verbs.subscribe(7, 2);

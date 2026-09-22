@@ -4,6 +4,7 @@
     "auth": "AUTH tok_abc123",
     "publish": "PUBLISH 3 video",
     "publishRung": "PUBLISH 5 video rung=1",
+    "publishScreen": "PUBLISH 6 video rung=1 kind=screen",
     "unpublish": "UNPUBLISH 3",
     "subscribeAuto": "SUBSCRIBE 7 rung=auto",
     "subscribeRung2": "SUBSCRIBE 7 rung=2",
@@ -22,13 +23,16 @@
     "joined": "JOINED name=bob",
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
     "members": "MEMBERS names=alice,bob",
-    "pubs": "PUBS entries=alice:3:audio,carol:5:video:2",
+    "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen",
     "presence": "PRESENCE name=alice muted=true deafened=false",
     "speaking": "SPEAKING name=alice state=on",
     "token": "TOKEN token=tok_abc123",
     "published": "PUBLISHED name=alice sid=3 media=audio",
     "publishedVideo": "PUBLISHED name=alice sid=5 media=video rung=1",
-    "unpublished": "UNPUBLISHED name=alice sid=3 media=audio"
+    "publishedScreen": "PUBLISHED name=dave sid=6 media=video rung=1 kind=screen",
+    "unpublished": "UNPUBLISHED name=alice sid=3 media=audio",
+    "unpublishedScreen": "UNPUBLISHED name=dave sid=6 media=video rung=1 kind=screen",
+    "viewers": "VIEWERS sid=6 count=2"
   },
   "events": {
     "ok": { "kind": "ok" },
@@ -36,15 +40,18 @@
     "joined": { "kind": "joined", "name": "bob" },
     "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" },
     "members": { "kind": "members", "names": ["alice", "bob"] },
-    "pubs": { "kind": "pubs", "entries": [{ "name": "alice", "sid": 3, "media": "audio", "rung": null }, { "name": "carol", "sid": 5, "media": "video", "rung": 2 }] },
+    "pubs": { "kind": "pubs", "entries": [{ "name": "alice", "sid": 3, "media": "audio", "rung": null, "kind": null }, { "name": "carol", "sid": 5, "media": "video", "rung": 2, "kind": null }, { "name": "dave", "sid": 6, "media": "video", "rung": 1, "kind": "screen" }] },
     "presence": { "kind": "presence", "name": "alice", "muted": true, "deafened": false },
     "speaking": { "kind": "speaking", "name": "alice", "speaking": true },
     "keyframe": { "kind": "keyframe", "sid": 3, "frameId": 42 },
     "config": { "kind": "config", "sid": 3, "base64": "cXZvZg==" },
     "token": { "kind": "token", "token": "tok_abc123" },
-    "published": { "kind": "published", "name": "alice", "sid": 3, "media": "audio", "rung": null },
-    "publishedVideo": { "kind": "published", "name": "alice", "sid": 5, "media": "video", "rung": 1 },
-    "unpublished": { "kind": "unpublished", "name": "alice", "sid": 3, "media": "audio" }
+    "published": { "kind": "published", "name": "alice", "sid": 3, "media": "audio", "rung": null, "pubKind": null },
+    "publishedVideo": { "kind": "published", "name": "alice", "sid": 5, "media": "video", "rung": 1, "pubKind": null },
+    "publishedScreen": { "kind": "published", "name": "dave", "sid": 6, "media": "video", "rung": 1, "pubKind": "screen" },
+    "unpublished": { "kind": "unpublished", "name": "alice", "sid": 3, "media": "audio", "rung": null, "pubKind": null },
+    "unpublishedScreen": { "kind": "unpublished", "name": "dave", "sid": 6, "media": "video", "rung": 1, "pubKind": "screen" },
+    "viewers": { "kind": "viewers", "sid": 6, "count": 2 }
   },
-  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7)."
+  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."
 }

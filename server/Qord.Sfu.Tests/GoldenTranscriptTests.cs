@@ -25,6 +25,8 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("join").GetString(), SfuLines.Join("general", "alice"));
         Assert.Equal(lines.GetProperty("auth").GetString(), SfuLines.Auth("tok_abc123"));
         Assert.Equal(lines.GetProperty("publish").GetString(), SfuLines.Publish(3, SfuMedia.Video));
+        Assert.Equal(lines.GetProperty("publishRung").GetString(), SfuLines.Publish(5, SfuMedia.Video, 1));
+        Assert.Equal(lines.GetProperty("publishScreen").GetString(), SfuLines.Publish(6, SfuMedia.Video, 1, "screen"));
         Assert.Equal(lines.GetProperty("unpublish").GetString(), SfuLines.Unpublish(3));
         Assert.Equal(lines.GetProperty("subscribeAuto").GetString(), SfuLines.Subscribe(7, RungSelection.Auto));
         Assert.Equal(lines.GetProperty("subscribeRung2").GetString(), SfuLines.Subscribe(7, RungSelection.Rung2));
@@ -36,6 +38,30 @@ public class GoldenTranscriptTests
             msgEvent.GetProperty("tsMs").GetInt64(),
             msgEvent.GetProperty("text").GetString()!));
         Assert.Equal(lines.GetProperty("bye").GetString(), SfuLines.Bye());
+    }
+
+    [Fact]
+    public void ServerLineBuildersMatchTheGoldenLines()
+    {
+        var serverLines = Fixture().GetProperty("serverLines");
+
+        Assert.Equal(serverLines.GetProperty("published").GetString(),
+            SfuLines.Published("alice", 3, SfuMedia.Audio, null));
+        Assert.Equal(serverLines.GetProperty("publishedVideo").GetString(),
+            SfuLines.Published("alice", 5, SfuMedia.Video, 1));
+        Assert.Equal(serverLines.GetProperty("publishedScreen").GetString(),
+            SfuLines.Published("dave", 6, SfuMedia.Video, 1, "screen"));
+        Assert.Equal(serverLines.GetProperty("unpublished").GetString(),
+            SfuLines.Unpublished("alice", 3, SfuMedia.Audio, null));
+        Assert.Equal(serverLines.GetProperty("unpublishedScreen").GetString(),
+            SfuLines.Unpublished("dave", 6, SfuMedia.Video, 1, "screen"));
+        Assert.Equal(serverLines.GetProperty("viewers").GetString(), SfuLines.Viewers(6, 2));
+        Assert.Equal(serverLines.GetProperty("pubs").GetString(), SfuLines.Pubs(new List<(string, byte, SfuMedia, int?, string?)>
+        {
+            ("alice", 3, SfuMedia.Audio, null, null),
+            ("carol", 5, SfuMedia.Video, 2, null),
+            ("dave", 6, SfuMedia.Video, 1, "screen"),
+        }));
     }
 
     [Fact]
@@ -65,5 +91,10 @@ public class GoldenTranscriptTests
         Assert.Equal(events.GetProperty("msg").GetProperty("tsMs").GetInt64(), long.Parse(msg.Args["ts"]));
         Assert.Equal(events.GetProperty("msg").GetProperty("text").GetString(),
             Uri.UnescapeDataString(msg.Args["text"]));
+
+        var viewers = ControlLine.Parse(serverLines.GetProperty("viewers").GetString()!);
+        Assert.Equal("VIEWERS", viewers.Verb);
+        Assert.Equal(events.GetProperty("viewers").GetProperty("sid").GetInt64(), long.Parse(viewers.Args["sid"]));
+        Assert.Equal(events.GetProperty("viewers").GetProperty("count").GetInt64(), long.Parse(viewers.Args["count"]));
     }
 }

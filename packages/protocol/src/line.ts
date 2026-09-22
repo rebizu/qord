@@ -57,8 +57,11 @@ export const Verbs = {
   auth(token: string): string {
     return `AUTH ${token}`;
   },
-  publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2): string {
-    return rung === undefined ? `PUBLISH ${sid} ${media}` : `PUBLISH ${sid} ${media} rung=${rung}`;
+  publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
+    let line = `PUBLISH ${sid} ${media}`;
+    if (rung !== undefined) line += ` rung=${rung}`;
+    if (kind !== undefined) line += ` kind=${kind}`;
+    return line;
   },
   unpublish(sid: number): string {
     return `UNPUBLISH ${sid}`;
@@ -101,6 +104,9 @@ export const Verbs = {
   },
 } as const;
 
+/** Sharing kind of a publication; null = camera default (M3 screens). */
+export type PubKind = 'screen' | null;
+
 /** Server → client event lines, parsed into typed shapes. */
 export type ServerEvent =
   | { kind: 'ok' }
@@ -109,14 +115,15 @@ export type ServerEvent =
   | { kind: 'left'; name: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string }
   | { kind: 'members'; names: string[] }
-  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }> }
+  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'keyframe'; sid: number; frameId: number }
   | { kind: 'config'; sid: number; base64: string }
   | { kind: 'token'; token: string }
-  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
-  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null }
+  | { kind: 'viewers'; sid: number; count: number }
+  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
+  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -150,11 +157,14 @@ export function parseServerLine(line: string): ServerEvent {
             const [name, sid, media] = parts;
             const rawRung = parts[3];
             const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
+            const rawKind = parts[4];
+            const kind: PubKind = rawKind === 'screen' ? 'screen' : null;
             return {
               name: decodeArg(name ?? ''),
               sid: Number(sid ?? '0'),
               media: media === 'audio' ? ('audio' as const) : ('video' as const),
               rung,
+              kind,
             };
           });
       return { kind: 'pubs', entries };
@@ -177,6 +187,12 @@ export function parseServerLine(line: string): ServerEvent {
       };
     case 'CONFIG':
       return { kind: 'config', sid: Number(parsed.args['sid'] ?? '0'), base64: parsed.args['data'] ?? '' };
+    case 'VIEWERS':
+      return {
+        kind: 'viewers',
+        sid: Number(parsed.args['sid'] ?? '0'),
+        count: Number(parsed.args['count'] ?? '0'),
+      };
     case 'PUBLISHED':
     case 'UNPUBLISHED': {
       const media = parsed.args['media'] === 'audio' ? 'audio' : 'video';
@@ -184,9 +200,10 @@ export function parseServerLine(line: string): ServerEvent {
       const name = decodeArg(parsed.args['name'] ?? '');
       const rawRung = parsed.args['rung'];
       const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
+      const pubKind: PubKind = parsed.args['kind'] === 'screen' ? 'screen' : null;
       return parsed.verb === 'PUBLISHED'
-        ? { kind: 'published', name, sid, media, rung }
-        : { kind: 'unpublished', name, sid, media, rung };
+        ? { kind: 'published', name, sid, media, rung, pubKind }
+        : { kind: 'unpublished', name, sid, media, rung, pubKind };
     }
     case 'SPEAKING': {
       return {
