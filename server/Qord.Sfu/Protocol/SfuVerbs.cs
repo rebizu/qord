@@ -6,6 +6,10 @@ public static class SfuVerbs
 {
     public const string Join = "JOIN";
     public const string Auth = "AUTH";
+    public const string Claim = "CLAIM";
+    public const string InviteMint = "INVITE_MINT";
+    public const string InviteList = "INVITE_LIST";
+    public const string InviteRevoke = "INVITE_REVOKE";
     public const string Publish = "PUBLISH";
     public const string Unpublish = "UNPUBLISH";
     public const string Subscribe = "SUBSCRIBE";
@@ -23,6 +27,12 @@ public static class SfuVerbs
     public const string Viewers = "VIEWERS";
     public const string Bye = "BYE";
     public const string Pong = "PONG";
+
+    // Server→client identity lines (users-invites_20260922).
+    public const string ClaimedReply = "CLAIMED";
+    public const string IdentReply = "IDENT";
+    public const string InvitesReply = "INVITES";
+    public const string InviteReply = "INVITE";
 }
 
 /// <summary>Media type byte of the binary envelope prefix.</summary>
@@ -50,9 +60,37 @@ public static class SfuLines
 
     public static string Error(string reason) => $"ERR reason={Uri.EscapeDataString(reason)}";
 
-    public static string Joined(string name) => $"JOINED name={Uri.EscapeDataString(name)}";
+    public static string Joined(string name, long? userId = null, string? discriminator = null)
+        => $"JOINED name={Uri.EscapeDataString(name)}{IdentitySuffix(userId, discriminator)}";
 
-    public static string Left(string name) => $"LEFT name={Uri.EscapeDataString(name)}";
+    public static string Left(string name, long? userId = null, string? discriminator = null)
+        => $"LEFT name={Uri.EscapeDataString(name)}{IdentitySuffix(userId, discriminator)}";
+
+    /// <summary>` user=` + ` discrim=` args appended when the member holds an
+    /// account; absent for anonymous (M0-style) sessions.</summary>
+    private static string IdentitySuffix(long? userId, string? discriminator)
+        => userId is null ? "" : $" user={userId} discrim={discriminator}";
+
+    /// <summary>Post-AUTH identity line for claimed sessions (after OK,
+    /// before the backfill); anonymous AUTH keeps the bare M0 reply.</summary>
+    public static string Ident(long userId, string name, string discriminator, string role)
+        => $"IDENT user={userId} name={Uri.EscapeDataString(name)} discrim={discriminator} role={role}";
+
+    /// <summary>Successful account claim: the session token is shown exactly
+    /// once; the client stores it and authenticates with AUTH afterwards.</summary>
+    public static string Claimed(long userId, string name, string discriminator, string role, string session)
+        => $"CLAIMED user={userId} name={Uri.EscapeDataString(name)} discrim={discriminator} role={role} session={session}";
+
+    /// <summary>One invite for the admin panel: minted reply and INVITE_LIST
+    /// entry share the grammar; expires_ms is omitted when unset, and
+    /// revoked=true appears only once an admin revoked the invite.</summary>
+    public static string Invite(string token, string room, long maxUses, long uses, long? expiresMs = null, bool revoked = false)
+        => $"INVITE token={token} room={Uri.EscapeDataString(room)} max_uses={maxUses} uses={uses}"
+           + (expiresMs is null ? "" : $" expires_ms={expiresMs}")
+           + (revoked ? " revoked=true" : "");
+
+    /// <summary>INVITE_LIST header; the count of INVITE lines that follow.</summary>
+    public static string Invites(int count) => $"INVITES count={count}";
 
     public static string Join(string room, string? name = null)
         => name is null ? $"JOIN {room}" : $"JOIN {room} name={Uri.EscapeDataString(name)}";
@@ -134,8 +172,9 @@ public static class SfuLines
 
     public static string Pong(ulong micros) => $"PONG t={micros}";
 
-    public static string Chat(string from, long tsMs, string text)
-        => $"MSG from={Uri.EscapeDataString(from)} ts={tsMs} text={Uri.EscapeDataString(text)}";
+    public static string Chat(string from, long tsMs, string text, long? userId = null)
+        => $"MSG from={Uri.EscapeDataString(from)} ts={tsMs} text={Uri.EscapeDataString(text)}"
+           + (userId is null ? "" : $" user={userId}");
 
     public static string MediaName(SfuMedia media) => media switch
     {
@@ -184,6 +223,77 @@ public static class SfuAuth
         if (line.Positional.Count != 1)
             throw new ControlLineFormatException("AUTH requires exactly one token");
         return line.Positional[0];
+    }
+}
+
+/// <summary>Parsed CLAIM: an invite (or the bootstrap token) claimed into an
+/// account. Discriminator is optional — omitted means server auto-assign.</summary>
+public sealed record ClaimRequest(string Invite, string Name, string Room, string? Discriminator);
+
+public static class SfuClaim
+{
+    public const int MaxNameLength = 32;
+
+    public static ClaimRequest Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.Claim)
+            throw new ControlLineFormatException($"not a CLAIM line: '{line.Verb}'");
+
+        var invite = RequireArg(line, "invite");
+        var name = Uri.UnescapeDataString(RequireArg(line, "name"));
+        if (name.Length == 0)
+            throw new ControlLineFormatException("CLAIM name must not be empty");
+        if (name.Length > MaxNameLength)
+            throw new ControlLineFormatException($"CLAIM name exceeds {MaxNameLength} chars");
+        var room = Uri.UnescapeDataString(RequireArg(line, "room"));
+
+        string? discriminator = null;
+        if (line.Args.TryGetValue("discrim", out var raw))
+        {
+            if (raw.Length != 4 || !raw.All(char.IsAsciiDigit) || raw == "0000")
+                throw new ControlLineFormatException("CLAIM discrim must be four digits, not 0000");
+            discriminator = raw;
+        }
+
+        return new ClaimRequest(invite, name, room, discriminator);
+    }
+
+    private static string RequireArg(ControlLine line, string key)
+    {
+        if (!line.Args.TryGetValue(key, out var value) || value.Length == 0)
+            throw new ControlLineFormatException($"CLAIM requires {key}=");
+        return value;
+    }
+}
+
+/// <summary>Parsed INVITE_MINT (admin): room, use count (−1 = unlimited),
+/// optional expiry in Unix ms.</summary>
+public sealed record InviteMintRequest(string Room, long MaxUses, long? ExpiresMs);
+
+public static class SfuInviteMint
+{
+    public static InviteMintRequest Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.InviteMint)
+            throw new ControlLineFormatException($"not an INVITE_MINT line: '{line.Verb}'");
+
+        var room = Uri.UnescapeDataString(RequireArg(line, "room"));
+        var uses = long.Parse(RequireArg(line, "uses"));
+        if (uses == 0 || uses < -1)
+            throw new ControlLineFormatException("INVITE_MINT uses must be -1 (unlimited) or positive");
+
+        long? expiresMs = null;
+        if (line.Args.TryGetValue("expires_ms", out var raw))
+            expiresMs = long.Parse(raw);
+
+        return new InviteMintRequest(room, uses, expiresMs);
+    }
+
+    private static string RequireArg(ControlLine line, string key)
+    {
+        if (!line.Args.TryGetValue(key, out var value) || value.Length == 0)
+            throw new ControlLineFormatException($"INVITE_MINT requires {key}=");
+        return value;
     }
 }
 

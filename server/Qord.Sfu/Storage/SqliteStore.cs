@@ -15,11 +15,12 @@ public sealed class QordDb
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS messages (
-            id      INTEGER PRIMARY KEY AUTOINCREMENT,
-            room    TEXT    NOT NULL,
-            sender  TEXT    NOT NULL,
-            text    TEXT    NOT NULL,
-            ts_ms   INTEGER NOT NULL
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            room       TEXT    NOT NULL,
+            sender     TEXT    NOT NULL,
+            sender_uid INTEGER,
+            text       TEXT    NOT NULL,
+            ts_ms      INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
 
@@ -72,7 +73,19 @@ public sealed class QordDb
             token_hash TEXT,
             created_ms INTEGER NOT NULL
         );
+
+        -- Room access is membership, granted once by consuming an invite
+        -- (users-invites_20260922): sessions authenticate, membership grants.
+        CREATE TABLE IF NOT EXISTS room_members (
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            room       TEXT    NOT NULL,
+            created_ms INTEGER NOT NULL,
+            PRIMARY KEY (user_id, room)
+        );
         """;
+
+    private const string MessagesSenderUidMigration =
+        "ALTER TABLE messages ADD COLUMN sender_uid INTEGER";
 
     private readonly string _connectionString;
 
@@ -81,6 +94,15 @@ public sealed class QordDb
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
         using var connection = OpenConnection();
         connection.Execute(Schema);
+        try
+        {
+            // Pre-identity databases lack the attribution column; duplicate
+            // column means the migration already ran.
+            connection.Execute(MessagesSenderUidMigration);
+        }
+        catch (SqliteException)
+        {
+        }
     }
 
     /// <summary>Opens a fresh (pooled) connection; dispose when done.</summary>
@@ -102,27 +124,39 @@ public sealed class SqliteChatStore : IChatStore
     public SqliteChatStore(QordDb db) => _db = db;
 
     public async Task AppendAsync(string room, string sender, string text, long tsMs)
+        => await AppendAsync(room, sender, null, text, tsMs);
+
+    public async Task AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
     {
         using var connection = _db.OpenConnection();
         await connection.ExecuteAsync(
-            "INSERT INTO messages (room, sender, text, ts_ms) VALUES (@room, @sender, @text, @tsMs)",
-            new { room, sender, text, tsMs });
+            "INSERT INTO messages (room, sender, sender_uid, text, ts_ms) VALUES (@room, @sender, @senderUid, @text, @tsMs)",
+            new { room, sender, senderUid, text, tsMs });
     }
 
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
         using var connection = _db.OpenConnection();
         // Newest N by id, then flipped to replay order (oldest first).
-        var rows = await connection.QueryAsync<ChatMessage>(
+        // Dynamic mapping: on an empty result set SQLite cannot report a
+        // decltype for the sender_uid expression and Microsoft.Data.Sqlite
+        // would hand Dapper a byte[] field type, breaking record
+        // materialization even with zero rows. sender_uid NULL (legacy
+        // anonymous rows) maps to the 0 sentinel.
+        var rows = await connection.QueryAsync(
             """
-            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs
-            FROM (SELECT id, sender, text, ts_ms
+            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid
+            FROM (SELECT id, sender, sender_uid, text, ts_ms
                   FROM messages WHERE room = @room
                   ORDER BY id DESC LIMIT @limit)
             ORDER BY id
             """,
             new { room, limit });
-        return rows.ToList();
+        return rows.Select(r => new ChatMessage(
+            (string)r.Sender,
+            (string)r.Text,
+            (long)r.TsMs,
+            r.SenderUid is long uid ? uid : 0)).ToList();
     }
 }
 
@@ -139,9 +173,15 @@ public sealed class SqliteTokenStore : ITokenStore
     {
         var token = $"tok_{Guid.NewGuid():N}";
         using var connection = _db.OpenConnection();
+        var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         connection.Execute(
             "INSERT INTO tokens (token, room, created_ms) VALUES (@token, @room, @createdMs)",
-            new { token, room, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            new { token, room, createdMs });
+        // Mint into invites as well so claim-time consumption sees the token
+        // without waiting for the next schema migration pass.
+        connection.Execute(
+            "INSERT OR IGNORE INTO invites (token, room, max_uses, uses, created_ms) VALUES (@token, @room, -1, 0, @createdMs)",
+            new { token, room, createdMs });
         return token;
     }
 
@@ -166,9 +206,13 @@ public sealed class SqliteTokenStore : ITokenStore
             return existing;
 
         var token = $"tok_{Guid.NewGuid():N}";
+        var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         connection.Execute(
             "INSERT INTO tokens (token, room, created_ms) VALUES (@token, @room, @createdMs)",
-            new { token, room, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            new { token, room, createdMs });
+        connection.Execute(
+            "INSERT OR IGNORE INTO invites (token, room, max_uses, uses, created_ms) VALUES (@token, @room, -1, 0, @createdMs)",
+            new { token, room, createdMs });
         return token;
     }
 }

@@ -1,5 +1,6 @@
 using Xunit;
 using Qord.Sfu.Auth;
+using Qord.Sfu.Storage;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Rooms;
 
@@ -63,6 +64,7 @@ public class RoomRegistryTests
     {
         public string Name { get; set; } = "anon";
         public string? RoomName { get; set; }
+        public QordUser? User { get; set; }
     }
 
     private readonly RoomRegistry _registry = new();

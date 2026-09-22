@@ -20,6 +20,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly ITokenStore _tokens;
     private readonly IChatStore _chat;
     private readonly RoomRegistry _rooms;
+    private readonly IdentityStores _identity;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
@@ -35,12 +36,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     /// generous ceiling that still blocks memory-amplification abuse.</summary>
     private const int MaxConfigDataChars = 8192;
 
-    public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms)
+    public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
+        IdentityStores identity)
     {
         _socket = socket;
         _tokens = tokens;
         _chat = chat;
         _rooms = rooms;
+        _identity = identity;
         Name = "anon";
     }
 
@@ -51,6 +54,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     public bool Joined { get; private set; }
 
     public bool Authenticated { get; private set; }
+
+    /// <summary>The claimed account on this connection; null until CLAIM or a
+    /// session AUTH resolves one (anonymous legacy sessions stay null).</summary>
+    public QordUser? User { get; private set; }
 
     public async Task RunAsync(CancellationToken ct = default)
     {
@@ -161,16 +168,45 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.Auth:
                 RequireJoined();
-                var token = SfuAuth.Parse(control);
-                Authenticated = _tokens.Validate(token, RoomName!);
-                await SendLineAsync(Authenticated
-                    ? SfuLines.Ok()
-                    : SfuLines.Error("invalid token"), ct);
-                if (Authenticated)
+                var authSessionToken = await HandleAuthAsync(control, ct);
+                if (authSessionToken)
                 {
                     await SendPresenceBackfillAsync(ct);
                     await ReplayHistoryAsync(ct);
                 }
+                break;
+
+            case SfuVerbs.Claim:
+                await HandleClaimAsync(control, ct);
+                break;
+
+            case SfuVerbs.InviteMint:
+                RequireAuthenticated();
+                RequireAdmin();
+                var mint = SfuInviteMint.Parse(control);
+                var mintedToken = _identity.Invites.Mint(
+                    mint.Room, (int)mint.MaxUses, mint.ExpiresMs,
+                    createdBy: User is null ? null : $"{User.Name}#{User.Discriminator}");
+                await SendLineAsync(SfuLines.Invite(mintedToken, mint.Room, mint.MaxUses, uses: 0, mint.ExpiresMs), ct);
+                break;
+
+            case SfuVerbs.InviteList:
+                RequireAuthenticated();
+                RequireAdmin();
+                var invites = _identity.Invites.List();
+                await SendLineAsync(SfuLines.Invites(invites.Count), ct);
+                foreach (var invite in invites)
+                    await SendLineAsync(SfuLines.Invite(
+                        invite.Token, invite.Room, invite.MaxUses, invite.Uses, invite.ExpiresMs, invite.IsRevoked), ct);
+                break;
+
+            case SfuVerbs.InviteRevoke:
+                RequireAuthenticated();
+                RequireAdmin();
+                var revokeToken = RequireArg(control, "token");
+                if (!_identity.Invites.Revoke(revokeToken))
+                    throw new ControlLineFormatException("no such live invite");
+                await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
             case SfuVerbs.Publish:
@@ -298,8 +334,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     throw new ControlLineFormatException("MSG requires text=<escaped>");
                 var plain = Uri.UnescapeDataString(text);
                 var tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                await _chat.AppendAsync(RoomName!, Name, plain, tsMs);
-                await ChatRelay.RelayAsync(_rooms, RoomName!, Name, plain, tsMs);
+                await _chat.AppendAsync(RoomName!, Name, User?.Id, plain, tsMs);
+                await ChatRelay.RelayAsync(_rooms, RoomName!, Name, User?.Id, plain, tsMs);
                 break;
 
             case SfuVerbs.Token:
@@ -309,6 +345,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     : throw new ControlLineFormatException("TOKEN requires room=<escaped>");
                 await SendLineAsync(SfuLines.TokenReply(_tokens.Mint(targetRoom)), ct);
                 break;
+
 
             case SfuVerbs.Presence:
                 RequireAuthenticated();
@@ -339,6 +376,98 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Error($"unknown verb '{control.Verb}'"), ct);
                 break;
         }
+    }
+
+    /// <summary>Multi-token AUTH (users-invites_20260922): a `ses_` session
+    /// token authenticates identity and requires standing room membership; an
+    /// invite (or legacy room token) grants membership, attributed to the
+    /// claimed account when one is present. Anonymous legacy tokens keep the
+    /// bare M0 behavior. Returns true when the backfill + history replay
+    /// should follow.</summary>
+    private async ValueTask<bool> HandleAuthAsync(ControlLine control, CancellationToken ct)
+    {
+        var token = SfuAuth.Parse(control);
+
+        if (token.StartsWith("ses_", StringComparison.Ordinal))
+        {
+            var userId = _identity.Sessions.Resolve(token);
+            var user = userId is null ? null : _identity.Users.Find(userId.Value);
+            if (user is null || !_identity.Users.IsMember(user.Id, RoomName!))
+            {
+                await SendLineAsync(SfuLines.Error(
+                    user is null ? "invalid token" : "not a member of this room"), ct);
+                return false;
+            }
+
+            User = user;
+            Name = user.Name;
+            Authenticated = true;
+            await SendLineAsync(SfuLines.Ok(), ct);
+            await SendLineAsync(SfuLines.Ident(user.Id, user.Name, user.Discriminator, user.Role), ct);
+            return true;
+        }
+
+        // Invite path: burn one use; the legacy ITokenStore is the back-compat
+        // shim for pre-identity token sources (tests, external minters).
+        var granted = _identity.Invites.TryConsume(token, RoomName!, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                      || _tokens.Validate(token, RoomName!);
+        Authenticated = granted;
+        if (!granted)
+        {
+            await SendLineAsync(SfuLines.Error("invalid token"), ct);
+            return false;
+        }
+
+        if (User is not null)
+            _identity.Users.AddMembership(User.Id, RoomName!);
+        await SendLineAsync(SfuLines.Ok(), ct);
+        if (User is not null)
+            await SendLineAsync(SfuLines.Ident(User.Id, User.Name, User.Discriminator, User.Role), ct);
+        return true;
+    }
+
+    /// <summary>CLAIM invite= name= room= [discrim=] → account + session.
+    /// The bootstrap token claims as the owner instead of consuming an
+    /// invite. Discriminator rerolls happen before the claim: a taken one is
+    /// an ERR and does not burn the invite.</summary>
+    private async ValueTask HandleClaimAsync(ControlLine control, CancellationToken ct)
+    {
+        var claim = SfuClaim.Parse(control);
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        QordUser user;
+        if (claim.Invite.StartsWith("boot_", StringComparison.Ordinal))
+        {
+            if (!_identity.Bootstrap.TryRedeem(claim.Invite))
+                throw new ControlLineFormatException("invalid invite");
+            user = _identity.Users.Create(claim.Name, UserRoles.Owner,
+                preferredDiscriminator: claim.Discriminator);
+            if (claim.Room.Length > 0)
+                _identity.Users.AddMembership(user.Id, claim.Room);
+        }
+        else
+        {
+            if (claim.Discriminator is not null
+                && _identity.Users.FindByName(claim.Name, claim.Discriminator) is not null)
+                throw new ControlLineFormatException("discriminator taken");
+            if (!_identity.Invites.TryConsume(claim.Invite, claim.Room, nowMs)
+                && !_tokens.Validate(claim.Invite, claim.Room))
+                throw new ControlLineFormatException("invalid invite");
+            user = _identity.Users.Create(claim.Name, UserRoles.Member,
+                preferredDiscriminator: claim.Discriminator);
+            _identity.Users.AddMembership(user.Id, claim.Room);
+        }
+
+        var session = _identity.Sessions.Issue(user.Id);
+        User = user;
+        Name = user.Name;
+        await SendLineAsync(SfuLines.Claimed(user.Id, user.Name, user.Discriminator, user.Role, session), ct);
+    }
+
+    private void RequireAdmin()
+    {
+        if (User is null || !UserRoles.IsAdmin(User.Role))
+            throw new ControlLineFormatException("admin required");
     }
 
     private ValueTask HandleBinaryAsync(ArraySegment<byte> segment)
@@ -407,7 +536,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
         foreach (var msg in history)
-            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text), ct);
+            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser), ct);
     }
 
     private Room Room()

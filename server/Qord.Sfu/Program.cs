@@ -16,9 +16,10 @@ var defaultRoom = "general";
 
 var tokens = new SqliteTokenStore(dbPath);
 var chat = new SqliteChatStore(dbPath);
+var identity = new IdentityStores(dbPath);
 var rooms = new RoomRegistry();
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, configure: app =>
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
@@ -33,6 +34,9 @@ var app = SfuApp.Build(builder, tokens, chat, rooms, configure: app =>
 });
 
 var inviteToken = tokens.GetOrCreateRoomToken(defaultRoom);
+// One-shot owner bootstrap (users-invites_20260922): printed only when this
+// database has never issued one; the first CLAIM with it becomes the owner.
+var bootstrapToken = identity.Bootstrap.EnsureBootstrapToken();
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
@@ -40,6 +44,8 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.WriteLine($"  ws url  : {string.Join(", ", app.Urls)}ws");
     Console.WriteLine($"  database: {Path.GetFullPath(dbPath)}");
     Console.WriteLine($"  token   : {inviteToken} (room: {defaultRoom})");
+    if (bootstrapToken is not null)
+        Console.WriteLine($"  bootstrap: {bootstrapToken} (one-shot; first CLAIM becomes the owner)");
 });
 
 app.Run();

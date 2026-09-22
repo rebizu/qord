@@ -54,17 +54,27 @@ public sealed class SqliteUserStore
     public SqliteUserStore(QordDb db) => _db = db;
 
     /// <summary>Creates an account, auto-assigning a 4-digit discriminator
-    /// unique for <paramref name="name"/> (the rerollable half of name#1234).</summary>
-    public QordUser Create(string name, string role, string? email = null)
+    /// unique for <paramref name="name"/> (the rerollable half of name#1234).
+    /// A <paramref name="preferredDiscriminator"/> is honored when free;
+    /// taken pairs reject with a UNIQUE violation (pre-check at the call
+    /// site for a friendly ERR).</summary>
+    public QordUser Create(string name, string role, string? email = null, string? preferredDiscriminator = null)
     {
         using var connection = _db.OpenConnection();
         var taken = connection.Query<string>(
             "SELECT discrim FROM users WHERE name = @name", new { name }).ToHashSet();
         string discrim;
-        do
+        if (preferredDiscriminator is not null && taken.Add(preferredDiscriminator))
         {
-            discrim = RandomNumberGenerator.GetInt32(1, 10000).ToString("D4");
-        } while (!taken.Add(discrim));
+            discrim = preferredDiscriminator;
+        }
+        else
+        {
+            do
+            {
+                discrim = RandomNumberGenerator.GetInt32(1, 10000).ToString("D4");
+            } while (!taken.Add(discrim));
+        }
 
         var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var id = connection.QuerySingle<long>(
@@ -75,6 +85,25 @@ public sealed class SqliteUserStore
             """,
             new { name, discrim, role, email, createdMs });
         return new QordUser(id, name, discrim, role, email, createdMs);
+    }
+
+    /// <summary>Grants <paramref name="userId"/> standing membership in a
+    /// room (idempotent); consuming an invite is what grants it.</summary>
+    public void AddMembership(long userId, string room)
+    {
+        using var connection = _db.OpenConnection();
+        connection.Execute(
+            "INSERT OR IGNORE INTO room_members (user_id, room, created_ms) VALUES (@userId, @room, @createdMs)",
+            new { userId, room, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+    }
+
+    /// <summary>True when the account holds standing membership in the room.</summary>
+    public bool IsMember(long userId, string room)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<long?>(
+            "SELECT user_id FROM room_members WHERE user_id = @userId AND room = @room",
+            new { userId, room }) is not null;
     }
 
     /// <summary>Looks an account up by id.</summary>
@@ -243,5 +272,30 @@ public sealed class SqliteBootstrapStore
         return connection.Execute(
             "UPDATE bootstrap SET token_hash = NULL WHERE id = 1 AND token_hash = @hash",
             new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+}
+
+/// <summary>The identity stores sharing one SQLite file, composed once and
+/// threaded through SfuApp into every session.</summary>
+public sealed class IdentityStores
+{
+    public SqliteUserStore Users { get; }
+    public SqliteSessionStore Sessions { get; }
+    public SqliteInviteStore Invites { get; }
+    public SqliteBootstrapStore Bootstrap { get; }
+
+    public IdentityStores(string dbPath)
+        : this(new SqliteUserStore(dbPath), new SqliteSessionStore(dbPath),
+              new SqliteInviteStore(dbPath), new SqliteBootstrapStore(dbPath))
+    {
+    }
+
+    public IdentityStores(SqliteUserStore users, SqliteSessionStore sessions,
+        SqliteInviteStore invites, SqliteBootstrapStore bootstrap)
+    {
+        Users = users;
+        Sessions = sessions;
+        Invites = invites;
+        Bootstrap = bootstrap;
     }
 }

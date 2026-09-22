@@ -12,12 +12,14 @@ public static class SfuApp
 {
     /// <summary>Builds the Kestrel app: WebSocket upgrade at /ws, session per
     /// connection. Static-file serving of the web client is attached by the
-    /// host program when a web dist directory is configured.</summary>
+    /// host program when a web dist directory is configured. The identity
+    /// stores (users-invites_20260922) back CLAIM/AUTH/admin verbs.</summary>
     public static WebApplication Build(
         WebApplicationBuilder builder,
         ITokenStore tokens,
         IChatStore chat,
         RoomRegistry rooms,
+        IdentityStores? identity = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -38,7 +40,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -48,22 +50,39 @@ public static class SfuApp
 
 /// <summary>Runnable host wrapper: binds a loopback port and exposes the
 /// resolved URL. Used by the xUnit loopback suite; Program.cs composes the
-/// same SfuApp for real deployments.</summary>
+/// same SfuApp for real deployments. With a dbPath it composes the full
+/// SQLite production stack; otherwise identity runs on a temp database.</summary>
 public sealed class SfuHost : IAsyncDisposable
 {
     private readonly ITokenStore _tokens;
     private readonly IChatStore _chat;
+    private readonly string? _tempDbPath;
     private WebApplication? _app;
 
     public string Url { get; private set; } = "";
 
     public RoomRegistry Rooms { get; } = new();
 
-    public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null)
+    public IdentityStores Identity { get; }
+
+    public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null)
     {
-        _tokens = tokens ?? new InMemoryTokenStore();
-        _chat = chatStore ?? new InMemoryChatStore();
+        if (dbPath is null)
+        {
+            _tempDbPath = Path.Combine(Path.GetTempPath(), $"qord-host-{Guid.NewGuid():N}.db");
+            dbPath = _tempDbPath;
+        }
+
+        _tokens = tokens ?? new SqliteTokenStore(dbPath);
+        _chat = chatStore ?? new SqliteChatStore(dbPath);
+        Identity = new IdentityStores(dbPath);
     }
+
+    public SqliteUserStore Users => Identity.Users;
+    public SqliteInviteStore Invites => Identity.Invites;
+
+    /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
+    public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
     public async Task<string> StartAsync(int port = 0, CancellationToken ct = default)
     {
@@ -71,7 +90,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();
@@ -86,6 +105,16 @@ public sealed class SfuHost : IAsyncDisposable
         {
             await _app.StopAsync();
             await _app.DisposeAsync();
+        }
+        if (_tempDbPath is not null)
+        {
+            try
+            {
+                File.Delete(_tempDbPath);
+            }
+            catch (IOException)
+            {
+            }
         }
     }
 }

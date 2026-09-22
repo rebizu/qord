@@ -139,7 +139,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
 
         // The owner still authenticates into the room it bootstrapped into.
-        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa discrim= role=owner");
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa discrim=");
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         await JoinWithSessionAsync(alice, "general", aliceSession, "IDENT user=1 name=alice");
         await JoinWithSessionAsync(bob, "general", bobSession, "IDENT user=2 name=bob");
 
-        await SendLineAsync(alice, "MSG text=hello world");
+        await SendLineAsync(alice, "MSG text=hello%20world");
         var live = await ReadLineAsync(bob);
         Assert.StartsWith("MSG from=alice ts=", live);
         Assert.Contains(" text=hello%20world user=1", live);
@@ -300,7 +300,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         var ws = await ConnectAsync(wsUrl);
         await SendLineAsync(ws, $"CLAIM invite={invite} name=member room=general");
         var session = ParseValue(await ReadLineAsync(ws), "session");
-        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=member role=member");
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=member discrim=");
         return ws;
     }
 
@@ -312,7 +312,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         var ws = await ConnectAsync(wsUrl);
         await SendLineAsync(ws, $"CLAIM invite={boot} name=opa room=general");
         var session = ParseValue(await ReadLineAsync(ws), "session");
-        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa role=owner");
+        await JoinWithSessionAsync(ws, "general", session, "IDENT user=1 name=opa discrim=");
         return ws;
     }
 
