@@ -19,14 +19,15 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity
 
-- [~] Task: Write failing xUnit loopback tests — pin wire grammar with
+- [x] Task: Write failing xUnit loopback tests — pin wire grammar with
   fixtures: `CLAIM` (invite → account + session, discriminator auto-assign +
   reroll), `AUTH` resolving session/invite/legacy/bootstrap tokens with
   identity+role reply; bootstrap burns after one redemption;
   `INVITE_MINT`/`INVITE_LIST`/`INVITE_REVOKE` admin-gated (member → ERR);
   JOINED/member list/chat replay carry user id + `name#discriminator`;
-  missing/malformed args → ERR, never session abort
-- [ ] Task: Implement control-loop changes + role enforcement to green (C#)
+  missing/malformed args → ERR, never session abort (80f7d94)
+- [x] Task: Implement control-loop changes + role enforcement to green (C#)
+  (7cd6243)
 - [ ] Task: Extend `@qord/protocol` + golden transcript fixture (new
   builders/parsers, identity fields) — TS tests green in the same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
