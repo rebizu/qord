@@ -12,8 +12,8 @@ checkpoints, git notes). All paths repo-relative. Depends on
   identities store: link + resolve by (provider, provider_uid), uniqueness
   enforced, multi-link per account; `users.email` nullable column + verified
   email lookup; session issuance shared with track 1 session store (9745074)
-- [ ] Task: Implement config binding + schema (`identities` table, `email`
-  column) + Dapper stores to green
+- [x] Task: Implement config binding + schema (`identities` table, `email`
+  column) + Dapper stores to green (b51c4c5)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP)
