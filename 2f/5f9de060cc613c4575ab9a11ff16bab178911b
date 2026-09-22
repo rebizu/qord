@@ -1,0 +1,6 @@
+Task: Phase 4 review fix — HEAD mapping (m4-vod-selfhost_20260922)
+
+Minimal-API MapGet does not map HEAD; the replay data source's sizing
+probe got 405 (found live in the browser pass). MapMethods now covers
+GET + HEAD; the client also carries a ranged-GET fallback for
+proxy-hostile deployments. dotnet 152/152.
