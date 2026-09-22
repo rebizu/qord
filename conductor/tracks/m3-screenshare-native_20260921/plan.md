@@ -40,7 +40,7 @@ checkpoints, git notes). All paths repo-relative.
   (live check) (green; canvas sizing fixes f4eda02, 848dfd6)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Electron shell (apps/native) + M3 gate
+## Phase 4: Electron shell (apps/native) + M3 gate [checkpoint: e8a197b]
 
 - [x] Task: Scaffold apps/native (@qord/native) — main process loading
   apps/web dist (dev URL override), per-OS menu (e39115b)
@@ -51,4 +51,4 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Linux gate verification — shell opens web build, getDisplayMedia
   captures, PTT hotkey holds PTT, tray present (xvfb where needed);
   Win/macOS manual checklist documented
-- [~] Task: Phase Verification & Checkpoint — M3 gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — M3 gate, stop for review
