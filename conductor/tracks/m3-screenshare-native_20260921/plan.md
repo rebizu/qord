@@ -24,9 +24,9 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement ScreenSender (apps/web) — getDisplayMedia capture, text
   preset via SimulcastRouter, CONFIG/KEYFRAME per rung, `kind=screen` publishes
   (92c50c7)
-- [~] Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing
-  control (sharer-only), camera independent
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing
+  control (sharer-only), camera independent (a7d678f)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Viewer — screen tiles, viewer count, wire gate
 
