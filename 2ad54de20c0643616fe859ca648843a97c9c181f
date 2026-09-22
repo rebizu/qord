@@ -1,0 +1,8 @@
+Task: Phase 3 refinement — identity preservation across resume (users-invites_20260922)
+
+Client resume flow opens a fresh socket with only the session token; when
+the stored room was not yet a membership, AUTH ses ERRd and left the
+connection anonymous, so the corrective AUTH inv granted membership without
+identity. Fix: resolve + record the user before the membership check.
+Files: Sessions/WebSocketSession.cs, IdentityLoopbackTests.cs (fresh-socket
+regression test). Suite 107/107.
