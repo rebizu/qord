@@ -7,13 +7,13 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 1: Recording core — reassembler, store, RECORD verbs (C#)
 
-- [ ] Task: Write failing xUnit tests — QOVP envelope reassembler (fragment
+- [x] Task: Write failing xUnit tests — QOVP envelope reassembler (fragment
   → chunk assembly, in-order delivery, END synthesis, no payload parsing);
   RecordingStore file layout (CONFIG header + chunks + END, streaming
   appends) + `recordings` table + caps (MaxConcurrent → ERR, MaxFileBytes →
   finalize mid-write); loopback wire tests: RECORD_START/RECORD_STOP
   admin-gated (member → ERR, no abort), RECORDING broadcasts, RECORDINGS
-  room listing, auto-finalize on unpublish/disconnect
+  room listing, auto-finalize on unpublish/disconnect (9c6782b)
 - [ ] Task: Implement reassembler + RecordingStore (`QORD_RECORDINGS`, sqlite
   migration) + `RECORD_START`/`RECORD_STOP`/`RECORDINGS` verbs + `RECORDING`
   broadcasts + caps to green
