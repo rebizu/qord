@@ -1,0 +1,34 @@
+Task: Failing wire test — tools/gate/m3_screen.ts (M3 Phase 3, task 1)
+
+Summary: milestone wire gate for the screen share. Node sharer + two node
+viewers through the live SFU:
+- sharer: kind=screen publishes (2 rungs), screenRungSpecs(CAPTURE 1280×720)
+  → rung2 640×360 q80 sRGB, SimulcastRouter 1 s keyframes, CONFIG per rung
+  (+ per keyframe), QovStreamSender envelopes; synthetic 5×7-font 'QORD M3'
+  pattern with a moving cursor row (P-frame change outside the MAE region).
+- viewers: subscribe rung=2; 300 kbps token bucket (1 s burst) drops
+  over-budget packets; CONFIG-init QovStreamingDecoder; MAE vs the static
+  headline region; REPORT with observed loss upstream.
+- checks: kind=screen on PUBLISHED (2×) + PUBS backfill ':screen'; VIEWERS
+  1→2→1→0; packets>20; bitrate ≤ budget; decoded ≥ 15; worst MAE < 30.
+
+Gate-hardening iterations (honest red → green):
+1. import/receiver wiring defects in the first cut (QovStreamSender import;
+   chunks fed to the decoder without QovStreamReceiver reassembly).
+2. VIEWERS-0 required viewers to leave while the share is live — after the
+   sharer unpublishes, the publication is gone and leaves emit nothing.
+3. Real protocol finding: keyframe media precedes its CONFIG line on the
+   wire, so receivers must hold pre-CONFIG chunks (exactly the browser
+   receiver's M2 fix); dropping them mis-decodes the first GOP (MAE 102.7
+   vs 3.2 after the fix). Mid-GOP joiner (viewer2) shows the artifact for
+   its first GOP only — hidden in clients by the keyframe render gate.
+
+Green run: 2 rungs kind=screen; PUBS ':screen' backfill; VIEWERS 1,2,1,0;
+68 packets 0 drops; 896 B/s (≈7 kbps ≪ 300 kbps); 59 frames; worst MAE 3.2.
+
+Files: tools/gate/m3_screen.ts (new), tools/gate/package.json (new,
+@qord/gate runner), .gitignore (bundled .cjs artifact).
+
+Why: spec gate 1+2 — 'synthetic text pattern readable at rung 2 under 300
+kbps loss sim' and 'a second subscriber increments the sharer's viewer
+count', now executable against any running SFU.
