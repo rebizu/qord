@@ -28,3 +28,26 @@ server/Qord.Sfu.Tests/GoldenTranscriptTests.cs
 
 Why: wire shapes for M3 must exist identically in TS + C# or drift fails a
 gate, not a call.
+
+Phase 1 Verification & Checkpoint — Protocol + server: kind on publications, VIEWERS count (M3)
+
+Automated tests (all green):
+- pnpm -r build — TS workspace typecheck/build clean
+- npm run selftest — SELF-TEST GREEN (executable spec of the media path)
+- pnpm --filter @qord/protocol test — PROTOCOL TESTS GREEN (incl. golden
+  transcript vs tools/golden/control-transcript.json)
+- dotnet test server/Qord.slnx --nologo -v q — Passed! 79/79
+  (5 new ScreenShareLoopbackTests + extended GoldenTranscriptTests)
+
+Phase scope: git diff --name-only 7509d1a..73fa6c1 — every changed code
+file has corresponding test coverage (server loopback + golden suite,
+protocol node tests); the golden JSON is a fixture moved by both suites in
+the same commit.
+
+Manual verification (user-confirmed 2026-09-22):
+1. dotnet run server/Qord.Sfu -> ws://127.0.0.1:8080/ws.
+2. Two sessions JOIN+AUTH general.
+3. PUBLISH 3 video rung=1 kind=screen -> PUBLISHED ... kind=screen to both.
+4. SUBSCRIBE 3 rung=auto -> VIEWERS sid=3 count=1 to publisher only.
+5. UNSUBSCRIBE 3 -> VIEWERS sid=3 count=0; camera publishes emit no VIEWERS.
+User response: 'Yes, phase meets expectations'.
