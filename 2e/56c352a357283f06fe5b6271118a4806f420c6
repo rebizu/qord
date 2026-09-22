@@ -1,0 +1,11 @@
+Task: Phase 3 — write failing tests, auth-methods module (oidc-signup_20260922)
+
+packages/protocol/test/oidc.test.ts pins the framework-free module:
+parseAuthMethods tolerates off/empty/garbage payloads and skips
+malformed provider entries; fetchAuthMethods hits {base}/auth/methods
+with injected fetch and falls back to [] on failure;
+captureCallbackSession stores the #session= fragment token under the
+shared qord.session key (indistinguishable from a claimed session) and
+rejects missing/non-ses_/unrelated fragments without storing.
+
+Red: src/oidc.ts does not exist yet (esbuild unresolved export).
