@@ -29,7 +29,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   `/auth/oidc/callback` (generic OIDC handler) to green (33f3d3e)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client, Google preset docs, gate
+## Phase 3: Client, Google preset docs, gate [checkpoint: de7b4e1]
 
 - [x] Task: Failing tests for the framework-free auth-methods module
   (discovery of enabled providers, callback session capture) (2e56c35)
@@ -47,5 +47,5 @@ checkpoints, git notes). All paths repo-relative. Depends on
   pnpm -r build 0 errors, npm run selftest GREEN, dotnet 131/131,
   protocol node suites 83 checks green (real-Google live pass remains
   owner-run per the README checklist)
-- [ ] Task: Phase Verification & Checkpoint — OIDC signup gate, stop for
+- [x] Task: Phase Verification & Checkpoint — OIDC signup gate, stop for
   review
