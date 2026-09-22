@@ -1,3 +1,4 @@
+using Dapper;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Recordings;
 using Xunit;
@@ -179,6 +180,54 @@ public class RecordingManagerTests : IDisposable
         Assert.Equal("completed", Assert.Single(manager.List("general")).State);
         Assert.Equal(34, new FileInfo(rec.FilePath).Length); // header + END
         Assert.Null(manager.Stop("general", 2)); // second stop is a no-op
+    }
+
+    [Fact]
+    public void SweepExpiredRemovesOnlyExpiredCompletedRecordings()
+    {
+        var manager = NewManager();
+        var old = manager.Start("general", 1, 1, new byte[24]);
+        manager.Stop("general", 1);
+        var fresh = manager.Start("general", 2, 1, new byte[24]);
+        manager.Stop("general", 2);
+        var live = manager.Start("general", 3, 1, new byte[24]);
+
+        // Backdate the first recording's end by three days (raw SQL, store
+        // -test convention): with one-day retention only it has expired.
+        BackdateEndedMs(old.Id, days: 3);
+
+        var now = DateTimeOffset.UtcNow;
+        var removed = manager.SweepExpired(retentionDays: 1, now);
+
+        Assert.Equal(1, removed);
+        Assert.Null(manager.Find(old.Id));
+        Assert.False(File.Exists(old.FilePath));
+        Assert.NotNull(manager.Find(fresh.Id));
+        Assert.True(File.Exists(fresh.FilePath));
+        Assert.Equal("recording", manager.Find(live.Id)!.State);
+        Assert.True(File.Exists(live.FilePath));
+    }
+
+    private void BackdateEndedMs(long id, int days)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString());
+        connection.Execute(
+            "UPDATE recordings SET ended_ms = @ended WHERE id = @id",
+            new { id, ended = DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds() });
+    }
+
+    [Fact]
+    public void RetentionZeroMeansKeepForever()
+    {
+        var manager = NewManager();
+        var rec = manager.Start("general", 1, 1, new byte[24]);
+        manager.Stop("general", 1);
+
+        var removed = manager.SweepExpired(retentionDays: 0, DateTimeOffset.UtcNow.AddDays(365));
+
+        Assert.Equal(0, removed);
+        Assert.NotNull(manager.Find(rec.Id));
     }
 
     public void Dispose()
