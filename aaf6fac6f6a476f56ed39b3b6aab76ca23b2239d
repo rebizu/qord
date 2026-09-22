@@ -12,3 +12,24 @@ tools/golden/control-transcript.json, server Protocol/SfuVerbs.cs (symmetry
 builders), Qord.Sfu.Tests/GoldenTranscriptTests.cs.
 
 Why: the protocol contract lives twice; this commit is the drift gate.
+
+---
+
+Phase Verification Report — Phase 2: Protocol + server (users-invites_20260922)
+
+Automated: pnpm -r build clean; npm run selftest GREEN; dotnet test
+server/Qord.slnx 106/106 (10 identity loopback tests over real sockets +
+extended golden transcript executed by both TS and C#). Phase files vs
+c8369bf all covered by IdentityLoopbackTests / GoldenTranscriptTests /
+IdentityStoreTests.
+
+Live (Program.cs composition, owner requested explicit check):
+1) fresh db startup prints one-shot bootstrap token line; 2) CLAIM ->
+CLAIMED user=1 name=rene discrim=9533 -> JOIN -> AUTH ses -> OK + IDENT +
+backfill; 3) server restart: same session re-authenticates (OK + IDENT),
+room token stable, bootstrap NOT reprinted.
+
+Also: stray TRX artifact removed from tracking, TestResults/ ignored
+(cbcff63).
+
+Owner confirmation: yes, checkpoint and continue (2026-09-22).
