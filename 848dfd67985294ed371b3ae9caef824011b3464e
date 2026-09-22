@@ -1,0 +1,5 @@
+In-flight refinement 2 (Phase 3 live check, user-reported 'width is
+altso wrong'): Svelte had pruned .tile canvas as an unused scoped
+selector (runtime-inserted elements can't match), so the resized
+1920×1080 canvas rendered at intrinsic size clipped to the tile. Media
+sizing moved to .tile :global(canvas/video) + inline styles at mount.
