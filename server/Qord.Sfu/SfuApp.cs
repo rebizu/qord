@@ -13,13 +13,16 @@ public static class SfuApp
     /// <summary>Builds the Kestrel app: WebSocket upgrade at /ws, session per
     /// connection. Static-file serving of the web client is attached by the
     /// host program when a web dist directory is configured. The identity
-    /// stores (users-invites_20260922) back CLAIM/AUTH/admin verbs.</summary>
+    /// stores (users-invites_20260922) back CLAIM/AUTH/admin verbs; the /auth
+    /// surface (oidc-signup_20260922) rides the same stores — methods
+    /// discovery always, login + callback when the provider is enabled.</summary>
     public static WebApplication Build(
         WebApplicationBuilder builder,
         ITokenStore tokens,
         IChatStore chat,
         RoomRegistry rooms,
         IdentityStores? identity = null,
+        OidcOptions? oidc = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -28,6 +31,8 @@ public static class SfuApp
         _ = new Sessions.RoomBroadcaster(rooms);
 
         app.UseWebSockets();
+
+        app.MapOidcAuth(oidc, identity!);
 
         configure?.Invoke(app);
 
@@ -65,8 +70,10 @@ public sealed class SfuHost : IAsyncDisposable
 
     public IdentityStores Identity { get; }
 
-    public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null)
+    public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
+        OidcOptions? oidc = null)
     {
+        Oidc = oidc;
         if (dbPath is null)
         {
             _tempDbPath = Path.Combine(Path.GetTempPath(), $"qord-host-{Guid.NewGuid():N}.db");
@@ -81,6 +88,9 @@ public sealed class SfuHost : IAsyncDisposable
     public SqliteUserStore Users => Identity.Users;
     public SqliteInviteStore Invites => Identity.Invites;
 
+    /// <summary>OIDC provider options this host was composed with (null = off).</summary>
+    public OidcOptions? Oidc { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -90,7 +100,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

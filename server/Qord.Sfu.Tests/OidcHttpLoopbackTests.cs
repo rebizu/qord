@@ -86,7 +86,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         return completeUrl["/auth/oidc/complete.html#session=".Length..];
     }
 
-    private static StubOidcProvider.Claims Verified(string sub, string email, string name, string nonce) =>
+    private static StubOidcProvider.Claims Verified(string sub, string email, string name, string? nonce = null) =>
         new(sub, email, EmailVerified: true, Name: name, Nonce: nonce);
 
     // --- /auth/methods -----------------------------------------------------
@@ -99,6 +99,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         var response = await _http.GetAsync($"{baseUrl}/auth/methods");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(body);
         Assert.Empty(body.RootElement.GetProperty("providers").EnumerateArray());
     }
 
@@ -158,7 +159,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
     {
         var baseUrl = await StartHostAsync(enabled: true);
 
-        var session = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene", "nonce-1"));
+        var session = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene"));
 
         // Member account from claims: name + auto discriminator + verified email.
         var user = Assert.Single(AllUsers());
@@ -194,8 +195,8 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
     {
         var baseUrl = await StartHostAsync(enabled: true);
 
-        var first = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene", "n1"));
-        var second = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene", "n2"));
+        var first = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene"));
+        var second = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene"));
 
         Assert.Equal(1, CountUsers());
         Assert.Equal(_host!.Identity.Sessions.Resolve(first), _host.Identity.Sessions.Resolve(second));
@@ -207,7 +208,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         var baseUrl = await StartHostAsync(enabled: true);
         var existing = _host!.Users.Create("rene", UserRoles.Member, email: "rene@gmail.com");
 
-        var session = await CompleteLoginAsync(baseUrl, Verified("a-different-google-sub", "rene@gmail.com", "rene", "n"));
+        var session = await CompleteLoginAsync(baseUrl, Verified("a-different-google-sub", "rene@gmail.com", "rene"));
 
         Assert.Equal(1, CountUsers());
         Assert.Equal(existing.Id, _host.Identity.Sessions.Resolve(session));
@@ -223,7 +224,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         var existing = _host!.Users.Create("rene", UserRoles.Member, email: "rene@gmail.com");
 
         var session = await CompleteLoginAsync(baseUrl,
-            new StubOidcProvider.Claims("unverified-sub", "rene@gmail.com", EmailVerified: false, "rene", "n"));
+            new StubOidcProvider.Claims("unverified-sub", "rene@gmail.com", EmailVerified: false, "rene", Nonce: null));
 
         // A separate member account is created; the unverified email is not
         // stored (so no future verified login can silently match it) and the
@@ -242,8 +243,8 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
 
         // The id_token carries a nonce that does not match the authorize
         // request's: the handshake must fail even though iss/aud/signature hold.
-        await Assert.ThrowsAsync<Xunit.Sdk.XunitException>(() =>
-            CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene", "wrong-nonce")));
+        await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() =>
+            CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene", nonce: "wrong-nonce")));
 
         Assert.Equal(0, CountUsers());
     }

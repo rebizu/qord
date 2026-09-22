@@ -19,10 +19,11 @@ namespace Qord.Sfu.Tests;
 /// session to the code it redirects with.</summary>
 public sealed class StubOidcProvider : IAsyncDisposable
 {
-    /// <summary>The claims the stub will bind into the next code's id_token.</summary>
-    /// <param name="Nonce">Must match the nonce the relying party sent on the
-    /// authorize request for the handshake to validate.</param>
-    public sealed record Claims(string Sub, string Email, bool EmailVerified, string Name, string Nonce);
+    /// <summary>The claims the stub will bind into the next code's id_token.
+    /// A null Nonce means "echo the authorize request's nonce" — a real
+    /// provider always echoes it; an explicit value injects a mismatch for
+    /// fault-injection tests.</summary>
+    public sealed record Claims(string Sub, string Email, bool EmailVerified, string Name, string? Nonce);
 
     private sealed record PendingCode(Claims Claims, string RedirectUri, string ClientId);
 
@@ -60,8 +61,11 @@ public sealed class StubOidcProvider : IAsyncDisposable
 
         app.MapGet("/authorize", (HttpRequest request) =>
         {
-            var claims = _armed ?? throw new InvalidOperationException("PrepareLogin was not called");
+            var armed = _armed ?? throw new InvalidOperationException("PrepareLogin was not called");
             _armed = null;
+            var claims = armed.Nonce is null
+                ? armed with { Nonce = request.Query["nonce"].ToString() }
+                : armed;
             var code = "code_" + Guid.NewGuid().ToString("N");
             _codes[code] = new PendingCode(claims,
                 request.Query["redirect_uri"].ToString(),
