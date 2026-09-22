@@ -1,0 +1,17 @@
+Task: Phase 3 — login screen + callback session capture to green (oidc-signup_20260922)
+
+- @qord/protocol src/oidc.ts (framework-free, injected fetch/store):
+  parseAuthMethods (tolerant of off/empty/garbage, skips malformed
+  entries), fetchAuthMethods ({base}/auth/methods, failure -> no
+  providers), captureCallbackSession (#session=ses_... -> shared
+  qord.session key, non-ses_/missing rejected without storing).
+- Login.svelte: fetches advertised methods on mount; renders
+  'sign in with {label}' links only for advertised providers — with
+  Auth:Oidc off the list is empty and the UI is byte-for-byte the old
+  invite form. Vite dev proxy gains /auth -> Kestrel.
+- apps/web/public/auth/oidc/complete.html: verbatim static callback page
+  (mirrors captureCallbackSession; no bundle dependency), stores the
+  session and location.replace('/')) so auto-resume picks it up.
+
+Protocol oidc suite all green (17 checks); pnpm -r build clean; npm run
+selftest GREEN; web dist ships auth/oidc/complete.html.
