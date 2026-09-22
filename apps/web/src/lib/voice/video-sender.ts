@@ -11,6 +11,7 @@ import { SimulcastRouter } from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovAdaptationController, QovEncoder, QovStreamSender } from '@qord/qov';
+import { toBase64, writeVideoEnvelope } from './media-utils';
 
 export interface VideoRungInfo {
   sid: number;
@@ -195,18 +196,6 @@ export class VideoSender {
   }
 }
 
-const VIDEO_MEDIA_TYPE = 0;
-
-/** Chunked so a large buffer can never blow the call stack in the spread. */
-function toBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  return btoa(binary);
-}
-
 /** getUserMedia rejections carry the real reason in `name`; surface it. */
 function describeGumError(e: unknown): string {
   const name = e instanceof DOMException ? e.name : '';
@@ -225,12 +214,4 @@ function describeGumError(e: unknown): string {
     default:
       return e instanceof Error ? e.message : String(e);
   }
-}
-
-function writeVideoEnvelope(sid: number, packet: Uint8Array): ArrayBuffer {
-  const envelope = new Uint8Array(2 + packet.length);
-  envelope[0] = sid;
-  envelope[1] = VIDEO_MEDIA_TYPE;
-  envelope.set(packet, 2);
-  return envelope.buffer;
 }
