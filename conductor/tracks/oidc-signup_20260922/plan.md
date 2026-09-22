@@ -49,3 +49,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   owner-run per the README checklist)
 - [x] Task: Phase Verification & Checkpoint — OIDC signup gate, stop for
   review
+
+## Phase: Review Fixes
+
+- [x] Task: Apply review suggestions (48f335f)
