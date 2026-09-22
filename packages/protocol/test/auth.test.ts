@@ -84,7 +84,7 @@ async function main(): Promise<number> {
   // --- name escaping on the wire.
   {
     const { factory, sockets } = scriptedFactory([[
-      'CLAIMED user=2 name=rene jr discrim=4321 role=member session=ses_x',
+      'CLAIMED user=2 name=rene%20jr discrim=4321 role=member session=ses_x',
     ]]);
     const flow = new AuthFlow(memoryStore(), factory, 'ws://test/ws');
     const identity = await flow.claim('inv_x', 'rene jr', 'gaming');
