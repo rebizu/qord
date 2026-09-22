@@ -1,13 +1,15 @@
-Task: Phase 3 — HTTP serving + retention to green (m4-vod-selfhost_20260922)
+Phase 3 verification report (m4-vod-selfhost_20260922)
 
-- RecordingEndpoints.MapRecordings: GET /recordings/{id}?token=ses_...
-  resolves via the track-1 session store; room-membership gate (403),
-  unknown id/file 404; Results.File with enableRangeProcessing serves
-  206 slices for the scrub decoder.
-- RecordingManager.Find + SweepExpired(retentionDays, now): store gains
-  ListExpiredCompleted/Delete; sweep deletes file (IOException-tolerant)
-  then row; 0 days = keep forever. Program.cs runs an hourly
-  PeriodicTimer sweep when Recording:RetentionDays > 0 (never in tests:
-  composition lives in Program only).
+Automated: dotnet test server/Qord.slnx --nologo -v q -> 152/152 green
+(145 + 5 RecordingHttpTests + 2 RecordingManagerTests sweeper cases).
+Coverage: endpoint auth matrix + range slicing + sweeper semantics all
+directly tested; recording rows/files exercised end to end.
 
-dotnet 152/152 (145 + 5 RecordingHttpTests + 2 sweeper tests).
+Manual verification steps (owner-runnable):
+1. Start with retention on: Recording__RetentionDays=1 dotnet run
+2. Record something (RECORD_START/STOP), note recordings/ file.
+3. curl 'http://127.0.0.1:8080/recordings/<id>?token=<ses>' -H 'Range: bytes=0-9'
+   -> 206, 10 bytes, Content-Range header.
+4. Same without token -> 403; with another room's member token -> 403.
+
+User confirmation: not received (autonomous run); automated gate green.
