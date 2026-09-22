@@ -7,6 +7,8 @@
  */
 import { app, BrowserWindow, Menu, session, shell } from 'electron';
 import { setupDisplayCapture } from './displayCapture';
+import { setupShortcutsAndTray } from './shortcuts';
+import { join } from 'node:path';
 
 const DEV_URL = process.env.QORD_DEV_URL;
 /** Default: the SFU's own hosting of the web dist (same build, working
@@ -25,6 +27,7 @@ function createWindow(): void {
     backgroundColor: '#0b0d11',
     autoHideMenuBar: false,
     webPreferences: {
+      preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -76,6 +79,15 @@ void app.whenReady().then(() => {
   buildMenu();
   setupPermissions();
   setupDisplayCapture();
+  setupShortcutsAndTray(() => {
+    if (!mainWindow) {
+      createWindow();
+      return;
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
   createWindow();
 
   app.on('activate', () => {
@@ -85,7 +97,6 @@ void app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  // Tray/quit semantics arrive with the tray task; a closed window ends
-  // the shell for now.
-  app.quit();
+  // Tray semantics: closing the window keeps qord alive in the tray
+  // (join re-opens it); quit lives in the tray menu.
 });

@@ -78,6 +78,41 @@
     if (state.screenOn) void session.screenShareOff();
     else void session.screenShareOn();
   }
+
+  // PTT hold has two sources that combine: the in-window key (keydown/
+  // keyup, works in any browser) and the shell's global hotkey over the
+  // preload bridge (toggle: global key-up is not deliverable). The sender
+  // only samples pttHeld in ptt mode; typing in inputs never triggers it.
+  let keyHeld = $state(false);
+  let shellHeld = $state(false);
+  $effect(() => {
+    session.setPttHeld(keyHeld || shellHeld);
+  });
+  $effect(() => {
+    const onKey = (down: boolean, event: KeyboardEvent) => {
+      if (event.code !== state.settings.pttKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (state.settings.mode !== 'ptt') return;
+      event.preventDefault();
+      keyHeld = down;
+    };
+    const down = (e: KeyboardEvent) => onKey(true, e);
+    const up = (e: KeyboardEvent) => onKey(false, e);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    const offPtt = window.qord?.onPtt((held) => {
+      shellHeld = held;
+    });
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      offPtt?.();
+      keyHeld = false;
+      shellHeld = false;
+      session.setPttHeld(false);
+    };
+  });
 </script>
 
 <aside class="voice" data-status={state.status}>
@@ -171,7 +206,7 @@
         onchange={(e) => session.updateSettings({ mode: e.currentTarget.value as 'vad' | 'ptt' })}
       >
         <option value="vad">voice activity</option>
-        <option value="ptt">push-to-talk (hold {state.settings.pttKey})</option>
+        <option value="ptt">push-to-talk (hold {state.settings.pttKey}{window.qord ? ' · global Ctrl+Shift+Space' : ''})</option>
       </select>
     </label>
 
