@@ -1,0 +1,22 @@
+Task: Phase 2 — control loop + roles to green (users-invites_20260922)
+
+Summary: Implemented the identity wire protocol on the server: CLAIM
+(invite -> account + session; bootstrap -> owner; discriminator reroll
+pre-burn), multi-token AUTH (ses_ = identity + membership check, inv_/tok_
+= membership grant with use burn, anonymous legacy = bare OK via ITokenStore
+shim), INVITE_MINT/LIST/REVOKE admin-gated via UserRoles.IsAdmin, additive
+identity args on JOINED/LEFT/MSG/IDENT, chat sender_uid attribution
+(0 sentinel). Program.cs prints the one-shot bootstrap token on fresh DBs.
+
+Notable finds: (1) SQLite/Microsoft.Data.Sqlite reports byte[] field type
+for expression columns on EMPTY result sets, breaking Dapper record
+materialization — chat replay uses dynamic row mapping; (2) SqliteTokenStore
+now mints into both tokens and invites atomically (no migration lag).
+
+Files: SfuApp.cs, Sessions/WebSocketSession.cs, Sessions/RoomBroadcaster.cs,
+Sessions/ChatRelay.cs, Protocol/SfuVerbs.cs, Rooms/ISfuSession.cs (+fake),
+Storage/{SqliteStore,IdentityStores,ChatStore}.cs, Program.cs,
+Qord.Sfu.Tests/IdentityLoopbackTests.cs (10 loopback tests).
+
+Why: this is the dual-contract server half; the TS side + golden fixture
+land in the next commit per the M3 task-split precedent. Suite 106/106.
