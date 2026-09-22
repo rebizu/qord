@@ -1,0 +1,62 @@
+# Plan: M4 Self-host + VOD — Recording, Replay, Clips, Self-host Kit
+
+Track: `m4-vod-selfhost_20260922` · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative. Depends on
+`m2-video_20260921`, `users-invites_20260922`, `m3-screenshare-native_20260921`.
+
+## Phase 1: Recording core — reassembler, store, RECORD verbs (C#)
+
+- [ ] Task: Write failing xUnit tests — QOVP envelope reassembler (fragment
+  → chunk assembly, in-order delivery, END synthesis, no payload parsing);
+  RecordingStore file layout (CONFIG header + chunks + END, streaming
+  appends) + `recordings` table + caps (MaxConcurrent → ERR, MaxFileBytes →
+  finalize mid-write); loopback wire tests: RECORD_START/RECORD_STOP
+  admin-gated (member → ERR, no abort), RECORDING broadcasts, RECORDINGS
+  room listing, auto-finalize on unpublish/disconnect
+- [ ] Task: Implement reassembler + RecordingStore (`QORD_RECORDINGS`, sqlite
+  migration) + `RECORD_START`/`RECORD_STOP`/`RECORDINGS` verbs + `RECORDING`
+  broadcasts + caps to green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Protocol — @qord/protocol + golden fixture (dual contract)
+
+- [ ] Task: Extend @qord/protocol — RECORD_START/RECORD_STOP/RECORDINGS
+  builders, RECORDING event parser; update
+  `tools/golden/control-transcript.json`; node tests green with the C#
+  golden suite **in the same commit**
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: HTTP serving + retention (C#)
+
+- [ ] Task: Write failing xUnit tests — `GET /recordings/{id}?token=` (valid
+  member session → 200/partial, non-member → 403, bad token → 403, unknown
+  id → 404), `Range: bytes=a-b` → 206 + correct bytes, retention sweeper
+  (expired → file+row gone, active untouched, cap-edge cases)
+- [ ] Task: Implement range endpoint + background retention sweeper to green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Client — recordings panel, scrub player, clip cutter
+
+- [ ] Task: Failing node tests — framework-free pieces: range
+  `StreamDataSource` (injected fetch; getSize via content-length,
+  read/isAvailable/isComplete), recordings-list parsing, clip range math
+  (keyframe-aligned start, header + chunk range + END assembly)
+- [ ] Task: Recordings panel + player pane (QovStreamingDecoder over the
+  range source, keyframe-scrub timeline, RECORDING badge) + clip download;
+  empty states when no recordings
+- [ ] Task: Live check — record a real screen share, replay with scrub, cut
+  and re-decode a clip (two-browser pass)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 5: Self-host kit + M4 gate
+
+- [ ] Task: `deploy/` — Dockerfile (self-contained publish) +
+  docker-compose.yml (db/recordings volumes, env passthrough incl.
+  `Auth__Oidc__*`, healthcheck) + Caddy TLS variant + README self-host
+  section (caps table, <10-min fresh-eyes run)
+- [ ] Task: Gate verification — spec criteria 1–6: end-to-end
+  recorded-stream scrubbing (real TS-encoded QOV-S stream → SFU recording →
+  TS decoder asserts frames/duration/mid-file seek), gating matrix,
+  caps/retention, browser clip, compose-up gate, full battery green
+- [ ] Task: Phase Verification & Checkpoint — M4 gate, stop for review

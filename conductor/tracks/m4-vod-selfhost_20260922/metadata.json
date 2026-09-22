@@ -1,0 +1,9 @@
+{
+  "trackId": "m4-vod-selfhost_20260922",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-22",
+  "milestone": "M4 Self-host + VOD: stream recording to scrubbable .qov, recordings panel + keyframe-scrub replay, browser-side clips, docker-compose self-host kit with caps/retention",
+  "dependsOn": "m2-video_20260921 (PUBLISH/CONFIG/KEYFRAME verbs), users-invites_20260922 (roles), m3-screenshare-native_20260921",
+  "gate": "Recorded real QOV-S stream scrubs via keyframe index (TS decoder asserts frames/duration/seek); admin gating matrix holds; caps/retention enforced; browser-cut clip decodes standalone; fresh-eyes docker compose up <10 min; all suites green"
+}
