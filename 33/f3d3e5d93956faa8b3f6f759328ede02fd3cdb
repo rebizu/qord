@@ -1,0 +1,21 @@
+Task: Phase 2 — implement HTTP endpoints to green (oidc-signup_20260922)
+
+- OidcService (generic OIDC relying party): discovery fetched once per
+  instance, JWKS per callback (rotation picked up immediately); authorize
+  URL carries state+nonce (10-min single-use pending map); code exchange
+  (client credentials server-side only); RS256 id_token validation —
+  signature vs JWKS, iss, aud (string or array), exp w/ 60s skew, nonce
+  echo. Account resolution: known (oidc, sub) -> sign in; verified email
+  match -> link (UNIQUE race = already-linked); else member account
+  (name from claims, trimmed/capped at CLAIM's 32, fallback email
+  local-part then 'user'; discrim auto) + link. Unverified email never
+  links/matches/stores. Session = track-1 store, unchanged.
+- OidcEndpoints: /auth/methods always mapped (empty providers when off);
+  login+callback only when enabled; redirect_uri derived from request
+  host; callback 302s to /auth/oidc/complete.html#session=<token>.
+- Wiring: SfuApp.Build + SfuHost gain oidc param; Program.cs binds
+  Auth:Oidc (warn+off on bad config), prints provider at startup.
+- Stub fix: id_token nonce now echoes the authorize request's (real-IdP
+  behavior); explicit nonce = fault injection for the mismatch test.
+
+dotnet 131/131 (122 prior + 9 loopback). No new NuGet deps.
