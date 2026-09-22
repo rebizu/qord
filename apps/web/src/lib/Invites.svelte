@@ -155,6 +155,7 @@
     display: flex;
     gap: 6px;
     align-items: center;
+    flex-wrap: wrap;
   }
   li.revoked {
     opacity: 0.45;

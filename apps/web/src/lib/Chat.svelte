@@ -72,11 +72,33 @@
   }
 
   let messages = $state<ChatEntry[]>([]);
-  let members = $state<string[]>([me]);
+  // Members keyed by account user id when known, else display name — the
+  // same name can appear twice on the wire, and a LEFT for another socket of
+  // MY account must never remove me.
+  let members = $state<{ key: string; name: string }[]>([{ key: `u:${identity?.user ?? 0}`, name: me }]);
   let status = $state('joined');
   let composer = $state('');
   let listEl: HTMLUListElement | undefined = $state();
   let nextId = 1;
+
+  function memberKey(name: string, user?: number): string {
+    return user !== undefined ? `u:${user}` : `n:${name}`;
+  }
+
+  function upsertMember(name: string, user?: number) {
+    const key = memberKey(name, user);
+    if (!members.some((m) => m.key === key)) members.push({ key, name });
+    members = members;
+  }
+
+  function removeMember(name: string, user?: number) {
+    // You are always in the room you are looking at: another socket of your
+    // own account (or a name collision) must not drop you from the list.
+    if (identity && user === identity.user) return;
+    if (user === undefined && name === me && identity) return;
+    const key = memberKey(name, user);
+    members = members.filter((m) => m.key !== key);
+  }
 
   connection.events.add((ev) => {
     switch (ev.kind) {
@@ -85,14 +107,21 @@
         messages = messages;
         queueMicrotask(scrollToBottom);
         break;
-      case 'joined':
-        if (!members.includes(ev.name)) {
-          members.push(ev.name);
-          members = members;
+      case 'members': {
+        // Post-AUTH backfill replaces the provisional list. Backfill names
+        // carry no user ids — skip our own name, the user-keyed entry exists.
+        const self = members.filter((m) => m.name === me);
+        members = self.length > 0 ? self : [{ key: memberKey(me, identity?.user), name: me }];
+        for (const name of ev.names) {
+          if (name !== me) upsertMember(name);
         }
         break;
+      }
+      case 'joined':
+        upsertMember(ev.name, ev.user);
+        break;
       case 'left':
-        members = members.filter((m) => m !== ev.name);
+        removeMember(ev.name, ev.user);
         break;
       case 'err':
         status = `error: ${ev.reason}`;
@@ -153,8 +182,8 @@
     <div class="members">
       <h3>online — {members.length}</h3>
       <ul>
-        {#each members as member (member)}
-          <li>{member}{member === me ? ' (you)' : ''}</li>
+        {#each members as member (member.key)}
+          <li>{member.name}{member.name === me ? ' (you)' : ''}</li>
         {/each}
       </ul>
     </div>
@@ -295,9 +324,17 @@
     padding: 4px 10px;
   }
   .pane {
-    display: grid;
-    grid-template-rows: auto auto 1fr auto;
+    /* Flex column, not a 4-row grid: with no voice session mounted there are
+       only header/messages/composer and the composer would land in the 1fr
+       row, swallowing the pane (pre-existing, surfaced by the identity live
+       check). messages takes the free space in both layouts. */
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+  }
+  .pane > .messages {
+    flex: 1;
+    min-height: 0;
   }
   header {
     display: flex;
