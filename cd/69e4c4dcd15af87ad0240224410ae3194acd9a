@@ -1,26 +1,20 @@
-Task: Phase 1 — implement recording core to green (m4-vod-selfhost_20260922)
+Phase 1 verification report (m4-vod-selfhost_20260922)
 
-- QovChunkReassembler: QOVP envelope fields only (mirror of the
-  reliable-carrier subset of the client QovStreamReceiver) — fragments
-  concat in FragmentId order, audio-batch bodies split by [u16 BE len],
-  keepalive/FEC/frameId-0 ignored, first-copy dedup. Payloads never
-  parsed (handoff §2 intact).
-- RecordingManager: [CONFIG header 24|32B][chunks][END] file layout,
-  streaming appends, MaxConcurrent/MaxFileBytes caps (cap -> ERR at
-  start; size cap -> finalize mid-stream, chunk dropped), CONFIG header
-  cache owned per publisher, auto-finalize on UNPUBLISH (stopped relay
-  precedes UNPUBLISHED) and on disconnect (RunAsync finally), END =
-  FF 00 00*8.
-- SqliteRecordingStore + recordings table in QordDb (room, sid,
-  publisher uid, file_path, size, started/ended, state).
-- WS surface: RECORD_START/RECORD_STOP (admin, k=v sid= grammar like
-  CONFIG/KEYFRAME) reply = RECORDING relay to the whole room + OK to
-  the admin (PUBLISH pattern); RECORDINGS room= member-gated listing
-  (RECORDINGS count=N + RECORDING rows, escaped publisher name#discrim).
-- SfuHost/SfuApp/Program wiring: recordings manager composed from
-  QORD_RECORDINGS dir + Recording:MaxConcurrent/MaxFileBytes config;
-  binary tap in HandleBinaryAsync before fan-out.
+Automated: dotnet test server/Qord.slnx --nologo -v q -> 145/145 green
+(131 prior + 14 new: QovChunkReassemblerTests x4, RecordingManagerTests
+x5, RecordingLoopbackTests x5). Phase file scope 6f54f80..HEAD: the
+eight server files listed in plan history — reassembler/manager have
+direct unit tests; store+schema exercised by all recording tests; verbs
++ wiring by the loopback suite.
 
-Suites: dotnet 145/145 (131 + 14 new). Grammar fix during green: sid=
-k=v not positional (spec §F1); manager throws InvalidOperationException
-surfaced as ERR by the verb layer.
+Manual verification steps (owner-runnable; live pass pending, automated
+gate recorded instead of blocking):
+1. cd server/Qord.Sfu && QORD_DB=/tmp/qord-m4p1.db QORD_RECORDINGS=/tmp/qord-m4p1-recs dotnet run
+2. Banner shows 'recordings: /tmp/qord-m4p1-recs'.
+3. Owner WS: PUBLISH 3 video rung=1; CONFIG sid=3 data=<b64>; RECORD_START sid=3
+   -> 'RECORDING rec=1 sid=3 state=started' + OK.
+4. RECORD_STOP sid=3; ls /tmp/qord-m4p1-recs -> .qov file exists.
+5. Member: RECORD_START -> ERR admin required; RECORDINGS room=general
+   -> count=1 + completed row.
+
+User confirmation: not received (autonomous run); automated gate green.
