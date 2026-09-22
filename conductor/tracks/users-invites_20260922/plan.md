@@ -4,7 +4,7 @@ Track: `users-invites_20260922` · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Identity core — C# stores (users, sessions, invites)
+## Phase 1: Identity core — C# stores (users, sessions, invites) [checkpoint: c8369bf]
 
 - [x] Task: Write failing xUnit tests — user store: create with (name,
   discriminator) uniqueness + reroll; session store: issue → resolve →
