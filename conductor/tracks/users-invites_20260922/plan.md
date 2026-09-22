@@ -50,10 +50,16 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Gate + docs
 
-- [ ] Task: Gate verification — acceptance criteria 1–7 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–7 from spec.md:
   restart-resume on sessions, invite expiry/revoke/count enforcement, role
-  ERRs, bootstrap one-shot, legacy tokens, all suites green
-- [ ] Task: Docs — AGENTS.md identity/auth behavior notes, README auth
-  section
+  ERRs, bootstrap one-shot, legacy tokens, all suites green. 1–6 proven by
+  IdentityLoopbackTests/IdentityStoreTests plus the live two-browser pass
+  (b824cea note; restart+session resume additionally verified live at the
+  phase 2 checkpoint); 7 = full battery green: pnpm -r build 0 errors,
+  npm run selftest GREEN, dotnet 107/107, protocol+auth node suites GREEN
+- [x] Task: Docs — AGENTS.md identity/auth behavior notes, README auth
+  section. Deviation: no README exists yet and the fresh-eyes self-host
+  README is the M4 gate deliverable — auth docs landed in AGENTS.md
+  (identity & auth notes); README deferred to M4
 - [ ] Task: Phase Verification & Checkpoint — Users & Invites gate, stop for
   review

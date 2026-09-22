@@ -25,7 +25,7 @@ packages/qov/       QOV TS machinery, extracted verbatim from qov-sp src/
                     motion, exp-golomb, range-coder, color-utils, lz4)
 packages/protocol/  client-side SFU control layer: text-line verbs, sid framing
 apps/web/           Svelte 5 + Vite client
-apps/native/        Electron shell (M3, not yet present)
+apps/native/        Electron shell (loads apps/web dist)
 server/             C# .NET SFU: Qord.Sfu + Qord.Sfu.Tests (xUnit)
 tools/              loss simulator, load generator, TS selftests
 conductor/          spec-driven development artifacts (tracks, plan, workflow)
@@ -108,3 +108,35 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   own), and init from the CONFIG header bytes.
 - Missing k=v args on control lines are ERRs, never session-aborts
   (RequireArg); malformed-line regression covered in VideoControlLoopbackTests.
+
+## Identity & auth notes (added after Users & Invites implementation)
+
+- Auth v1 stays tokens-only (handoff §8.2): invite/room tokens grant room
+  access. `CLAIM invite= name= room= [discrim=]` exchanges a token for an
+  account (`name#1234`, discriminator auto-assigned, rerollable pre-burn)
+  plus a `ses_` session token. The startup **bootstrap** token (printed once
+  on a fresh DB) claims the owner account instead; `ses_`/`boot_` tokens are
+  stored SHA-256-hashed, invites plaintext.
+- `AUTH <token>` is multi-token and order-free: `ses_` = identity + requires
+  standing room membership; `inv_`/legacy `tok_` = membership grant (burns a
+  use, attributed to the resolved account when one exists). A session auth
+  refused for missing membership KEEPS the identity so the follow-up invite
+  AUTH attaches it (never silently anonymous).
+- Anonymous legacy flow unchanged: `JOIN room name=x` + `AUTH tok_` → bare
+  `OK`, no `IDENT`; such senders stay unattributed in history
+  (`sender_uid = 0`).
+- `INVITE_MINT room= uses= [expires_ms=]`, `INVITE_LIST`, `INVITE_REVOKE
+  token=` are owner/admin only (members get ERR, never a session abort);
+  replies `CLAIMED`/`IDENT`/`INVITES`/`INVITE`. Wire grammar pinned by the
+  golden transcript (`tools/golden/control-transcript.json`) executed by
+  BOTH @qord/protocol and Qord.Sfu.Tests — change both sides + fixture in
+  one commit.
+- Identity rides existing events additively: `JOINED`/`LEFT`/`MSG` carry
+  `user=` (+`discrim=` on JOINED) only for claimed accounts.
+- SQLite (QordDb): `users` (UNIQUE name+discrim), `sessions` (hashed),
+  `invites` (max_uses<0 = unlimited legacy), `bootstrap` (singleton), plus
+  `room_members` (invite-consumed standing membership). Pre-identity DBs
+  migrate in place (tokens → unlimited invites; messages += sender_uid).
+- Client: `AuthFlow` (@qord/protocol, injected store/socket factory — node
+  testable) drives CLAIM; the session lives in localStorage `qord.session`
+  and the login screen auto-resumes; logout clears it (leave keeps it).
