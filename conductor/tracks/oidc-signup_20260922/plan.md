@@ -7,11 +7,11 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 1: OIDC foundation — config + identities store (C#)
 
-- [ ] Task: Write failing xUnit tests — `Auth:Oidc` config binding
+- [x] Task: Write failing xUnit tests — `Auth:Oidc` config binding
   (disabled by default; missing/invalid config → provider off, no crash);
   identities store: link + resolve by (provider, provider_uid), uniqueness
   enforced, multi-link per account; `users.email` nullable column + verified
-  email lookup; session issuance shared with track 1 session store
+  email lookup; session issuance shared with track 1 session store (9745074)
 - [ ] Task: Implement config binding + schema (`identities` table, `email`
   column) + Dapper stores to green
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
