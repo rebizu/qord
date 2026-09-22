@@ -6,10 +6,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Protocol + server — `kind` on publications, VIEWERS count
 
-- [ ] Task: Write failing xUnit tests — `PUBLISH kind=screen` accepted and
+- [x] Task: Write failing xUnit tests — `PUBLISH kind=screen` accepted and
   stored; PUBLISHED/PUBS carry `kind` (camera stays kind-less);
   `VIEWERS sid= count=` relayed to the publisher on subscribe/unsubscribe
-- [ ] Task: Implement kind on Publication + VIEWERS relay to green (C#)
+  (f03900e)
+- [~] Task: Implement kind on Publication + VIEWERS relay to green (C#)
 - [ ] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
   `VIEWERS` event) — TS tests green in the same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
