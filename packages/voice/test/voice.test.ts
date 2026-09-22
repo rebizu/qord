@@ -11,6 +11,8 @@ import {
   RungPicker,
   KeyframeGate,
   MULTIRATE,
+  SCREEN_PRESET,
+  screenRungSpecs,
 } from '../src/index';
 
 let failures = 0;
@@ -125,6 +127,44 @@ function main(): number {
     gate.open(42);
     check(gate.canRender() === true, 'opens on keyframe announcement');
     check(gate.lastKeyframeId === 42, 'records the announced frame id');
+  }
+
+  // --- Screen text preset (M3): rung spec factory.
+  // Rung 1 = capture resolution capped at 1920×1080; rung 2 = 50% linear
+  // scale of rung 1; quality 80; fps cap 10; 1 s keyframes (same
+  // SimulcastRouter machinery as camera).
+  {
+    check(SCREEN_PRESET.maxWidth === 1920 && SCREEN_PRESET.maxHeight === 1080,
+      'screen preset caps capture at 1920×1080');
+    check(SCREEN_PRESET.quality === 80, 'screen preset quality is 80');
+    check(SCREEN_PRESET.fpsCap === 10, 'screen preset fps cap is 10');
+    check(SCREEN_PRESET.keyframeIntervalMs === 1000, 'screen preset keyframes every 1 s');
+
+    // A 4K landscape capture is capped to 1920×1080, aspect kept.
+    const fourK = screenRungSpecs(3840, 2160);
+    check(fourK[0].rung === 1 && fourK[0].width === 1920 && fourK[0].height === 1080,
+      'rung 1 caps 4K to 1920×1080');
+    check(fourK[1].width === 960 && fourK[1].height === 540,
+      'rung 2 is 50% linear scale of rung 1');
+
+    // A capture under the cap is left alone on rung 1.
+    const small = screenRungSpecs(1280, 720);
+    check(small[0].width === 1280 && small[0].height === 720,
+      'rung 1 leaves an under-cap capture untouched');
+    check(small[1].width === 640 && small[1].height === 360, 'rung 2 halves 720p');
+
+    // Portrait captures cap on the short axis instead.
+    const portrait = screenRungSpecs(1080, 2400);
+    check(portrait[0].width === 486 && portrait[0].height === 1080,
+      'portrait capture caps to 1080 on the long axis');
+
+    // Text preset tuning rides every rung.
+    for (const spec of fourK) {
+      check(spec.quality === 80, `rung ${spec.rung} quality 80`);
+      check(spec.fpsCap === 10, `rung ${spec.rung} fps cap 10`);
+      check(spec.keyframeIntervalMs === 1000, `rung ${spec.rung} 1 s keyframes`);
+      check(spec.width > 0 && spec.height > 0, `rung ${spec.rung} dimensions positive`);
+    }
   }
 
   console.log(failures === 0 ? 'VOICE LOGIC TESTS GREEN' : `${failures} FAILURES`);
