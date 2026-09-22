@@ -1,0 +1,15 @@
+Task: Failing node tests (packages/voice) — screen rung spec factory (M3 Phase 2, task 1)
+
+Summary: added the M3 optimize-for-text preset section to
+packages/voice/test/voice.test.ts, pinning the pure screenRungSpecs()
+factory + SCREEN_PRESET constants before they exist (bundle fails on
+imports = red, same style as the M2 red phase).
+Pinned: 3840×2160 -> rung 1 1920×1080 / rung 2 960×540; 1280×720 under-cap
+stays 1280×720 / 640×360; portrait 1080×2400 caps to 486×1080; quality 80,
+fpsCap 10, keyframeIntervalMs 1000 on both rungs; positive dimensions.
+
+Files: packages/voice/test/voice.test.ts
+
+Why: spec req 2 — the screen preset must be decided once, node-testably,
+before the browser-side ScreenSender consumes it (framework-free media
+path per AGENTS.md conventions).
