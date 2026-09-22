@@ -1,0 +1,19 @@
+Task: Scaffold apps/native (@qord/native) — main process loading apps/web dist (dev URL override), per-OS menu (M3 Phase 4, task 1)
+
+Summary: Electron 33 shell. Loading strategy: the shell loads the SFU-hosted
+web build by default (http://127.0.0.1:8080; QORD_URL env to retarget,
+QORD_DEV_URL for the Vite dev server). loadFile() was rejected because the
+dist has absolute /assets paths AND the client derives its ws URL from
+location.host — both break under file://; the SFU-served URL keeps 'one
+codebase, two shells' with zero web-side changes. Per-OS default menus via
+role-based template; media permission handler; window-open goes to the
+system browser. pnpm allowBuilds gained electron (binary postinstall).
+
+Verification: tsc build green; electron binary runs (v33.4.11). Window +
+capture verification lands in task 4's Linux gate.
+
+Files: apps/native/{package.json,tsconfig.json,src/main.ts,.gitignore},
+pnpm-workspace.yaml, pnpm-lock.yaml
+
+Why: spec req 6 — Electron shell loading the same web build; Electron
+chosen over Tauri for main-process display capture (tech-stack decision).
