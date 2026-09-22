@@ -190,6 +190,11 @@ export class VideoSender {
     this.running = false;
     if (this.rafId !== null) clearInterval(this.rafId);
     for (const track of this.stream?.getTracks() ?? []) track.stop();
+    // Pause + detach before the panel unmounts the element: a playing
+    // <video> yanked out of the document makes Chrome log an
+    // interrupted-play() warning.
+    this.video?.pause();
+    if (this.video) this.video.srcObject = null;
     this.stream = null;
     this.video = null;
     this.rungs = [];
