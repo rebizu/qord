@@ -19,13 +19,13 @@ checkpoints, git notes). All paths repo-relative. Depends on
   broadcasts + caps to green (cd69e4c)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Protocol — @qord/protocol + golden fixture (dual contract)
+## Phase 2: Protocol — @qord/protocol + golden fixture (dual contract) [checkpoint: 08ec4bb]
 
 - [x] Task: Extend @qord/protocol — RECORD_START/RECORD_STOP/RECORDINGS
   builders, RECORDING event parser; update
   `tools/golden/control-transcript.json`; node tests green with the C#
   golden suite **in the same commit** (08ec4bb)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: HTTP serving + retention (C#)
 
