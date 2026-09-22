@@ -31,7 +31,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 3: Client, Google preset docs, gate
 
-- [ ] Task: Failing tests for the framework-free auth-methods module
+- [~] Task: Failing tests for the framework-free auth-methods module
   (discovery of enabled providers, callback session capture)
 - [ ] Task: Login screen — "Sign in with …" button from advertised methods;
   callback page stores session; disabled default leaves UI unchanged
