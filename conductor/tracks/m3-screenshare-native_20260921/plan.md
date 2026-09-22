@@ -28,7 +28,7 @@ checkpoints, git notes). All paths repo-relative.
   control (sharer-only), camera independent (a7d678f)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Viewer — screen tiles, viewer count, wire gate
+## Phase 3: Viewer — screen tiles, viewer count, wire gate [checkpoint: 848dfd6]
 
 - [x] Task: Failing wire test — tools/gate/m3_screen.ts: synthetic text
   pattern through the screen preset; rung-2 decoded frames readable (MAE on
@@ -36,9 +36,9 @@ checkpoints, git notes). All paths repo-relative.
   (c210266)
 - [x] Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession
   VIEWERS handling to green (3c65da0)
-- [~] Task: Camera + screen simultaneously — both tiles render for a viewer
-  (live check)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Camera + screen simultaneously — both tiles render for a viewer
+  (live check) (green; canvas sizing fixes f4eda02, 848dfd6)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Electron shell (apps/native) + M3 gate
 
