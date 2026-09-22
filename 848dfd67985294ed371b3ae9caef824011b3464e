@@ -3,3 +3,26 @@ altso wrong'): Svelte had pruned .tile canvas as an unused scoped
 selector (runtime-inserted elements can't match), so the resized
 1920×1080 canvas rendered at intrinsic size clipped to the tile. Media
 sizing moved to .tile :global(canvas/video) + inline styles at mount.
+
+Phase 3 Verification & Checkpoint — Viewer: screen tiles, viewer count, wire gate (M3)
+
+Automated tests (all green):
+- pnpm -r build; npm run selftest (GREEN); @qord/voice (GREEN);
+  @qord/protocol (GREEN); dotnet test 79/79.
+- tools/gate/m3_screen.ts against the live SFU: SCREEN WIRE GATE GREEN —
+  2 rungs kind=screen (PUBLISHED + PUBS ':screen' backfill), VIEWERS
+  1→2→1→0, 58 frames decoded, rung-2 stream 896 B/s ≪ 300 kbps, worst
+  text MAE 3.2 < 30.
+
+Live check (user-confirmed 'Green — all good now'):
+- Camera + screen simultaneously in one window → viewer renders two
+  kind-aware tiles (👤 camera + wide 🖥 screen), HUD badges per tile.
+- In-flight fixes from the live check: f4eda02 (canvas bitmap sized to
+  decoded frame — top-corner crop) and 848dfd6 (:global + inline sizing —
+  Svelte had pruned .tile canvas as an unused scoped selector).
+- Stopping the share removes only the screen tile; 👁 count on the
+  sharer's preview.
+
+Phase scope: git diff 73fa6c1..848dfd6 — gate + receiver/session/panel
+all wire- or live-verified; node-testable preset logic was covered in
+Phase 2's voice tests.
