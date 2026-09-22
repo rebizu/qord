@@ -305,6 +305,30 @@ public class IdentityLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task SessionRevokeInvalidatesTheSessionEverywhere()
+    {
+        // Review fix: logout must revoke server-side, not just clear the
+        // browser's localStorage. Possession of the token authorizes the
+        // revocation; the session then fails AUTH from any device.
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, $"CLAIM invite={invite} name=rene room=general");
+        var session = ParseValue(await ReadLineAsync(ws), "session");
+
+        await SendLineAsync(ws, $"SESSION_REVOKE token={session}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"SESSION_REVOKE token={session}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        var rejoin = await ConnectAsync(wsUrl);
+        await SendLineAsync(rejoin, "JOIN general");
+        Assert.Equal("OK", await ReadLineAsync(rejoin));
+        await SendLineAsync(rejoin, $"AUTH {session}");
+        Assert.StartsWith("ERR reason=invalid%20token", await ReadLineAsync(rejoin));
+    }
+
+    [Fact]
     public async Task MalformedClaimsErrWithoutKillingTheSession()
     {
         var wsUrl = await WsUrlAsync();

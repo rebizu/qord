@@ -10,6 +10,7 @@ public static class SfuVerbs
     public const string InviteMint = "INVITE_MINT";
     public const string InviteList = "INVITE_LIST";
     public const string InviteRevoke = "INVITE_REVOKE";
+    public const string SessionRevoke = "SESSION_REVOKE";
     public const string Publish = "PUBLISH";
     public const string Unpublish = "UNPUBLISH";
     public const string Subscribe = "SUBSCRIBE";
@@ -110,6 +111,8 @@ public static class SfuLines
     public static string InviteList() => "INVITE_LIST";
 
     public static string InviteRevoke(string token) => $"INVITE_REVOKE token={token}";
+
+    public static string SessionRevoke(string token) => $"SESSION_REVOKE token={token}";
 
     public static string Publish(byte sid, SfuMedia media, int? rung = null, string? kind = null)
         => $"PUBLISH {sid} {MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";

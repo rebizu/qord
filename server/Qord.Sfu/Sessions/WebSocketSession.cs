@@ -150,6 +150,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             // never a reason to drop the session.
             await SendLineAsync(SfuLines.Error(ex.Message), ct);
         }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            // Storage conflicts (e.g. the UNIQUE(name, discrim) race between
+            // concurrent claims) are ERRs too — raw SQL text stays server-side.
+            await SendLineAsync(SfuLines.Error("conflict, try again"), ct);
+        }
     }
 
     private async ValueTask RouteControlAsync(ControlLine control, CancellationToken ct)
@@ -206,6 +212,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var revokeToken = RequireArg(control, "token");
                 if (!_identity.Invites.Revoke(revokeToken))
                     throw new ControlLineFormatException("no such live invite");
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.SessionRevoke:
+                // No auth gate: possession of the session token authorizes
+                // revoking it (review fix — logout must invalidate
+                // server-side, not only clear the browser's storage).
+                var deadToken = RequireArg(control, "token");
+                if (!_identity.Sessions.Revoke(deadToken))
+                    throw new ControlLineFormatException("no such live session");
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
@@ -450,8 +466,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 throw new ControlLineFormatException("invalid invite");
             user = _identity.Users.Create(claim.Name, UserRoles.Owner,
                 preferredDiscriminator: claim.Discriminator);
-            if (claim.Room.Length > 0)
-                _identity.Users.AddMembership(user.Id, claim.Room);
+            _identity.Users.AddMembership(user.Id, claim.Room);
         }
         else
         {

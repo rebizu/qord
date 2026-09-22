@@ -48,6 +48,7 @@ public class GoldenTranscriptTests
             SfuLines.InviteMint("gaming", 2, 9999999999999));
         Assert.Equal(lines.GetProperty("inviteList").GetString(), SfuLines.InviteList());
         Assert.Equal(lines.GetProperty("inviteRevoke").GetString(), SfuLines.InviteRevoke("inv_abc123"));
+        Assert.Equal(lines.GetProperty("sessionRevoke").GetString(), SfuLines.SessionRevoke("ses_abc123def456"));
     }
 
     [Fact]

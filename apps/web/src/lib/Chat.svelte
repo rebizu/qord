@@ -27,9 +27,10 @@
     return `${proto}://${location.host}/ws`;
   }
 
-  /** Leave AND forget the session on this device (leave alone keeps it). */
-  function logout() {
-    authFlow.logout();
+  /** Leave AND revoke the session server-side + forget it locally (leave
+   * alone keeps the session). */
+  async function logout() {
+    await authFlow.logoutEverywhere();
     onLeave();
   }
 

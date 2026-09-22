@@ -127,6 +127,9 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   (`sender_uid = 0`).
 - `INVITE_MINT room= uses= [expires_ms=]`, `INVITE_LIST`, `INVITE_REVOKE
   token=` are owner/admin only (members get ERR, never a session abort);
+  `SESSION_REVOKE token=` needs no auth — possession of the token revokes it
+  (logout revokes server-side). Storage conflicts (`SqliteException`, e.g.
+  the UNIQUE claim race) are ERRs, never session aborts;
   replies `CLAIMED`/`IDENT`/`INVITES`/`INVITE`. Wire grammar pinned by the
   golden transcript (`tools/golden/control-transcript.json`) executed by
   BOTH @qord/protocol and Qord.Sfu.Tests — change both sides + fixture in

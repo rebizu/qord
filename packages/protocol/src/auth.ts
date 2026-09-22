@@ -131,6 +131,41 @@ export class AuthFlow {
     this.store.remove(SessionKeys.session);
     this.store.remove(SessionKeys.name);
   }
+
+  /** Revokes a session server-side, then clears the local copy. Token
+   * possession authorizes the revocation; resolves to false when the server
+   * rejected it (e.g. already dead) — the local logout happens regardless. */
+  async logoutEverywhere(session?: string): Promise<boolean> {
+    const token = session ?? this.store.get(SessionKeys.session);
+    let revoked = false;
+    if (token) {
+      try {
+        const socket = await this.factory(this.wsUrl);
+        try {
+          revoked = await new Promise<boolean>((resolve, reject) => {
+            const timer = setTimeout(() => reject(new AuthError('timed out')), 5000);
+            socket.onLine((line) => {
+              const ev = parseServerLine(line);
+              if (ev.kind === 'ok') {
+                clearTimeout(timer);
+                resolve(true);
+              } else if (ev.kind === 'err') {
+                clearTimeout(timer);
+                reject(new AuthError(ev.reason));
+              }
+            });
+            socket.send(Verbs.sessionRevoke(token));
+          });
+        } finally {
+          socket.close();
+        }
+      } catch {
+        // best effort: the local logout proceeds even if the round-trip fails
+      }
+    }
+    this.logout();
+    return revoked;
+  }
 }
 
 /** The authenticated-account shape carried by IDENT/CLAIMED lines. */

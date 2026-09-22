@@ -19,6 +19,7 @@
     "inviteMint": "INVITE_MINT room=gaming uses=2 expires_ms=9999999999999",
     "inviteList": "INVITE_LIST",
     "inviteRevoke": "INVITE_REVOKE token=inv_abc123",
+    "sessionRevoke": "SESSION_REVOKE token=ses_abc123def456",
     "bye": "BYE"
   },
   "serverLines": {

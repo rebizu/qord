@@ -209,6 +209,7 @@ function buildLine(label: string): string {
     case 'inviteMint': return Verbs.inviteMint('gaming', 2, 9999999999999);
     case 'inviteList': return Verbs.inviteList();
     case 'inviteRevoke': return Verbs.inviteRevoke('inv_abc123');
+    case 'sessionRevoke': return Verbs.sessionRevoke('ses_abc123def456');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

@@ -26,7 +26,9 @@
   let note = $state('');
 
   // INVITE_LIST replies with an INVITES header followed by that many INVITE
-  // lines; collect them across events.
+  // lines; collect them across events. An INVITE arriving OUTSIDE a list
+  // window is a mint confirmation → refresh the list (event-driven, no
+  // timers — timers raced the reply during the live check).
   let pending: number | null = null;
   let collected: InviteRow[] = [];
 
@@ -35,7 +37,10 @@
       pending = ev.count;
       collected = [];
     } else if (ev.kind === 'invite') {
-      if (pending === null) return;
+      if (pending === null) {
+        refresh();
+        return;
+      }
       collected.push(ev);
       if (collected.length >= pending) {
         invites = collected;
@@ -56,7 +61,6 @@
     try {
       connection.send(Verbs.inviteMint(mintRoom.trim() || 'general', Math.max(1, uses), expiresMs));
       note = 'invite minted';
-      setTimeout(refresh, 150);
     } catch {
       note = 'connection closed';
     }
@@ -64,7 +68,7 @@
 
   function revoke(token: string) {
     connection.send(Verbs.inviteRevoke(token));
-    setTimeout(refresh, 150);
+    refresh();
   }
 
   function toggle() {

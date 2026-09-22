@@ -58,6 +58,10 @@ var Verbs = {
   inviteRevoke(token) {
     return `INVITE_REVOKE token=${token}`;
   },
+  /** Revokes a session server-side (token possession authorizes it). */
+  sessionRevoke(token) {
+    return `SESSION_REVOKE token=${token}`;
+  },
   publish(sid, media, rung, kind) {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== void 0) line += ` rung=${rung}`;
@@ -277,6 +281,39 @@ var AuthFlow = class {
   logout() {
     this.store.remove(SessionKeys.session);
     this.store.remove(SessionKeys.name);
+  }
+  /** Revokes a session server-side, then clears the local copy. Token
+   * possession authorizes the revocation; resolves to false when the server
+   * rejected it (e.g. already dead) — the local logout happens regardless. */
+  async logoutEverywhere(session) {
+    const token = session ?? this.store.get(SessionKeys.session);
+    let revoked = false;
+    if (token) {
+      try {
+        const socket = await this.factory(this.wsUrl);
+        try {
+          revoked = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new AuthError("timed out")), 5e3);
+            socket.onLine((line) => {
+              const ev = parseServerLine(line);
+              if (ev.kind === "ok") {
+                clearTimeout(timer);
+                resolve(true);
+              } else if (ev.kind === "err") {
+                clearTimeout(timer);
+                reject(new AuthError(ev.reason));
+              }
+            });
+            socket.send(Verbs.sessionRevoke(token));
+          });
+        } finally {
+          socket.close();
+        }
+      } catch {
+      }
+    }
+    this.logout();
+    return revoked;
   }
 };
 

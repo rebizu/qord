@@ -76,6 +76,10 @@ export const Verbs = {
   inviteRevoke(token: string): string {
     return `INVITE_REVOKE token=${token}`;
   },
+  /** Revokes a session server-side (token possession authorizes it). */
+  sessionRevoke(token: string): string {
+    return `SESSION_REVOKE token=${token}`;
+  },
   publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== undefined) line += ` rung=${rung}`;
