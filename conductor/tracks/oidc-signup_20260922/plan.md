@@ -16,7 +16,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   column) + Dapper stores to green (b51c4c5)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP)
+## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP) [checkpoint: 33f3d3e]
 
 - [x] Task: Write failing xUnit tests against a stub OIDC provider —
   `/auth/methods` empty when disabled, lists provider when enabled; login
@@ -27,7 +27,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   (f00ce51)
 - [x] Task: Implement `/auth/methods`, `/auth/oidc/login`,
   `/auth/oidc/callback` (generic OIDC handler) to green (33f3d3e)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client, Google preset docs, gate
 
