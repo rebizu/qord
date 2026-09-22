@@ -1,0 +1,17 @@
+Task: Phase 1 — implement config binding + schema + stores to green (oidc-signup_20260922)
+
+- OidcOptions.FromConfiguration: off-unless-valid binding of Auth:Oidc
+  (Enabled default false; missing Issuer/ClientId/ClientSecret or a
+  non-absolute issuer URL disables the provider with a warning, never
+  throws; Label defaults to the issuer host). ClientSecret stays
+  config-only.
+- QordDb schema: identities table, UNIQUE (provider, provider_uid),
+  FK to users. users.email already existed from track 1 (nullable).
+- SqliteIdentityStore: Link/Resolve by (provider, provider_uid);
+  UNIQUE violation surfaces as SqliteException (race = already-linked
+  at call sites), matching track 1's storage-conflict-as-ERR rule.
+- SqliteUserStore.FindByEmail: exact-match lookup for verified-email
+  linking; IdentityStores composes the new store.
+
+dotnet test: 122/122 green (108 prior + 14 new).
+Files: Auth/OidcOptions.cs, Storage/IdentityStores.cs, Storage/SqliteStore.cs.
