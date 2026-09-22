@@ -15,6 +15,15 @@ const DEV_URL = process.env.QORD_DEV_URL;
  * location.host for the WebSocket URL — file:// would break both). */
 const DEFAULT_URL = process.env.QORD_URL ?? 'http://127.0.0.1:8080';
 
+// Wayland session markers leak into the shell on Wayland desktops; Chromium
+// then routes desktop-capture enumeration through the XDG portal, whose
+// session never completes under XWayland — desktopCapturer.getSources()
+// hangs forever (observed: 38 ms with a clean X11 env vs. infinite hang).
+// The shell always runs under X11/XWayland, so drop the markers before any
+// Chromium service spawns.
+delete process.env.WAYLAND_DISPLAY;
+process.env.XDG_SESSION_TYPE = 'x11';
+
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow(): void {

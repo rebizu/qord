@@ -151,7 +151,8 @@ export class ScreenSender {
       width: spec.width,
       height: spec.height,
       canvas,
-      ctx: canvas.getContext('2d') as OffscreenCanvasRenderingContext2D,
+      // getImageData runs every frame — mark the canvas for CPU readback.
+      ctx: canvas.getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D,
       encoder,
       stream,
       headerBase64,
