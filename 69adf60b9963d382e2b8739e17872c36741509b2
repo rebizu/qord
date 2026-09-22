@@ -1,0 +1,30 @@
+Phase 2 Verification & Checkpoint — Screen sender: text preset + share flow (M3)
+
+Automated tests (all green):
+- pnpm -r build — clean; npm run selftest — SELF-TEST GREEN
+- pnpm --filter @qord/voice test — VOICE LOGIC TESTS GREEN (24 checks incl.
+  the screen rung spec factory pins)
+- pnpm --filter @qord/protocol test — PROTOCOL TESTS GREEN
+- dotnet test server/Qord.slnx — Passed! 79/79
+
+Coverage note: packages/voice (the preset arithmetic) is node-tested; the
+apps/web files are browser glue (getDisplayMedia/Svelte/session) whose
+verification path is this phase's manual run plus the Phase 3 wire gate —
+same pattern as M2's camera sender.
+
+In-flight refinements during verification (workflow §In-Flight
+Refinements), user-reported:
+- 73f3a7a: quiet teardown (pause + detach) for preview videos.
+- 69adf60: metadata-driven capture dims + mount-time play() re-request —
+  Chrome rejected the detached-element play() with AbortError on
+  camera-on; preview now always starts, warning gone.
+
+Manual verification (user-confirmed 2026-09-22 'works'):
+1. Serve dist from SFU; token login from server console / qord.db
+   (tok_… printed at startup, stable in SQLite).
+2. share screen -> 🖥 local preview tile, button flips to stop sharing.
+3. camera on -> camera + screen previews coexist; camera off -> screen
+   keeps streaming (camera independence).
+4. No stop control for the share outside the sharer's panel.
+5. Stop via button and via browser Stop-sharing bar both clear the tile.
+User response: 'works'.
