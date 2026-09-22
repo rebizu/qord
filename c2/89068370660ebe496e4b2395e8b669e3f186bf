@@ -1,0 +1,11 @@
+Task: Phase 4 — write failing tests, framework-free recordings module (m4-vod-selfhost_20260922)
+
+recordings.test.ts pins: HttpRangeDataSource (HEAD sizing via
+content-length, Range GETs 'bytes=from-to' with exact slices,
+isAvailable/isComplete finite-source semantics, clean failure on a bad
+URL); RecordingListCollector (RECORDINGS count=N then N recordingRow
+events -> done with ordered rows; rows before the count still kept);
+clipByteRange (keyframe-aligned start rewind, inclusive end chunk,
+null before first keyframe, END chunk excluded from clamps).
+
+Red: src/recordings.ts does not exist (esbuild unresolved exports).
