@@ -36,7 +36,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
 - [x] Task: Login screen — "Sign in with …" button from advertised methods;
   callback page stores session; disabled default leaves UI unchanged
   (7d827c8)
-- [ ] Task: Docs — README Google preset (console setup → config snippet),
+- [~] Task: Docs — README Google preset (console setup → config snippet),
   real-Google manual checklist (tunnel/local-HTTPS noted)
 - [ ] Task: Gate verification — criteria 1–5 from spec.md incl.
   disabled-by-default intactness; all suites green
