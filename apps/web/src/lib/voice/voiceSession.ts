@@ -13,6 +13,7 @@ import { VoiceReceiver } from './receiver';
 import { openMic, type MicCapture } from './capture';
 import { VideoSender } from './video-sender';
 import { VideoReceiver } from './video-receiver';
+import { ScreenSender } from './screen-sender';
 
 export interface VideoTileState {
   name: string;
@@ -45,6 +46,7 @@ export interface VoiceState {
   settings: VoiceSettings;
   videoTiles: VideoTileState[];
   cameraOn: boolean;
+  screenOn: boolean;
   stats: {
     suppressedBytes: number;
     chunksSent: number;
@@ -61,6 +63,7 @@ export class VoiceSession {
   private sender: VoiceSender | null = null;
   private receiver: VoiceReceiver | null = null;
   private videoSender: VideoSender | null = null;
+  private screenSender: ScreenSender | null = null;
   private videoReceiver: VideoReceiver | null = null;
   private peerVideos = new Map<string, import('./video-receiver').PeerVideo>();
   private ctx: AudioContext | null = null;
@@ -76,6 +79,7 @@ export class VoiceSession {
     participants: [],
     videoTiles: [],
     cameraOn: false,
+    screenOn: false,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
   };
@@ -179,6 +183,7 @@ export class VoiceSession {
     // Video teardown must happen while the socket is still open (unpublish)
     // and before the audio pipeline stops — otherwise the encode/report
     // intervals keep firing on a dead socket.
+    await this.screenShareOff();
     await this.cameraOff();
     this.videoReceiver?.stop();
     this.videoReceiver = null;
@@ -227,6 +232,48 @@ export class VoiceSession {
   }
 
   private publishedVideoSids: number[] = [];
+  private publishedScreenSids: number[] = [];
+
+  /**
+   * Publishes the two screen rung sids (kind=screen) and starts display
+   * capture through the text preset. Independent of the camera: both can
+   * run at once, and either can stop without touching the other.
+   */
+  async screenShareOn(): Promise<void> {
+    if (this.screenSender || !this.voiceConnection) return;
+    try {
+      const rung1 = await this.publishMedia('video', 1, 'screen');
+      const rung2 = await this.publishMedia('video', 2, 'screen');
+      this.screenSender = new ScreenSender(this.voiceConnection, {
+        sids: [rung1, rung2],
+        // Stop from the browser picker UI ("Stop sharing" bar) unpublishes.
+        onEnded: () => void this.screenShareOff(),
+        onError: (message) => this.update({ error: message }),
+      });
+      await this.screenSender.start();
+      this.update({ screenOn: true, error: '' });
+    } catch (e) {
+      this.update({ error: e instanceof Error ? e.message : String(e) });
+      await this.screenShareOff();
+    }
+  }
+
+  /** Sharer-only teardown: viewers have no remote control over the share. */
+  async screenShareOff(): Promise<void> {
+    if (this.screenSender) {
+      await this.screenSender.stop();
+      this.screenSender = null;
+    }
+    for (const sid of this.publishedScreenSids.splice(0)) {
+      this.voiceConnection?.send(Verbs.unpublish(sid));
+    }
+    this.update({ screenOn: false });
+  }
+
+  /** Local screen <video> element for the sharer's own preview tile. */
+  getScreenPreview(): HTMLVideoElement | null {
+    return this.screenSender?.previewElement ?? null;
+  }
 
   /** Canvas for a peer's video tile (session-owned, rendered by receiver). */
   getPeerCanvas(name: string): HTMLCanvasElement | null {
@@ -308,7 +355,7 @@ export class VoiceSession {
     return this.canvasHooks.has(name);
   }
 
-  private async publishMedia(media: 'audio' | 'video', rung?: 1 | 2): Promise<number> {
+  private async publishMedia(media: 'audio' | 'video', rung?: 1 | 2, kind?: 'screen'): Promise<number> {
     const connection = this.voiceConnection;
     if (!connection) throw new Error('not connected');
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -320,9 +367,10 @@ export class VoiceSession {
           resolve(ev);
         });
       });
-      connection.send(Verbs.publish(sid, media, rung));
+      connection.send(Verbs.publish(sid, media, rung, kind));
       if ((await reply).kind === 'ok') {
-        if (media === 'video') this.publishedVideoSids.push(sid);
+        if (kind === 'screen') this.publishedScreenSids.push(sid);
+        else if (media === 'video') this.publishedVideoSids.push(sid);
         return sid;
       }
     }

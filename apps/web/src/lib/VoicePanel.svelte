@@ -40,6 +40,15 @@
     return { destroy() { /* video element ownership stays with the sender */ } };
   }
 
+  function mountScreenPreview(node: HTMLDivElement) {
+    const el = session.getScreenPreview();
+    if (el) {
+      el.style.width = '100%';
+      node.replaceChildren(el);
+    }
+    return { destroy() { /* video element ownership stays with the sender */ } };
+  }
+
   function mountPeerCanvas(node: HTMLDivElement, name: string) {
     const canvas = session.getPeerCanvas(name);
     if (canvas) {
@@ -54,6 +63,11 @@
   function toggleCamera() {
     if (state.cameraOn) void session.cameraOff();
     else void session.cameraOn();
+  }
+
+  function toggleScreen() {
+    if (state.screenOn) void session.screenShareOff();
+    else void session.screenShareOn();
   }
 </script>
 
@@ -89,6 +103,15 @@
     </div>
   {/if}
 
+  {#if state.screenOn}
+    <div class="tiles">
+      <div class="tile screen">
+        <div class="canvas-anchor" use:mountScreenPreview></div>
+        <span class="hud">🖥 you · screen (local)</span>
+      </div>
+    </div>
+  {/if}
+
   {#if state.videoTiles.length > 0}
     <div class="tiles">
       {#each state.videoTiles as tile (tile.name)}
@@ -103,6 +126,10 @@
   <div class="controls">
     <button type="button" onclick={toggleCamera}>
       {state.cameraOn ? 'camera off' : 'camera on'}
+    </button>
+    <button type="button" onclick={toggleScreen}>
+      {state.screenOn ? 'stop sharing' : 'share screen'}
+      <span class="kbd">sharer only</span>
     </button>
     <button type="button" onclick={toggleMute}>
       {state.participants.find((p) => p.self)?.muted ? 'unmute' : 'mute'}
@@ -280,7 +307,11 @@
     overflow: hidden;
     background: var(--bg-2);
   }
-  .tile canvas {
+  .tile.screen {
+    width: 320px;
+  }
+  .tile canvas,
+  .tile :global(video) {
     display: block;
     width: 100%;
     height: auto;
