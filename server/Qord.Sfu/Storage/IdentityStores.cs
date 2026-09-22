@@ -1,0 +1,247 @@
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using Qord.Sfu.Auth;
+
+namespace Qord.Sfu.Storage;
+
+/// <summary>Role names on the user row. Admin power is invite management only
+/// (users-invites_20260922 spec §5); the owner is the bootstrap account.</summary>
+public static class UserRoles
+{
+    public const string Owner = "owner";
+    public const string Admin = "admin";
+    public const string Member = "member";
+
+    /// <summary>True when <paramref name="role"/> may run admin verbs.</summary>
+    public static bool IsAdmin(string role) => role is Owner or Admin;
+}
+
+/// <summary>Token minting and at-rest hashing shared by the identity stores.
+/// Tokens are a `prefix_` plus 64 crypto-random hex chars; session and
+/// bootstrap tokens are only ever stored hashed (spec NFR).</summary>
+internal static class TokenSecrets
+{
+    public static string NewToken(string prefix)
+    {
+        return $"{prefix}_{RandomNumberGenerator.GetHexString(32)}";
+    }
+
+    public static string Sha256Hex(string value)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+    }
+}
+
+/// <summary>An account row: the (name, discriminator) pair is the identity
+/// rendered as name#1234.</summary>
+public sealed record QordUser(long Id, string Name, string Discriminator, string Role, string? Email, long CreatedMs);
+
+/// <summary>Dapper-backed account store.</summary>
+public sealed class SqliteUserStore
+{
+    private const string SelectUser =
+        """
+        SELECT id AS Id, name AS Name, discrim AS Discriminator, role AS Role,
+               email AS Email, created_ms AS CreatedMs
+        FROM users
+        """;
+
+    private readonly QordDb _db;
+
+    public SqliteUserStore(string dbPath) => _db = new QordDb(dbPath);
+
+    public SqliteUserStore(QordDb db) => _db = db;
+
+    /// <summary>Creates an account, auto-assigning a 4-digit discriminator
+    /// unique for <paramref name="name"/> (the rerollable half of name#1234).</summary>
+    public QordUser Create(string name, string role, string? email = null)
+    {
+        using var connection = _db.OpenConnection();
+        var taken = connection.Query<string>(
+            "SELECT discrim FROM users WHERE name = @name", new { name }).ToHashSet();
+        string discrim;
+        do
+        {
+            discrim = RandomNumberGenerator.GetInt32(1, 10000).ToString("D4");
+        } while (!taken.Add(discrim));
+
+        var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var id = connection.QuerySingle<long>(
+            """
+            INSERT INTO users (name, discrim, role, email, created_ms)
+            VALUES (@name, @discrim, @role, @email, @createdMs);
+            SELECT last_insert_rowid()
+            """,
+            new { name, discrim, role, email, createdMs });
+        return new QordUser(id, name, discrim, role, email, createdMs);
+    }
+
+    /// <summary>Looks an account up by id.</summary>
+    public QordUser? Find(long id)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<QordUser>($"{SelectUser} WHERE id = @id", new { id });
+    }
+
+    /// <summary>Looks an account up by its (name, discriminator) pair.</summary>
+    public QordUser? FindByName(string name, string discriminator)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<QordUser>(
+            $"{SelectUser} WHERE name = @name AND discrim = @discriminator",
+            new { name, discriminator });
+    }
+}
+
+/// <summary>Dapper-backed session store. A user holds one session per device;
+/// raw tokens live only client-side, the DB keeps their SHA-256.</summary>
+public sealed class SqliteSessionStore
+{
+    private readonly QordDb _db;
+
+    public SqliteSessionStore(string dbPath) => _db = new QordDb(dbPath);
+
+    public SqliteSessionStore(QordDb db) => _db = db;
+
+    /// <summary>Issues a session token for <paramref name="userId"/> and
+    /// returns its raw form (shown once, stored only as a hash).</summary>
+    public string Issue(long userId)
+    {
+        var token = TokenSecrets.NewToken("ses");
+        using var connection = _db.OpenConnection();
+        connection.Execute(
+            "INSERT INTO sessions (user_id, token_hash, created_ms) VALUES (@userId, @hash, @createdMs)",
+            new { userId, hash = TokenSecrets.Sha256Hex(token), createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+        return token;
+    }
+
+    /// <summary>Resolves a raw session token to its user id, or null when
+    /// unknown or revoked.</summary>
+    public long? Resolve(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<long?>(
+            "SELECT user_id FROM sessions WHERE token_hash = @hash AND revoked = 0",
+            new { hash = TokenSecrets.Sha256Hex(token) });
+    }
+
+    /// <summary>Revokes one session; true when the token existed and was live.</summary>
+    public bool Revoke(string token)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Execute(
+            "UPDATE sessions SET revoked = 1 WHERE token_hash = @hash AND revoked = 0",
+            new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+}
+
+/// <summary>An invite row for the admin list. `MaxUses < 0` marks a migrated
+/// legacy room token: unlimited use, no expiry.</summary>
+public sealed record InviteInfo(string Token, string Room, long MaxUses, long Uses, long? ExpiresMs, string? CreatedBy, long Revoked)
+{
+    /// <summary>True once an admin revoked the invite.</summary>
+    public bool IsRevoked => Revoked != 0;
+};
+
+/// <summary>Dapper-backed invite store: mint, list, revoke, and the atomic
+/// claim-time burn. Legacy `tok_` rows are folded in by the schema migration.</summary>
+public sealed class SqliteInviteStore
+{
+    private const string SelectInvite =
+        """
+        SELECT token AS Token, room AS Room, max_uses AS MaxUses, uses AS Uses,
+               expires_ms AS ExpiresMs, created_by AS CreatedBy, revoked AS Revoked
+        FROM invites
+        """;
+
+    private readonly QordDb _db;
+
+    public SqliteInviteStore(string dbPath) => _db = new QordDb(dbPath);
+
+    public SqliteInviteStore(QordDb db) => _db = db;
+
+    /// <summary>Mints an invite granting access to <paramref name="room"/>;
+    /// <paramref name="maxUses"/> below zero means unlimited.</summary>
+    public string Mint(string room, int maxUses, long? expiresMs = null, string? createdBy = null)
+    {
+        var token = TokenSecrets.NewToken("inv");
+        using var connection = _db.OpenConnection();
+        connection.Execute(
+            """
+            INSERT INTO invites (token, room, max_uses, uses, expires_ms, created_by, created_ms)
+            VALUES (@token, @room, @maxUses, 0, @expiresMs, @createdBy, @createdMs)
+            """,
+            new { token, room, maxUses, expiresMs, createdBy, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+        return token;
+    }
+
+    /// <summary>Lists all invites, newest first (admin panel source).</summary>
+    public IReadOnlyList<InviteInfo> List()
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Query<InviteInfo>($"{SelectInvite} ORDER BY created_ms DESC, token").ToList();
+    }
+
+    /// <summary>Revokes an invite; true when it existed and was live.</summary>
+    public bool Revoke(string token)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Execute(
+            "UPDATE invites SET revoked = 1 WHERE token = @token AND revoked = 0", new { token }) > 0;
+    }
+
+    /// <summary>Validates and burns one use in a single statement: rejects
+    /// unknown, revoked, exhausted, and expired invites, wrong rooms too.
+    /// Returns true when a use was consumed.</summary>
+    public bool TryConsume(string token, string room, long nowMs)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Execute(
+            """
+            UPDATE invites SET uses = uses + 1
+            WHERE token = @token AND room = @room AND revoked = 0
+              AND (max_uses < 0 OR uses < max_uses)
+              AND (expires_ms IS NULL OR expires_ms > @nowMs)
+            """,
+            new { token, room, nowMs }) > 0;
+    }
+}
+
+/// <summary>One-shot owner bootstrap token (users-invites_20260922 spec §6):
+/// issued once on a fresh database, redeemed once, stored hashed.</summary>
+public sealed class SqliteBootstrapStore
+{
+    private readonly QordDb _db;
+
+    public SqliteBootstrapStore(string dbPath) => _db = new QordDb(dbPath);
+
+    public SqliteBootstrapStore(QordDb db) => _db = db;
+
+    /// <summary>Returns the plaintext bootstrap token exactly once, when
+    /// creating it on a fresh database; null whenever a row already exists
+    /// (issued before, or redeemed — the plaintext is never recoverable).</summary>
+    public string? EnsureBootstrapToken()
+    {
+        var token = TokenSecrets.NewToken("boot");
+        var hash = TokenSecrets.Sha256Hex(token);
+        using var connection = _db.OpenConnection();
+        connection.Execute(
+            "INSERT OR IGNORE INTO bootstrap (id, token_hash, created_ms) VALUES (1, @hash, @createdMs)",
+            new { hash, createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+        // Lost a race (row pre-existed): our candidate is not the stored one.
+        var stored = connection.QuerySingleOrDefault<string>("SELECT token_hash FROM bootstrap WHERE id = 1");
+        return stored == hash ? token : null;
+    }
+
+    /// <summary>Burns the bootstrap token; true on the first valid redemption.</summary>
+    public bool TryRedeem(string token)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Execute(
+            "UPDATE bootstrap SET token_hash = NULL WHERE id = 1 AND token_hash = @hash",
+            new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+}

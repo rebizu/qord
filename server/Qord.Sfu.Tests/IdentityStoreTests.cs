@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.Data.Sqlite;
 using Qord.Sfu.Auth;
 using Qord.Sfu.Storage;
@@ -43,14 +44,30 @@ public class SqliteUserStoreTests : IDisposable
     }
 
     [Fact]
-    public void SameDiscriminatorAcrossDifferentNamesIsAllowed()
+    public void DiscriminatorUniquenessIsScopedPerName()
     {
         var store = new SqliteUserStore(_dbPath);
         var a = store.Create("rene", UserRoles.Member);
-        var b = store.Create("alex", UserRoles.Member, email: "alex@example.com");
 
-        Assert.Equal(a.Discriminator, b.Discriminator);
-        Assert.Equal("alex@example.com", store.Find(b.Id)!.Email);
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString());
+        connection.Open();
+        // The same discriminator under another name is accepted by the schema.
+        connection.Execute(
+            "INSERT INTO users (name, discrim, role, created_ms) VALUES ('alex', @d, 'member', 0)",
+            new { d = a.Discriminator });
+        // The same (name, discriminator) pair violates the UNIQUE constraint.
+        Assert.Throws<SqliteException>(() => connection.Execute(
+            "INSERT INTO users (name, discrim, role, created_ms) VALUES ('rene', @d, 'member', 0)",
+            new { d = a.Discriminator }));
+    }
+
+    [Fact]
+    public void EmailRoundTrips()
+    {
+        var store = new SqliteUserStore(_dbPath);
+        var user = store.Create("alex", UserRoles.Member, email: "alex@example.com");
+
+        Assert.Equal("alex@example.com", store.Find(user.Id)!.Email);
     }
 
     public void Dispose()
@@ -199,7 +216,7 @@ public class SqliteInviteStoreTests : IDisposable
         Assert.Equal(5, listed.MaxUses);
         Assert.Equal(1, listed.Uses);
         Assert.Equal("owner#1234", listed.CreatedBy);
-        Assert.True(listed.Revoked);
+        Assert.True(listed.IsRevoked);
     }
 
     [Fact]

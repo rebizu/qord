@@ -28,6 +28,50 @@ public sealed class QordDb
             room       TEXT    NOT NULL,
             created_ms INTEGER NOT NULL
         );
+
+        -- Identity core (users-invites_20260922): accounts are the unique
+        -- (name, discrim) pair rendered as name#1234.
+        CREATE TABLE IF NOT EXISTS users (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT    NOT NULL,
+            discrim    TEXT    NOT NULL,
+            role       TEXT    NOT NULL,
+            email      TEXT,
+            created_ms INTEGER NOT NULL,
+            UNIQUE (name, discrim)
+        );
+
+        -- Only the SHA-256 of session tokens is stored (spec NFR).
+        CREATE TABLE IF NOT EXISTS sessions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            token_hash TEXT    NOT NULL UNIQUE,
+            created_ms INTEGER NOT NULL,
+            revoked    INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS invites (
+            token      TEXT    PRIMARY KEY,
+            room       TEXT    NOT NULL,
+            max_uses   INTEGER NOT NULL,
+            uses       INTEGER NOT NULL DEFAULT 0,
+            expires_ms INTEGER,
+            created_by TEXT,
+            revoked    INTEGER NOT NULL DEFAULT 0,
+            created_ms INTEGER NOT NULL
+        );
+
+        -- Pre-identity tok_ room tokens become unlimited-use invites
+        -- (max_uses < 0); OR IGNORE keeps the fold idempotent on every open.
+        INSERT OR IGNORE INTO invites (token, room, max_uses, uses, created_ms)
+        SELECT token, room, -1, 0, created_ms FROM tokens;
+
+        -- One-shot owner bootstrap token (singleton row; NULL hash = redeemed).
+        CREATE TABLE IF NOT EXISTS bootstrap (
+            id         INTEGER PRIMARY KEY CHECK (id = 1),
+            token_hash TEXT,
+            created_ms INTEGER NOT NULL
+        );
         """;
 
     private readonly string _connectionString;
