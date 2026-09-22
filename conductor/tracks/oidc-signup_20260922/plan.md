@@ -18,12 +18,13 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP)
 
-- [ ] Task: Write failing xUnit tests against a stub OIDC provider —
+- [x] Task: Write failing xUnit tests against a stub OIDC provider —
   `/auth/methods` empty when disabled, lists provider when enabled; login
   redirect carries `state`+`nonce`; callback validates both, requires
   `email_verified`, resolves account (known identity → sign in; matching
   verified email → link; else member account `name#discrim` + link); issues
   standard session; repeat login → same account; secret never in responses
+  (f00ce51)
 - [ ] Task: Implement `/auth/methods`, `/auth/oidc/login`,
   `/auth/oidc/callback` (generic OIDC handler) to green
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
