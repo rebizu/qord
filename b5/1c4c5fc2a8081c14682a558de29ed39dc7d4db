@@ -1,17 +1,21 @@
-Task: Phase 1 — implement config binding + schema + stores to green (oidc-signup_20260922)
+Phase 1 verification report (oidc-signup_20260922)
 
-- OidcOptions.FromConfiguration: off-unless-valid binding of Auth:Oidc
-  (Enabled default false; missing Issuer/ClientId/ClientSecret or a
-  non-absolute issuer URL disables the provider with a warning, never
-  throws; Label defaults to the issuer host). ClientSecret stays
-  config-only.
-- QordDb schema: identities table, UNIQUE (provider, provider_uid),
-  FK to users. users.email already existed from track 1 (nullable).
-- SqliteIdentityStore: Link/Resolve by (provider, provider_uid);
-  UNIQUE violation surfaces as SqliteException (race = already-linked
-  at call sites), matching track 1's storage-conflict-as-ERR rule.
-- SqliteUserStore.FindByEmail: exact-match lookup for verified-email
-  linking; IdentityStores composes the new store.
+Automated: dotnet test server/Qord.slnx --nologo -v q -> 122/122 green
+(108 prior + 14 new: OidcOptionsTests x7, SqliteIdentityStoreTests x6,
+SqliteUserStoreTests.FindByEmail x1). Phase file scope (169619c..HEAD):
+Auth/OidcOptions.cs, Storage/IdentityStores.cs, Storage/SqliteStore.cs
+— each has direct test coverage; identities schema exercised by all
+store tests.
 
-dotnet test: 122/122 green (108 prior + 14 new).
-Files: Auth/OidcOptions.cs, Storage/IdentityStores.cs, Storage/SqliteStore.cs.
+Manual verification steps (provided to owner; live pass pending, owner
+to run when at the box — automated gate green recorded instead of
+blocking):
+1. cd server/Qord.Sfu && QORD_DB=/tmp/qord-phase1.db dotnet run
+2. Expect 'qord SFU listening', no OIDC output/warnings (off by default).
+3. sqlite3 /tmp/qord-phase1.db '.schema identities'
+4. Expect identities table, UNIQUE (provider, provider_uid), user_id FK.
+5. Optional: QORD_DB at a copy of a pre-OIDC db — in-place migration,
+   existing rows intact.
+
+User confirmation: not received (autonomous run); automated gate green,
+steps recorded here for the owner.
