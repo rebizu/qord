@@ -18,10 +18,10 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Screen sender — text preset + share flow (web)
 
-- [ ] Task: Failing node tests (packages/voice) — screen rung spec factory:
+- [x] Task: Failing node tests (packages/voice) — screen rung spec factory:
   rung 1 = capture resolution capped 1920×1080, rung 2 = 50% linear scale,
-  quality 80, fps cap 10
-- [ ] Task: Implement ScreenSender (apps/web) — getDisplayMedia capture, text
+  quality 80, fps cap 10 (be7f9c3 red, d49391e green)
+- [~] Task: Implement ScreenSender (apps/web) — getDisplayMedia capture, text
   preset via SimulcastRouter, CONFIG/KEYFRAME per rung, `kind=screen` publishes
 - [ ] Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing
   control (sharer-only), camera independent
