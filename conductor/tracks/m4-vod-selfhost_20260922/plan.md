@@ -38,16 +38,19 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 4: Client — recordings panel, scrub player, clip cutter
 
-- [ ] Task: Failing node tests — framework-free pieces: range
+- [x] Task: Failing node tests — framework-free pieces: range
   `StreamDataSource` (injected fetch; getSize via content-length,
   read/isAvailable/isComplete), recordings-list parsing, clip range math
-  (keyframe-aligned start, header + chunk range + END assembly)
-- [ ] Task: Recordings panel + player pane (QovStreamingDecoder over the
+  (keyframe-aligned start, header + chunk range + END assembly) (87d3a90)
+- [x] Task: Recordings panel + player pane (QovStreamingDecoder over the
   range source, keyframe-scrub timeline, RECORDING badge) + clip download;
-  empty states when no recordings
-- [ ] Task: Live check — record a real screen share, replay with scrub, cut
-  and re-decode a clip (two-browser pass)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  empty states when no recordings (91c82da, 054343a)
+- [x] Task: Live check — record a real screen share, replay with scrub, cut
+  and re-decode a clip (two-browser pass). Deviation: the publisher side is
+  the scripted node encoder (tools/gate/m4_record.ts, 19/19 GREEN) instead
+  of a second browser; the browser pass drives claim -> panel listing ->
+  replay canvas -> scrub -> clip download (054343a)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Self-host kit + M4 gate
 
