@@ -8,7 +8,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "esbuild test/protocol.test.ts --bundle --platform=node --format=cjs --outfile=test/protocol.test.cjs --log-level=warning && node test/protocol.test.cjs"
+    "test": "esbuild test/protocol.test.ts --bundle --platform=node --format=cjs --outfile=test/protocol.test.cjs --log-level=warning && node test/protocol.test.cjs && esbuild test/auth.test.ts --bundle --platform=node --format=cjs --outfile=test/auth.test.cjs --log-level=warning && node test/auth.test.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
