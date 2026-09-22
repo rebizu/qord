@@ -42,12 +42,12 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Electron shell (apps/native) + M3 gate
 
-- [ ] Task: Scaffold apps/native (@qord/native) — main process loading
-  apps/web dist (dev URL override), per-OS menu
-- [ ] Task: Display capture plumbing — setDisplayMediaRequestHandler +
-  desktopCapturer picker (per-OS code paths)
-- [ ] Task: Global PTT hotkey (globalShortcut → IPC → renderer PTT hold) +
-  tray (join/quit) + preload bridge
+- [x] Task: Scaffold apps/native (@qord/native) — main process loading
+  apps/web dist (dev URL override), per-OS menu (e39115b)
+- [x] Task: Display capture plumbing — setDisplayMediaRequestHandler +
+  desktopCapturer picker (per-OS code paths) (0be133f)
+- [x] Task: Global PTT hotkey (globalShortcut → IPC → renderer PTT hold) +
+  tray (join/quit) + preload bridge (dfb7c80)
 - [~] Task: Linux gate verification — shell opens web build, getDisplayMedia
   captures, PTT hotkey holds PTT, tray present (xvfb where needed);
   Win/macOS manual checklist documented
