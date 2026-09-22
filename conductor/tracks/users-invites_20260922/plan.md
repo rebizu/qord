@@ -46,7 +46,7 @@ checkpoints, git notes). All paths repo-relative.
   identities, chat attribution correct (b824cea)
 - [x] Task: Refinement — keep resolved identity when session auth lacks room
   membership (fresh-socket resume; red test + fix) (2ad54de)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate + docs
 
