@@ -19,3 +19,18 @@ and roles; tests prove restart-persistence, hash-at-rest, burn/expiry/
 revoke semantics and legacy back-compat. Coverage: no collector configured
 in this project (consistent with M0–M3); all 16 tests exercise every public
 store method. Suite: 96/96 green.
+
+---
+
+Phase Verification Report — Phase 1: Identity core (users-invites_20260922)
+
+Automated: dotnet test server/Qord.slnx — 96/96 passed (16 new identity
+store tests; no regressions). Phase file list vs dc30378:
+IdentityStores.cs + SqliteStore.cs (covered by IdentityStoreTests.cs,
+SqliteStoreTests.cs pre-existing).
+
+Manual steps presented: (1) dotnet run boots + prints room invite token
+unchanged; (2) sqlite3 .tables shows users/sessions/invites/bootstrap;
+(3) two-browser chat unchanged (stores not yet wired).
+
+Owner confirmation: yes, checkpoint and continue (2026-09-22).
