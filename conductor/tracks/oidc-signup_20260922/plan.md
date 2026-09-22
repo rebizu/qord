@@ -25,8 +25,8 @@ checkpoints, git notes). All paths repo-relative. Depends on
   verified email → link; else member account `name#discrim` + link); issues
   standard session; repeat login → same account; secret never in responses
   (f00ce51)
-- [ ] Task: Implement `/auth/methods`, `/auth/oidc/login`,
-  `/auth/oidc/callback` (generic OIDC handler) to green
+- [x] Task: Implement `/auth/methods`, `/auth/oidc/login`,
+  `/auth/oidc/callback` (generic OIDC handler) to green (33f3d3e)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client, Google preset docs, gate
