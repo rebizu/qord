@@ -48,7 +48,7 @@ checkpoints, git notes). All paths repo-relative.
   desktopCapturer picker (per-OS code paths) (0be133f)
 - [x] Task: Global PTT hotkey (globalShortcut → IPC → renderer PTT hold) +
   tray (join/quit) + preload bridge (dfb7c80)
-- [~] Task: Linux gate verification — shell opens web build, getDisplayMedia
+- [x] Task: Linux gate verification — shell opens web build, getDisplayMedia
   captures, PTT hotkey holds PTT, tray present (xvfb where needed);
   Win/macOS manual checklist documented
-- [ ] Task: Phase Verification & Checkpoint — M3 gate, stop for review
+- [~] Task: Phase Verification & Checkpoint — M3 gate, stop for review
