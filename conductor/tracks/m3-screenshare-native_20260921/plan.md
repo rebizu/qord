@@ -16,7 +16,7 @@ checkpoints, git notes). All paths repo-relative.
   `VIEWERS` event) — TS tests green in the same commit (73fa6c1)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Screen sender — text preset + share flow (web)
+## Phase 2: Screen sender — text preset + share flow (web) [checkpoint: 69adf60]
 
 - [x] Task: Failing node tests (packages/voice) — screen rung spec factory:
   rung 1 = capture resolution capped 1920×1080, rung 2 = 50% linear scale,
@@ -26,7 +26,7 @@ checkpoints, git notes). All paths repo-relative.
   (92c50c7)
 - [x] Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing
   control (sharer-only), camera independent (a7d678f)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Viewer — screen tiles, viewer count, wire gate
 
