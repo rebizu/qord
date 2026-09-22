@@ -1,0 +1,21 @@
+Task: Phase 1 — write failing tests (m4-vod-selfhost_20260922)
+
+QovChunkReassemblerTests: fragments concat in FragmentId order
+(out-of-order safe), duplicate fragment keeps first copy, keepalive/
+FEC/frameId-0 ignored, audio-batch body splits by [u16 BE length]
+entries — the reliable-carrier subset of the client QovStreamReceiver,
+no payload parsing.
+
+RecordingManagerTests: file layout [CONFIG header][chunks][END]
+(END = FF 00 00*8), row state/size on completion, MaxConcurrent cap
+errs the third Start, MaxFileBytes finalizes mid-stream (chunk dropped,
+later taps no-op), unpublish auto-finalizes (second Stop null).
+
+RecordingLoopbackTests: member RECORD_* -> ERR without dying;
+start/stop lifecycle relays RECORDING to the room (sender included)
++ OK to the admin, RECORDINGS listing member-visible for the room with
+escaped publisher= and state/size; unknown sid errs; UNPUBLISH
+auto-finalizes (RECORDING stopped precedes UNPUBLISHED relay);
+RECORDINGS membership-gated per room.
+
+Red: Qord.Sfu.Recordings namespace does not exist (CS0234/CS0246).
