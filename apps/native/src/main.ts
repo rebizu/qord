@@ -2,11 +2,11 @@
  * qord Electron shell (M3): one codebase, two shells — this main process
  * loads the same apps/web build the SFU serves (tech-stack: Electron chosen
  * over Tauri for reliable getDisplayMedia via the main-process
- * setDisplayMediaRequestHandler). Per-OS default menu here; display capture
- * arrives with the capture plumbing (setDisplayMediaRequestHandler +
- * desktopCapturer), PTT hotkey and tray with the shortcuts task.
+ * setDisplayMediaRequestHandler, see displayCapture.ts). Per-OS default
+ * menu here; the global PTT hotkey and tray live in shortcuts.ts.
  */
 import { app, BrowserWindow, Menu, session, shell } from 'electron';
+import { setupDisplayCapture } from './displayCapture';
 
 const DEV_URL = process.env.QORD_DEV_URL;
 /** Default: the SFU's own hosting of the web dist (same build, working
@@ -75,6 +75,7 @@ function buildMenu(): void {
 void app.whenReady().then(() => {
   buildMenu();
   setupPermissions();
+  setupDisplayCapture();
   createWindow();
 
   app.on('activate', () => {
