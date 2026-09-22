@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Depends on
 `users-invites_20260922`.
 
-## Phase 1: OIDC foundation — config + identities store (C#)
+## Phase 1: OIDC foundation — config + identities store (C#) [checkpoint: b51c4c5]
 
 - [x] Task: Write failing xUnit tests — `Auth:Oidc` config binding
   (disabled by default; missing/invalid config → provider off, no crash);
@@ -14,7 +14,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   email lookup; session issuance shared with track 1 session store (9745074)
 - [x] Task: Implement config binding + schema (`identities` table, `email`
   column) + Dapper stores to green (b51c4c5)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: HTTP endpoints — methods, login, callback (C#, stub IdP)
 
