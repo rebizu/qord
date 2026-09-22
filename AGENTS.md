@@ -143,3 +143,38 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Client: `AuthFlow` (@qord/protocol, injected store/socket factory — node
   testable) drives CLAIM; the session lives in localStorage `qord.session`
   and the login screen auto-resumes; logout clears it (leave keeps it).
+
+## OIDC sign-in notes (added after Google Signup implementation)
+
+- `Auth:Oidc` config (appsettings.json or `Auth__Oidc__*` env vars):
+  `Enabled` (default **false**), `Issuer`, `ClientId`, `ClientSecret`,
+  `Label` (default = issuer host). Off-unless-valid binding: missing/
+  invalid config logs a warning and the provider stays off — the server
+  starts regardless. ClientSecret never leaves the server process.
+- Generic discovery-based relying party; RS256 id_token validation is
+  hand-rolled (signature vs per-callback JWKS fetch, iss/aud/exp/nonce) —
+  no new NuGet deps. `state`+`nonce` on every handshake (in-memory pending
+  map, 10-min single-use; restart invalidates in-flight logins).
+  `redirect_uri` derives from the request Host header — tunnels/proxies
+  must preserve Host.
+- HTTP surface (no WS verbs changed, golden transcript untouched):
+  `GET /auth/methods` always mapped (`{"providers":[]}` when off),
+  `GET /auth/oidc/login` (302 → IdP), `GET /auth/oidc/callback`
+  (302 `/auth/oidc/complete.html#session=ses_…`; handshake failures are
+  400/502 text, never crashes). OIDC sessions carry **no room grant** —
+  the unchanged multi-token AUTH flow still gates rooms via invites.
+- Account resolution: known `(provider, provider_uid)` → sign in; verified
+  email matching a user → link; else member account (display name trimmed/
+  capped at CLAIM's 32 chars, fallback email local-part then "user").
+  Unverified emails never link, never match, never stored on the account.
+  New `identities` table, UNIQUE (provider, provider_uid); UNIQUE races
+  surface as SqliteException → treated as already-linked (track-1
+  storage-conflict rule).
+- Client: framework-free `parseAuthMethods`/`fetchAuthMethods`/
+  `captureCallbackSession` in @qord/protocol (node-tested, injected
+  fetch/store); Login.svelte renders "sign in with {label}" only for
+  advertised providers (off ⇒ UI unchanged);
+  `apps/web/public/auth/oidc/complete.html` stores the fragment session
+  under `qord.session` and `location.replace('/')`; Vite dev proxy
+  forwards `/auth` alongside `/ws`.
+- Real-Google setup + owner-run live checklist: README.md.
