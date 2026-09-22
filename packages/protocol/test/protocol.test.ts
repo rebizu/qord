@@ -210,6 +210,9 @@ function buildLine(label: string): string {
     case 'inviteList': return Verbs.inviteList();
     case 'inviteRevoke': return Verbs.inviteRevoke('inv_abc123');
     case 'sessionRevoke': return Verbs.sessionRevoke('ses_abc123def456');
+    case 'recordStart': return Verbs.recordStart(3);
+    case 'recordStop': return Verbs.recordStop(3);
+    case 'recordings': return Verbs.recordings('general');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

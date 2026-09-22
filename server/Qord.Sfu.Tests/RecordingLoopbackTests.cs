@@ -182,7 +182,7 @@ public class RecordingLoopbackTests : IAsyncDisposable
             await SendLineAsync(ws, "RECORDINGS room=general");
             Assert.Equal("RECORDINGS count=1", await ReadLineAsync(ws));
             var row = await ReadLineAsync(ws);
-            Assert.StartsWith("RECORDING rec=", row);
+            Assert.StartsWith("RECORDING_ROW rec=", row);
             Assert.Contains(" publisher=opa%23", row);
             Assert.Contains(" state=completed", row);
             Assert.Matches(" size=[0-9]+ ", row);

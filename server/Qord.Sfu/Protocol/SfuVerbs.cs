@@ -172,15 +172,28 @@ public static class SfuLines
     public static string Recording(long recId, byte sid, string state)
         => $"RECORDING rec={recId} sid={sid} state={state}";
 
-    /// <summary>RECORDINGS listing: count line then one row per recording
-    /// (room is implied by the query). ended_ms=0 while still recording;
-    /// publisher is the URL-escaped name#discrim label.</summary>
+    // Client → server recording verb builders (golden-tested mirror of the
+    // TS Verbs.recordStart/recordStop/recordings).
+
+    public static string RecordStart(byte sid)
+        => $"RECORD_START sid={sid}";
+
+    public static string RecordStop(byte sid)
+        => $"RECORD_STOP sid={sid}";
+
+    public static string Recordings(string escapedRoom)
+        => $"RECORDINGS room={escapedRoom}";
+
+    /// <summary>RECORDINGS listing: count line then one RECORDING_ROW per
+    /// recording (own verb so a stateless parser can tell rows from the
+    /// RECORDING broadcast, mirroring INVITES/INVITE). ended_ms=0 while
+    /// still recording; publisher is the URL-escaped name#discrim label.</summary>
     public static string RecordingsCount(int count)
         => $"RECORDINGS count={count}";
 
     public static string RecordingRow(long recId, string escapedRoom, string escapedPublisher,
         long startedMs, long endedMs, long sizeBytes, string state)
-        => $"RECORDING rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state}";
+        => $"RECORDING_ROW rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state}";
 
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>

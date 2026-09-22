@@ -49,6 +49,11 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("inviteList").GetString(), SfuLines.InviteList());
         Assert.Equal(lines.GetProperty("inviteRevoke").GetString(), SfuLines.InviteRevoke("inv_abc123"));
         Assert.Equal(lines.GetProperty("sessionRevoke").GetString(), SfuLines.SessionRevoke("ses_abc123def456"));
+
+        // Recording client verbs (m4-vod-selfhost_20260922).
+        Assert.Equal(lines.GetProperty("recordStart").GetString(), SfuLines.RecordStart(3));
+        Assert.Equal(lines.GetProperty("recordStop").GetString(), SfuLines.RecordStop(3));
+        Assert.Equal(lines.GetProperty("recordings").GetString(), SfuLines.Recordings("general"));
     }
 
     [Fact]
@@ -91,6 +96,15 @@ public class GoldenTranscriptTests
             SfuLines.Joined("bob", 2, "5678"));
         Assert.Equal(serverLines.GetProperty("msgUser").GetString(),
             SfuLines.Chat("alice", 1789999999000, "hello world", 1));
+
+        // Recording server lines (m4-vod-selfhost_20260922).
+        Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),
+            SfuLines.Recording(1, 3, "started"));
+        Assert.Equal(serverLines.GetProperty("recordingStopped").GetString(),
+            SfuLines.Recording(1, 3, "stopped"));
+        Assert.Equal(serverLines.GetProperty("recordingsCount").GetString(), SfuLines.RecordingsCount(1));
+        Assert.Equal(serverLines.GetProperty("recordingRow").GetString(),
+            SfuLines.RecordingRow(1, "general", "rene%231234", 1690000000000, 1690000060000, 58, "completed"));
     }
 
     [Fact]
@@ -143,5 +157,35 @@ public class GoldenTranscriptTests
         var msgUser = ControlLine.Parse(serverLines.GetProperty("msgUser").GetString()!);
         Assert.Equal("MSG", msgUser.Verb);
         Assert.Equal(events.GetProperty("msgUser").GetProperty("user").GetInt64(), long.Parse(msgUser.Args["user"]));
+
+        // Recording events (m4-vod-selfhost_20260922).
+        var recordingStarted = ControlLine.Parse(serverLines.GetProperty("recordingStarted").GetString()!);
+        Assert.Equal("RECORDING", recordingStarted.Verb);
+        Assert.Equal(events.GetProperty("recordingStarted").GetProperty("rec").GetInt64(),
+            long.Parse(recordingStarted.Args["rec"]));
+        Assert.Equal(events.GetProperty("recordingStarted").GetProperty("sid").GetInt64(),
+            long.Parse(recordingStarted.Args["sid"]));
+        Assert.Equal(events.GetProperty("recordingStarted").GetProperty("state").GetString(),
+            recordingStarted.Args["state"]);
+
+        var recordingsCount = ControlLine.Parse(serverLines.GetProperty("recordingsCount").GetString()!);
+        Assert.Equal("RECORDINGS", recordingsCount.Verb);
+        Assert.Equal(events.GetProperty("recordingsCount").GetProperty("count").GetInt64(),
+            long.Parse(recordingsCount.Args["count"]));
+
+        var recordingRow = ControlLine.Parse(serverLines.GetProperty("recordingRow").GetString()!);
+        Assert.Equal("RECORDING_ROW", recordingRow.Verb);
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("room").GetString(),
+            Uri.UnescapeDataString(recordingRow.Args["room"]));
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("publisher").GetString(),
+            Uri.UnescapeDataString(recordingRow.Args["publisher"]));
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("startedMs").GetInt64(),
+            long.Parse(recordingRow.Args["started_ms"]));
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("endedMs").GetInt64(),
+            long.Parse(recordingRow.Args["ended_ms"]));
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("sizeBytes").GetInt64(),
+            long.Parse(recordingRow.Args["size"]));
+        Assert.Equal(events.GetProperty("recordingRow").GetProperty("state").GetString(),
+            recordingRow.Args["state"]);
     }
 }

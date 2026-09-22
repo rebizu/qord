@@ -104,6 +104,18 @@ export const Verbs = {
   config(sid: number, base64: string): string {
     return `CONFIG sid=${sid} data=${base64}`;
   },
+  /** Admin: start recording a published sid (m4-vod-selfhost_20260922). */
+  recordStart(sid: number): string {
+    return `RECORD_START sid=${sid}`;
+  },
+  /** Admin: stop a recording (auto-finalizes on unpublish/disconnect). */
+  recordStop(sid: number): string {
+    return `RECORD_STOP sid=${sid}`;
+  },
+  /** Member-visible listing of a room's recordings. */
+  recordings(room: string): string {
+    return `RECORDINGS room=${encodeURIComponent(room)}`;
+  },
   report(sid: number, loss: number, rttUs: number, bufMs: number): string {
     return `REPORT sid=${sid} loss=${fmt(loss)} rtt=${rttUs} buf=${fmt(bufMs)}`;
   },
@@ -155,6 +167,9 @@ export type ServerEvent =
   | { kind: 'viewers'; sid: number; count: number }
   | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
   | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
+  | { kind: 'recording'; rec: number; sid: number; state: 'started' | 'stopped' }
+  | { kind: 'recordings'; count: number }
+  | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed' }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -273,6 +288,28 @@ export function parseServerLine(line: string): ServerEvent {
         kind: 'speaking',
         name: decodeArg(parsed.args['name'] ?? ''),
         speaking: parsed.args['state'] === 'on',
+      };
+    }
+    case 'RECORDING':
+      return {
+        kind: 'recording',
+        rec: Number(parsed.args['rec'] ?? '0'),
+        sid: Number(parsed.args['sid'] ?? '0'),
+        state: parsed.args['state'] === 'stopped' ? 'stopped' : 'started',
+      };
+    case 'RECORDINGS':
+      return { kind: 'recordings', count: Number(parsed.args['count'] ?? '0') };
+    case 'RECORDING_ROW': {
+      const endedRaw = parsed.args['ended_ms'];
+      return {
+        kind: 'recordingRow',
+        rec: Number(parsed.args['rec'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        publisher: decodeArg(parsed.args['publisher'] ?? ''),
+        startedMs: Number(parsed.args['started_ms'] ?? '0'),
+        endedMs: endedRaw !== undefined ? Number(endedRaw) : 0,
+        sizeBytes: Number(parsed.args['size'] ?? '0'),
+        state: parsed.args['state'] === 'completed' ? 'completed' : 'recording',
       };
     }
     default:
