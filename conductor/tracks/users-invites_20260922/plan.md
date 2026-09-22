@@ -33,17 +33,19 @@ checkpoints, git notes). All paths repo-relative.
   (aaf6fac)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Web client — login, signup, sessions, admin panel
+## Phase 3: Web client — login, signup, sessions, admin panel [checkpoint: b824cea]
 
-- [ ] Task: Failing tests for the framework-free auth-state module (session
-  storage, auto-auth, claim flow)
-- [ ] Task: Login screen — invite entry → inline signup (display name +
+- [x] Task: Failing tests for the framework-free auth-state module (session
+  storage, auto-auth, claim flow) (red commit before 2e05303)
+- [x] Task: Login screen — invite entry → inline signup (display name +
   discriminator reroll); returning users auto-auth from stored session;
-  logout (current device)
-- [ ] Task: Admin invites panel — mint (single/multi-use, optional expiry),
-  list, revoke; UI visible to admin/owner only
-- [ ] Task: Live check — two browsers claim invites, member list shows both
-  identities, chat attribution correct
+  logout (current device) (2e05303, 3492101)
+- [x] Task: Admin invites panel — mint (single/multi-use, optional expiry),
+  list, revoke; UI visible to admin/owner only (3492101)
+- [x] Task: Live check — two browsers claim invites, member list shows both
+  identities, chat attribution correct (b824cea)
+- [x] Task: Refinement — keep resolved identity when session auth lacks room
+  membership (fresh-socket resume; red test + fix) (2ad54de)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate + docs
