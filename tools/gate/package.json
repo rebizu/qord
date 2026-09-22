@@ -1,0 +1,18 @@
+{
+  "name": "@qord/gate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Milestone wire gates — run against a live SFU (m3: node screen sharer + two shaped viewers)",
+  "type": "module",
+  "scripts": {
+    "m3": "esbuild m3_screen.ts --bundle --platform=node --format=cjs --outfile=m3_screen.cjs --log-level=warning && node m3_screen.cjs"
+  },
+  "dependencies": {
+    "@qord/protocol": "workspace:*",
+    "@qord/qov": "workspace:*",
+    "@qord/voice": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
