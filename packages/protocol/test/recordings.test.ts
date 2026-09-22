@@ -22,7 +22,7 @@ function check(cond: boolean, label: string): void {
 /** Minimal fetch stub: scripted Range GETs + one HEAD with content-length. */
 function fetchStub(totalSize: number, data: Uint8Array): { fetch: typeof fetch; ranges: string[] } {
   const ranges: string[] = [];
-  const stub = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const stub = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const range = new Headers(init?.headers).get('range');
     if (range === null) {
       // HEAD: expose the total size
