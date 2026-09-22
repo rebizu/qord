@@ -27,14 +27,14 @@ checkpoints, git notes). All paths repo-relative. Depends on
   golden suite **in the same commit** (08ec4bb)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: HTTP serving + retention (C#)
+## Phase 3: HTTP serving + retention (C#) [checkpoint: 7a2667c]
 
 - [x] Task: Write failing xUnit tests — `GET /recordings/{id}?token=` (valid
   member session → 200/partial, non-member → 403, bad token → 403, unknown
   id → 404), `Range: bytes=a-b` → 206 + correct bytes, retention sweeper
   (expired → file+row gone, active untouched, cap-edge cases) (26cd454)
 - [x] Task: Implement range endpoint + background retention sweeper to green (7a2667c)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Client — recordings panel, scrub player, clip cutter
 
