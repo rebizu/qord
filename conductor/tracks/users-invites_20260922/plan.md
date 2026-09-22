@@ -17,7 +17,7 @@ checkpoints, git notes). All paths repo-relative.
   sessions/bootstrap (c8369bf)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity
+## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity [checkpoint: aaf6fac]
 
 - [x] Task: Write failing xUnit loopback tests — pin wire grammar with
   fixtures: `CLAIM` (invite → account + session, discriminator auto-assign +
