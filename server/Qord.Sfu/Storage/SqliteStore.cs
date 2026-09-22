@@ -82,6 +82,19 @@ public sealed class QordDb
             created_ms INTEGER NOT NULL,
             PRIMARY KEY (user_id, room)
         );
+
+        -- External provider identities (oidc-signup_20260922): OIDC sign-in
+        -- links a (provider, provider_uid) pair to an account; email is the
+        -- verified address at link time.
+        CREATE TABLE IF NOT EXISTS identities (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider     TEXT    NOT NULL,
+            provider_uid TEXT    NOT NULL,
+            email        TEXT,
+            user_id      INTEGER NOT NULL REFERENCES users(id),
+            created_ms   INTEGER NOT NULL,
+            UNIQUE (provider, provider_uid)
+        );
         """;
 
     private const string MessagesSenderUidMigration =

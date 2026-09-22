@@ -121,6 +121,17 @@ public sealed class SqliteUserStore
             $"{SelectUser} WHERE name = @name AND discrim = @discriminator",
             new { name, discriminator });
     }
+
+    /// <summary>Looks an account up by its email address (OIDC linking:
+    /// only verified provider emails reach this lookup); exact match.</summary>
+    public QordUser? FindByEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return null;
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<QordUser>(
+            $"{SelectUser} WHERE email = @email", new { email });
+    }
 }
 
 /// <summary>Dapper-backed session store. A user holds one session per device;
@@ -275,6 +286,57 @@ public sealed class SqliteBootstrapStore
     }
 }
 
+/// <summary>An external provider identity linked to an account
+/// (oidc-signup_20260922): (provider, provider_uid) is the unique pair.</summary>
+public sealed record QordIdentity(long Id, string Provider, string ProviderUid, string? Email, long UserId, long CreatedMs);
+
+/// <summary>Dapper-backed provider-identity store. An account may hold
+/// several links (multiple providers, or several uids at one provider);
+/// each (provider, provider_uid) pair resolves to at most one account.</summary>
+public sealed class SqliteIdentityStore
+{
+    private const string SelectIdentity =
+        """
+        SELECT id AS Id, provider AS Provider, provider_uid AS ProviderUid,
+               email AS Email, user_id AS UserId, created_ms AS CreatedMs
+        FROM identities
+        """;
+
+    private readonly QordDb _db;
+
+    public SqliteIdentityStore(string dbPath) => _db = new QordDb(dbPath);
+
+    public SqliteIdentityStore(QordDb db) => _db = db;
+
+    /// <summary>Links a provider identity to an account. The UNIQUE
+    /// (provider, provider_uid) constraint surfaces as SqliteException on a
+    /// resolve/link race — call sites resolve first and treat the violation
+    /// as already-linked.</summary>
+    public QordIdentity Link(string provider, string providerUid, string? email, long userId)
+    {
+        using var connection = _db.OpenConnection();
+        var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var id = connection.QuerySingle<long>(
+            """
+            INSERT INTO identities (provider, provider_uid, email, user_id, created_ms)
+            VALUES (@provider, @providerUid, @email, @userId, @createdMs);
+            SELECT last_insert_rowid()
+            """,
+            new { provider, providerUid, email, userId, createdMs });
+        return new QordIdentity(id, provider, providerUid, email, userId, createdMs);
+    }
+
+    /// <summary>Resolves a provider identity to its row, or null when that
+    /// provider uid has never signed in.</summary>
+    public QordIdentity? Resolve(string provider, string providerUid)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<QordIdentity>(
+            $"{SelectIdentity} WHERE provider = @provider AND provider_uid = @providerUid",
+            new { provider, providerUid });
+    }
+}
+
 /// <summary>The identity stores sharing one SQLite file, composed once and
 /// threaded through SfuApp into every session.</summary>
 public sealed class IdentityStores
@@ -283,19 +345,23 @@ public sealed class IdentityStores
     public SqliteSessionStore Sessions { get; }
     public SqliteInviteStore Invites { get; }
     public SqliteBootstrapStore Bootstrap { get; }
+    public SqliteIdentityStore Identities { get; }
 
     public IdentityStores(string dbPath)
         : this(new SqliteUserStore(dbPath), new SqliteSessionStore(dbPath),
-              new SqliteInviteStore(dbPath), new SqliteBootstrapStore(dbPath))
+              new SqliteInviteStore(dbPath), new SqliteBootstrapStore(dbPath),
+              new SqliteIdentityStore(dbPath))
     {
     }
 
     public IdentityStores(SqliteUserStore users, SqliteSessionStore sessions,
-        SqliteInviteStore invites, SqliteBootstrapStore bootstrap)
+        SqliteInviteStore invites, SqliteBootstrapStore bootstrap,
+        SqliteIdentityStore identities)
     {
         Users = users;
         Sessions = sessions;
         Invites = invites;
         Bootstrap = bootstrap;
+        Identities = identities;
     }
 }
