@@ -1,20 +1,16 @@
-Task: Phase 4 — client UI to green + live check (m4-vod-selfhost_20260922)
+Phase 4 verification report (m4-vod-selfhost_20260922)
 
-Review-driven fixes from the live pass:
-- HttpRangeDataSource: bind native fetch at construction ('Illegal
-  invocation' when a bare fetch reference sits on a class field — node
-  tests could not catch this, undici ignores the receiver).
-- init() HEAD->405 fallback via bytes=0-0 GET + Content-Range total
-  (minimal APIs do not map HEAD); lastProbe diagnostics on the instance;
-  new node test for the fallback.
-- Recordings.svelte error surfaces the probe diagnostics.
+Automated: dotnet 152/152; protocol node suites 106 checks green
+(HttpRangeDataSource HEAD-fallback case added); pnpm -r build clean.
+M4 gate tool: 19/19 GREEN live (node-encoded stream -> SFU recording ->
+HTTP fetch -> TS decode/scrub/clip).
 
-Live check (real browser + node publisher, not two browsers — the
-publisher side is scripted by tools/gate/m4_record.ts): invite claim ->
-RECORDINGS panel lists the recording -> player opens -> canvas paints
-the decoded 160x120 frame (19198/19200 non-black px) -> scrub to 12/12
-decodes a different frame -> cut & download produced 'clip cut: 83787
-bytes, keyframe-aligned'. Screenshot verified.
+Live browser pass (in-app browser against the running server): invite
+claim, recordings panel listing, replay player canvas painting decoded
+frames (screenshot verified), scrub 1->12 with pixel deltas, clip cut
+downloaded (83,787 bytes, keyframe-aligned). Found & fixed live: fetch
+receiver binding ('Illegal invocation'), HEAD not mapped (405) ->
+server MapMethods + client ranged-GET fallback.
 
-Suites: protocol 106 checks green (HEAD-fallback case added), web build
-clean, dotnet 152/152.
+User confirmation: not received (autonomous run); automated + live
+gates green.
