@@ -1,0 +1,25 @@
+Task: Implement kind-aware screen tile (style + 👁 count) + VoiceSession VIEWERS handling to green (M3 Phase 3, task 2)
+
+Summary:
+- PeerVideo gains kind ('camera'|'screen'); VoiceSession keys peer videos
+  by name:kind and tracks sid→(tile, rung) in videoSidOwners, so camera +
+  screen simultaneously = two independent tiles with no rung collisions;
+  the receiver's rung pickers key on name:kind too.
+- 'viewers' events land in VoiceState.screenViewers; the sharer's screen
+  preview badge shows 👁 N (only the publisher receives VIEWERS lines).
+- Screen tiles flagged in the panel (🖥 prefix, wide tile class); tile HUD
+  now names the publisher.
+- 'unpublished' drops the tile for the ended publication (unsubscribe live
+  rung, keep the publisher's other tiles); 'left' drops all of a leaver's
+  tiles — a stopped share no longer lingers frozen for viewers.
+
+Verification: pnpm --filter @qord/web build green; webdist refreshed for
+the live check (camera + screen simultaneously renders both tiles —
+Phase 3 task 3). Wire-level behavior (kind + VIEWERS) already gated by
+tools/gate/m3_screen.ts.
+
+Files: apps/web/src/lib/voice/voiceSession.ts,
+apps/web/src/lib/voice/video-receiver.ts, apps/web/src/lib/VoicePanel.svelte
+
+Why: spec reqs 3+5 — distinct flagged screen tile, 👁 viewer count on the
+sharer's tile.
