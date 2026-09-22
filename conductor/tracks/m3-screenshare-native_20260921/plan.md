@@ -52,3 +52,6 @@ checkpoints, git notes). All paths repo-relative.
   captures, PTT hotkey holds PTT, tray present (xvfb where needed);
   Win/macOS manual checklist documented
 - [x] Task: Phase Verification & Checkpoint — M3 gate, stop for review
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (79b0f68)
