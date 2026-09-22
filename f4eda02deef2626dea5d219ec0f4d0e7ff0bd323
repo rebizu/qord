@@ -1,0 +1,6 @@
+Fix: size peer tile canvas to the decoded frame (putImageData clips to
+the bitmap; default 300×150 showed a 1080p screen's top-left corner).
+
+Found during the Phase 3 live check: camera + screen simultaneously DID
+render two kind-aware tiles (screenshot) — the tile split, flags and HUD
+badges worked; only the canvas sizing was wrong.
