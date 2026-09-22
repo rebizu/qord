@@ -1,0 +1,26 @@
+Task: Implement kind on Publication + VIEWERS relay to green (M3 Phase 1, task 2)
+
+Summary: kind=screen flows end to end on the C# side.
+- Publication gains Kind (const ScreenKind='screen'); Room.Publish validates
+  (video-only, known kinds) and stores it; PublicationSnapshot carries Kind.
+- SfuLines: kind= suffix on PUBLISHED/UNPUBLISHED, :kind 5th PUBS entry
+  segment, new VIEWERS sid= count= builder + verb const.
+- WebSocketSession: PUBLISH parses optional kind= and relays it; UNPUBLISH
+  echoes the stored kind; PUBS backfill includes screens.
+- RoomBroadcaster: Subscribed/Unsubscribed events -> VIEWERS to the
+  publisher only, screen publications only (camera M2 wire behavior pinned
+  by existing tests). Room.Remove fires Unsubscribed on implicit
+  unsubscribe-by-disconnect so counts fall to 0.
+
+Correction during task: first cut relayed VIEWERS for camera too and broke
+4 M2 loopback tests (REPORT expected next line); scoped the relay to
+kind=screen per spec req 5 (backwards compatible camera).
+
+Tests: 78/78 xUnit green (5 new ScreenShareLoopbackTests included).
+
+Files: server/Qord.Sfu/Rooms/Room.cs, server/Qord.Sfu/Protocol/SfuVerbs.cs,
+server/Qord.Sfu/Sessions/WebSocketSession.cs,
+server/Qord.Sfu/Sessions/RoomBroadcaster.cs
+
+Why: spec reqs 1+5 — distinct screen tiles need the kind on the wire; the
+👁 N badge needs subscriber-count push to the sharer.
