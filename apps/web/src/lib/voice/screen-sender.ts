@@ -86,7 +86,14 @@ export class ScreenSender {
     const video = document.createElement('video');
     video.srcObject = this.stream;
     video.muted = true;
-    await video.play();
+    video.playsInline = true;
+    // Dimensions come from metadata (not play() resolution), and play() is
+    // fire-and-forget: the element is still detached here and the panel's
+    // preview mount re-requests playback once it is in the document.
+    if (video.readyState < 1) {
+      await new Promise<void>((resolve) => { video.onloadedmetadata = () => resolve(); });
+    }
+    video.play().catch(() => { /* mount-time play() covers it */ });
     this.video = video;
 
     const w = video.videoWidth || 1280;

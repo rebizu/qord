@@ -36,6 +36,9 @@
     if (el) {
       el.style.width = '100%';
       node.replaceChildren(el);
+      // Playback was requested on the detached element; re-request now that
+      // it is in the document (muted → always autoplay-allowed).
+      el.play().catch(() => {});
     }
     return { destroy() { /* video element ownership stays with the sender */ } };
   }
@@ -45,6 +48,7 @@
     if (el) {
       el.style.width = '100%';
       node.replaceChildren(el);
+      el.play().catch(() => {});
     }
     return { destroy() { /* video element ownership stays with the sender */ } };
   }
