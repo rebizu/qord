@@ -1,0 +1,30 @@
+Task: Extend @qord/protocol + golden fixture — kind= builders/parsers, VIEWERS event (M3 Phase 1, task 3)
+
+Summary: the protocol contract moved on both sides plus the fixture in one
+commit (non-negotiable 4).
+- tools/golden/control-transcript.json: lines.publishScreen
+  (PUBLISH 6 video rung=1 kind=screen), serverLines publishedScreen/
+  unpublishedScreen, PUBS gains a dave:6:video:1:screen entry, new viewers
+  event; published/unpublished events carry pubKind (named so because kind
+  is the TS event discriminator).
+- packages/protocol/src/line.ts: Verbs.publish(sid, media, rung?, kind?);
+  PubKind type; PUBS parses the 5th :kind segment; PUBLISHED/UNPUBLISHED
+  parse kind= into pubKind; new viewers event { sid, count }.
+- protocol.test.ts: builder + parser checks; golden buildLine covers
+  publishScreen; golden transcript comparison green.
+- C# GoldenTranscriptTests: new ServerLineBuildersMatchTheGoldenLines fact
+  pins PUBLISHED/UNPUBLISHED/VIEWERS/PUBS builders against the fixture;
+  SfuLines.Publish gained optional rung/kind.
+- drive-by fix (separate commit): packages/voice test used require() and
+  broke tsc --noEmit on a clean tree.
+
+Tests: @qord/protocol GREEN, dotnet 79/79, pnpm -r build clean, npm run
+selftest GREEN.
+
+Files: tools/golden/control-transcript.json,
+packages/protocol/src/line.ts, packages/protocol/test/protocol.test.ts,
+server/Qord.Sfu/Protocol/SfuVerbs.cs,
+server/Qord.Sfu.Tests/GoldenTranscriptTests.cs
+
+Why: wire shapes for M3 must exist identically in TS + C# or drift fails a
+gate, not a call.
