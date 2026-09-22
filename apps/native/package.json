@@ -1,0 +1,17 @@
+{
+  "name": "@qord/native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "qord Electron shell — loads the apps/web build, display-capture plumbing, global PTT hotkey, tray",
+  "main": "out/main.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^33.0.0",
+    "typescript": "^5.3.3"
+  }
+}
