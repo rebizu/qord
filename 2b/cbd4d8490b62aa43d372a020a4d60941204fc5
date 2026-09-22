@@ -1,0 +1,15 @@
+Task: Review Fixes — apply review suggestions (users-invites_20260922)
+
+Principal-engineer review found 2 Medium + 2 Low; all applied:
+1. SqliteException -> ERR (was: UNIQUE claim race aborted the session).
+2. SESSION_REVOKE verb (dual contract: C# + TS + golden fixture same
+   commit); AuthFlow.logoutEverywhere wired to web logout so logout
+   invalidates server-side. Red test SessionRevokeInvalidatesTheSession
+   Everything first.
+3. Dead room-length check removed from bootstrap claim.
+4. Admin invite list refresh event-driven (mint reply -> INVITE_LIST).
+
+Suites: dotnet 108/108, protocol+auth GREEN, pnpm -r build clean.
+Files: WebSocketSession.cs, SfuVerbs.cs, GoldenTranscriptTests.cs,
+IdentityLoopbackTests.cs, line.ts, protocol.test.ts, auth.ts, Chat.svelte,
+Invites.svelte, control-transcript.json, AGENTS.md.
