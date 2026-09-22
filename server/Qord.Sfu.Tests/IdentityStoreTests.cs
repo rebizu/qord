@@ -70,6 +70,18 @@ public class SqliteUserStoreTests : IDisposable
         Assert.Equal("alex@example.com", store.Find(user.Id)!.Email);
     }
 
+    [Fact]
+    public void FindByEmailMatchesOnlyTheExactAddress()
+    {
+        var store = new SqliteUserStore(_dbPath);
+        var withEmail = store.Create("rene", UserRoles.Member, email: "rene@gmail.com");
+        store.Create("alex", UserRoles.Member);
+
+        Assert.Equal(withEmail.Id, store.FindByEmail("rene@gmail.com")!.Id);
+        Assert.Null(store.FindByEmail("nobody@gmail.com"));
+        Assert.Null(store.FindByEmail(""));
+    }
+
     public void Dispose()
     {
         try
