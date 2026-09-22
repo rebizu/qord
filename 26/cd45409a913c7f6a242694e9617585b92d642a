@@ -1,0 +1,13 @@
+Task: Phase 3 — write failing tests (m4-vod-selfhost_20260922)
+
+RecordingHttpTests (5, real-HTTP loopback): room member fetches bytes
+(200, body == file); non-member session 403; missing/bogus token 403;
+unknown id 404; Range bytes=0-9 -> 206 with the exact 10-byte slice.
+RecordingManagerTests gains Find/SweepExpired: sweep(retentionDays, now)
+removes only completed rows with ended_ms older than the cutoff — file
+AND row — leaving fresh-completed and in-progress rows untouched;
+retentionDays=0 keeps everything. Backdating via raw SQL (store-test
+convention).
+
+Red: RecordingManager.Find/SweepExpired do not exist (CS1061) — the API
+the green task adds.
