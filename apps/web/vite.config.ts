@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
-// Dev: /ws proxies to the local SFU so the browser talks to Kestrel.
+// Dev: /ws proxies to the local SFU so the browser talks to Kestrel;
+// /auth forwards the OIDC surface (methods/login/callback) the same way.
 export default defineConfig({
   plugins: [
     svelte({
@@ -17,6 +18,9 @@ export default defineConfig({
       '/ws': {
         target: 'ws://127.0.0.1:8080',
         ws: true,
+      },
+      '/auth': {
+        target: 'http://127.0.0.1:8080',
       },
     },
   },

@@ -105,6 +105,5 @@ async function main(): Promise<number> {
   return failures;
 }
 
-main().then((code) => {
-  if (code > 0) process.exit(code);
-});
+declare const process: { exit(code?: number): never };
+void main().then((code) => process.exit(code));

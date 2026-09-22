@@ -5,7 +5,9 @@
     AuthError,
     awaitIdent,
     browserStore,
+    fetchAuthMethods,
     webSocketFactory,
+    type AuthMethod,
     type Identity,
   } from '@qord/protocol';
 
@@ -29,6 +31,13 @@
   let discrim = $state('');
   let room = $state(localStorage.getItem('qord.room') ?? 'general');
   let error = $state('');
+
+  // Advertised sign-in providers; empty (and the UI unchanged) when the
+  // server runs with Auth:Oidc disabled — the default.
+  let methods = $state<AuthMethod[]>([]);
+  $effect(() => {
+    void fetchAuthMethods(fetch, location.origin).then((found) => (methods = found));
+  });
 
   // Auto-resume: a stored session connects straight into the stored room.
   $effect(() => {
@@ -199,6 +208,10 @@
       <button class="primary" type="submit" disabled={mode === 'claiming'}>
         {mode === 'claiming' ? 'creating account…' : 'claim invite & join'}
       </button>
+
+      {#each methods as method (method.id)}
+        <a class="oidc" href={method.url}>sign in with {method.label}</a>
+      {/each}
     </form>
   {/if}
 </div>
@@ -266,6 +279,20 @@
     margin: 0;
     color: var(--danger);
     font-size: 13px;
+  }
+  .oidc {
+    display: block;
+    text-align: center;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--fg-0);
+    font-size: 13px;
+    text-decoration: none;
+  }
+  .oidc:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .link {
     background: none;

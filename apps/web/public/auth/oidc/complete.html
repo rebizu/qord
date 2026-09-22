@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  OIDC callback target (oidc-signup_20260922): the SFU redirects here with
+  the session token in the URL fragment (#session=ses_…) — fragments never
+  reach server logs. Mirrors captureCallbackSession from @qord/protocol;
+  kept inline because this page ships as a verbatim static asset with no
+  bundle dependency. Stored under the shared qord.session key, the next
+  load of / auto-resumes exactly like an invite-claimed session.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>qord — signing in…</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body { font-family: system-ui, sans-serif; background: #14171c; color: #d6dae0;
+             display: grid; place-items: center; height: 100vh; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <p id="status">signing you in…</p>
+    <script>
+      (function () {
+        var token = (/^#session=(.+)$/.exec(location.hash) || [])[1];
+        if (token && token.startsWith('ses_')) {
+          try {
+            localStorage.setItem('qord.session', token);
+          } catch (e) {
+            document.getElementById('status').textContent =
+              'sign-in failed — session storage is unavailable in this browser.';
+            return;
+          }
+          location.replace('/');
+          return;
+        }
+        document.getElementById('status').textContent =
+          'sign-in failed — no session came back. head back to qord and try again.';
+      })();
+    </script>
+  </body>
+</html>
