@@ -33,8 +33,9 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 - [x] Task: Failing tests for the framework-free auth-methods module
   (discovery of enabled providers, callback session capture) (2e56c35)
-- [ ] Task: Login screen — "Sign in with …" button from advertised methods;
+- [x] Task: Login screen — "Sign in with …" button from advertised methods;
   callback page stores session; disabled default leaves UI unchanged
+  (7d827c8)
 - [ ] Task: Docs — README Google preset (console setup → config snippet),
   real-Google manual checklist (tunnel/local-HTTPS noted)
 - [ ] Task: Gate verification — criteria 1–5 from spec.md incl.
