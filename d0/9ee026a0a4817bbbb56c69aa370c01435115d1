@@ -1,0 +1,14 @@
+Task: Phase 4 — gate verification + docs (users-invites_20260922)
+
+Gate battery: pnpm -r build 0 errors; npm run selftest GREEN; dotnet test
+server/Qord.slnx 107/107; @qord/protocol node suites (protocol + auth)
+GREEN. Acceptance criteria 1-6: covered by IdentityLoopbackTests,
+IdentityStoreTests, golden transcript (both sides) and the live two-browser
+pass (b824cea); restart+session-resume verified live at the phase 2
+checkpoint.
+
+Docs: AGENTS.md gained 'Identity & auth notes'; stale apps/native layout
+line fixed. Deviation: README intentionally deferred — the fresh-eyes
+self-host README is the M4 gate deliverable.
+
+Files: AGENTS.md, conductor plan.
