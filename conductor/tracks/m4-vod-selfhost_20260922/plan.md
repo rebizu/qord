@@ -14,10 +14,10 @@ checkpoints, git notes). All paths repo-relative. Depends on
   finalize mid-write); loopback wire tests: RECORD_START/RECORD_STOP
   admin-gated (member → ERR, no abort), RECORDING broadcasts, RECORDINGS
   room listing, auto-finalize on unpublish/disconnect (9c6782b)
-- [ ] Task: Implement reassembler + RecordingStore (`QORD_RECORDINGS`, sqlite
+- [x] Task: Implement reassembler + RecordingStore (`QORD_RECORDINGS`, sqlite
   migration) + `RECORD_START`/`RECORD_STOP`/`RECORDINGS` verbs + `RECORDING`
-  broadcasts + caps to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  broadcasts + caps to green (cd69e4c)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol — @qord/protocol + golden fixture (dual contract)
 
