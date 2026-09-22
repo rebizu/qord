@@ -128,6 +128,64 @@ export class SpeakingAnnouncer {
 }
 
 /**
+ * Optimize-for-text screen share preset (M3, spec req 2). UI content is
+ * QOV's best case: no motion-grade frame rate needed, but text must stay
+ * readable at the low rung — so the capture cap is high (1920×1080) and
+ * quality sits at 80 with sRGB direct mode in the encoder.
+ */
+export const SCREEN_PRESET = {
+  maxWidth: 1920,
+  maxHeight: 1080,
+  quality: 80,
+  fpsCap: 10,
+  keyframeIntervalMs: 1000,
+} as const;
+
+export interface ScreenRungSpec {
+  rung: 1 | 2;
+  width: number;
+  height: number;
+  quality: number;
+  fpsCap: number;
+  keyframeIntervalMs: number;
+}
+
+/**
+ * Per-rung specs for a screen share of the given capture size: rung 1 is
+ * the capture resolution capped at the preset maximum (aspect kept, so
+ * portrait captures cap on the long axis); rung 2 is a 50% linear scale of
+ * rung 1. Pure arithmetic — the browser-side ScreenSender turns these into
+ * canvases/encoders.
+ */
+export function screenRungSpecs(
+  captureWidth: number,
+  captureHeight: number,
+): [ScreenRungSpec, ScreenRungSpec] {
+  const scale = Math.min(
+    1,
+    SCREEN_PRESET.maxWidth / captureWidth,
+    SCREEN_PRESET.maxHeight / captureHeight,
+  );
+  const w1 = Math.max(1, Math.round(captureWidth * scale));
+  const h1 = Math.max(1, Math.round(captureHeight * scale));
+  const half = (v: number) => Math.max(1, Math.round(v / 2));
+  return [
+    {
+      rung: 1, width: w1, height: h1,
+      quality: SCREEN_PRESET.quality,
+      fpsCap: SCREEN_PRESET.fpsCap,
+      keyframeIntervalMs: SCREEN_PRESET.keyframeIntervalMs,
+    },
+    {
+      rung: 2, width: half(w1), height: half(h1),
+      quality: SCREEN_PRESET.quality,
+      fpsCap: SCREEN_PRESET.fpsCap,
+      keyframeIntervalMs: SCREEN_PRESET.keyframeIntervalMs,
+    },
+  ];
+}
+
+/**
  * Dual-rung simulcast frame router (v1: 2 rungs — native + 160×120 floor,
  * handoff §2 job 2). Each pushed frame fans out to both rungs with
  * independent frameId spaces; a keyframe is forced on the first frame and
