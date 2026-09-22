@@ -1,0 +1,25 @@
+Task: Write failing xUnit tests — kind=screen publish/relay, VIEWERS count (M3 Phase 1, task 1)
+
+Summary: Added ScreenShareLoopbackTests (5 loopback facts) pinning the M3
+screen-share control plane before implementation:
+- ScreenPublishCarriesKindOnPublishedAndPubs: PUBLISH 3 video rung=1
+  kind=screen -> PUBLISHED ... kind=screen to everyone + PUBS backfill entry
+  alice:3:video:1:screen for late joiners.
+- CameraPublishStaysKindLess: no kind= suffix anywhere for camera publishes
+  (backwards compatible).
+- UnknownKindIsRejectedWithoutKillingTheSession: kind=hologram and audio
+  kind=screen are ERRs; session stays usable.
+- ViewersCountRelayedToThePublisherOnSubscribeAndUnsubscribe: VIEWERS sid=3
+  count=1/2/1 relayed only to the publisher.
+- ViewerDisconnectDecrementsTheCount: dropping viewer -> LEFT + VIEWERS
+  count=0 (order-agnostic assert).
+
+RED confirmed: 4 failed, 1 passed (camera kind-less passes trivially —
+regression guard). Style mirrors VideoControlLoopbackTests (SfuHost
+loopback, WsReader line queue, dispose guard added).
+
+Files: server/Qord.Sfu.Tests/ScreenShareLoopbackTests.cs (new)
+
+Why: handoff §5 M3 gate needs kind-aware publications and a sharer-side
+viewer count; protocol contract lives twice, so the wire shapes pinned here
+are the ones the TS mirror + golden fixture must match in task 3.
