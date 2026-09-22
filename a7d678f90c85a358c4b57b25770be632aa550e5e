@@ -1,0 +1,22 @@
+Task: Share flow in VoiceSession + VoicePanel — share/stop-sharing control (sharer-only), camera independent (M3 Phase 2, task 3)
+
+Summary:
+- VoiceSession: screenShareOn() publishes rung1+rung2 as kind=screen via
+  publishMedia(media, rung, kind) (Verbs.publish now carries the 4th arg);
+  publishedScreenSids tracked separately from publishedVideoSids so camera
+  on/off and screen on/off never touch each other's sids (spec req 3).
+  ScreenSender wired with onEnded -> screenShareOff() so the browser
+  picker's Stop-sharing bar unpublishes cleanly. leave() stops the share
+  first (unpublish while the socket is open). VoiceState.screenOn + local
+  preview accessor.
+- VoicePanel: share screen / stop sharing button (only exists in the
+  sharer's own panel — spec req 4, no remote stop), screen preview tile
+  (wider, 🖥 flag), refresh effect untouched.
+
+Verification: pnpm --filter @qord/web build green; the full share loop
+wire-verifies in Phase 3's gate + live check.
+
+Files: apps/web/src/lib/voice/voiceSession.ts, apps/web/src/lib/VoicePanel.svelte
+
+Why: spec reqs 1+3+4 — share flow control, simultaneous camera+screen,
+sharer-only stop.
