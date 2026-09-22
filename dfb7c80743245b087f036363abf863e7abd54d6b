@@ -1,0 +1,22 @@
+Task: Global PTT hotkey (globalShortcut → IPC → renderer PTT hold) + tray (join/quit) + preload bridge (M3 Phase 4, task 3)
+
+Summary:
+- shortcuts.ts: global accelerator (default CommandOrControl+Shift+Space,
+  QORD_PTT_KEY env override) toggles a held state pushed to all windows
+  over 'qord:ptt' IPC; qord:ptt-state handle for post-reload resync.
+  Design note: globalShortcut cannot deliver key-up, so the GLOBAL hotkey
+  is push-toggle; true hold semantics stay in-window (keydown/keyup on the
+  configured pttKey, added in VoicePanel, guarded against typing targets).
+- preload.ts: contextBridge window.qord { platform, onPtt(cb) → off } —
+  typed in apps/web/src/lib/qord.d.ts, optional everywhere.
+- VoicePanel: combines keyHeld + shellHeld into session.setPttHeld in one
+  ; cleanup resets on destroy.
+- Tray: generated 16×16 qord tile, menu join (show/focus) + quit
+  (unregisters shortcuts); window-all-closed keeps the app in the tray.
+
+Files: apps/native/src/{shortcuts,preload}.ts (new), main.ts, apps/web
+VoicePanel.svelte + qord.d.ts (new).
+
+Why: spec req 6 — global PTT hotkey via globalShortcut forwarded to the
+renderer via IPC; tray with join/quit; gate 4 'PTT hotkey holds PTT' is
+in-window hold + global toggle.
