@@ -53,6 +53,36 @@ function main(): number {
   check(Verbs.presence(true, false) === 'PRESENCE muted=true deafened=false', 'presence builder');
   check(Verbs.speaking(true) === 'SPEAKING state=on', 'speaking builder');
   check(Verbs.token('vc:general') === 'TOKEN room=vc%3Ageneral', 'token builder');
+  check(Verbs.claim('inv_x', 'rene', 'general') === 'CLAIM invite=inv_x name=rene room=general',
+    'claim builder (auto discriminator)');
+  check(Verbs.claim('inv_x', 'rene', 'general', '1234') === 'CLAIM invite=inv_x name=rene room=general discrim=1234',
+    'claim builder with discriminator');
+  check(Verbs.inviteMint('gaming', 1) === 'INVITE_MINT room=gaming uses=1', 'inviteMint builder');
+  check(Verbs.inviteMint('gaming', 2, 9999999999999) === 'INVITE_MINT room=gaming uses=2 expires_ms=9999999999999',
+    'inviteMint builder with expiry');
+  check(Verbs.inviteList() === 'INVITE_LIST', 'inviteList builder');
+  check(Verbs.inviteRevoke('inv_x') === 'INVITE_REVOKE token=inv_x', 'inviteRevoke builder');
+
+  // --- identity server events (users-invites_20260922)
+  const claimed = parseServerLine('CLAIMED user=1 name=rene discrim=1234 role=member session=ses_x');
+  check(claimed.kind === 'claimed' && claimed.user === 1 && claimed.name === 'rene'
+    && claimed.discrim === '1234' && claimed.role === 'member' && claimed.session === 'ses_x',
+    'parse CLAIMED');
+  const ident = parseServerLine('IDENT user=2 name=opa discrim=4321 role=owner');
+  check(ident.kind === 'ident' && ident.role === 'owner' && ident.user === 2, 'parse IDENT');
+  const joinedId = parseServerLine('JOINED name=bob user=2 discrim=5678');
+  check(joinedId.kind === 'joined' && joinedId.user === 2 && joinedId.discrim === '5678',
+    'parse JOINED with identity');
+  const anonJoined = parseServerLine('JOINED name=bob');
+  check(anonJoined.kind === 'joined' && anonJoined.user === undefined, 'parse anonymous JOINED has no user');
+  const invites = parseServerLine('INVITES count=3');
+  check(invites.kind === 'invites' && invites.count === 3, 'parse INVITES header');
+  const invite = parseServerLine('INVITE token=inv_x room=gaming max_uses=2 uses=1');
+  check(invite.kind === 'invite' && invite.expiresMs === null && invite.revoked === false,
+    'parse INVITE without expiry');
+  const inviteExp = parseServerLine('INVITE token=inv_x room=gaming max_uses=2 uses=0 expires_ms=5 revoked=true');
+  check(inviteExp.kind === 'invite' && inviteExp.expiresMs === 5 && inviteExp.revoked === true,
+    'parse INVITE with expiry + revoked');
 
   // --- server events
   check(parseServerLine('OK').kind === 'ok', 'parse OK');
@@ -175,6 +205,10 @@ function buildLine(label: string): string {
     case 'presence': return Verbs.presence(true, false);
     case 'speaking': return Verbs.speaking(true);
     case 'token': return Verbs.token('vc:general');
+    case 'claim': return Verbs.claim('inv_abc123', 'rene', 'general', '1234');
+    case 'inviteMint': return Verbs.inviteMint('gaming', 2, 9999999999999);
+    case 'inviteList': return Verbs.inviteList();
+    case 'inviteRevoke': return Verbs.inviteRevoke('inv_abc123');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

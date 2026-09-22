@@ -57,6 +57,25 @@ export const Verbs = {
   auth(token: string): string {
     return `AUTH ${token}`;
   },
+  /** Claim an invite (or the bootstrap token) into an account; the optional
+   * discriminator lets the client reroll pre-commit — taken pairs ERR and do
+   * not burn the invite. */
+  claim(invite: string, name: string, room: string, discrim?: string): string {
+    let line = `CLAIM invite=${invite} name=${encodeURIComponent(name)} room=${encodeURIComponent(room)}`;
+    if (discrim !== undefined) line += ` discrim=${discrim}`;
+    return line;
+  },
+  inviteMint(room: string, uses: number, expiresMs?: number): string {
+    let line = `INVITE_MINT room=${encodeURIComponent(room)} uses=${uses}`;
+    if (expiresMs !== undefined) line += ` expires_ms=${expiresMs}`;
+    return line;
+  },
+  inviteList(): string {
+    return 'INVITE_LIST';
+  },
+  inviteRevoke(token: string): string {
+    return `INVITE_REVOKE token=${token}`;
+  },
   publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== undefined) line += ` rung=${rung}`;
@@ -107,13 +126,17 @@ export const Verbs = {
 /** Sharing kind of a publication; null = camera default (M3 screens). */
 export type PubKind = 'screen' | null;
 
-/** Server → client event lines, parsed into typed shapes. */
+/** Account role on IDENT/CLAIMED lines. */
+export type UserRole = 'owner' | 'admin' | 'member';
+
+/** Server → client event lines, parsed into typed shapes. Identity fields
+ * (`user`/`discrim`) are present only for claimed accounts. */
 export type ServerEvent =
   | { kind: 'ok' }
   | { kind: 'err'; reason: string }
-  | { kind: 'joined'; name: string }
-  | { kind: 'left'; name: string }
-  | { kind: 'msg'; from: string; tsMs: number; text: string }
+  | { kind: 'joined'; name: string; user?: number; discrim?: string }
+  | { kind: 'left'; name: string; user?: number; discrim?: string }
+  | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number }
   | { kind: 'members'; names: string[] }
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
@@ -121,6 +144,10 @@ export type ServerEvent =
   | { kind: 'keyframe'; sid: number; frameId: number }
   | { kind: 'config'; sid: number; base64: string }
   | { kind: 'token'; token: string }
+  | { kind: 'claimed'; user: number; name: string; discrim: string; role: UserRole; session: string }
+  | { kind: 'ident'; user: number; name: string; discrim: string; role: UserRole }
+  | { kind: 'invites'; count: number }
+  | { kind: 'invite'; token: string; room: string; maxUses: number; uses: number; expiresMs: number | null; revoked: boolean }
   | { kind: 'viewers'; sid: number; count: number }
   | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
   | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
@@ -134,14 +161,46 @@ export function parseServerLine(line: string): ServerEvent {
     case 'ERR':
       return { kind: 'err', reason: decodeArg(parsed.args['reason']) };
     case 'JOINED':
-      return { kind: 'joined', name: decodeArg(parsed.args['name'] ?? '') };
-    case 'LEFT':
-      return { kind: 'left', name: decodeArg(parsed.args['name'] ?? '') };
+    case 'LEFT': {
+      const userRaw = parsed.args['user'];
+      const user = userRaw !== undefined ? Number(userRaw) : undefined;
+      const discrim = parsed.args['discrim'];
+      const name = decodeArg(parsed.args['name'] ?? '');
+      return parsed.verb === 'JOINED'
+        ? { kind: 'joined', name, user, discrim }
+        : { kind: 'left', name, user, discrim };
+    }
     case 'MSG': {
       const from = decodeArg(parsed.args['from'] ?? '');
       const tsMs = Number(parsed.args['ts'] ?? '0');
       const text = decodeArg(parsed.args['text'] ?? '');
-      return { kind: 'msg', from, tsMs, text };
+      const userRaw = parsed.args['user'];
+      const user = userRaw !== undefined ? Number(userRaw) : undefined;
+      return { kind: 'msg', from, tsMs, text, user };
+    }
+    case 'CLAIMED':
+    case 'IDENT': {
+      const user = Number(parsed.args['user'] ?? '0');
+      const name = decodeArg(parsed.args['name'] ?? '');
+      const discrim = parsed.args['discrim'] ?? '';
+      const role = (parsed.args['role'] ?? 'member') as UserRole;
+      if (parsed.verb === 'CLAIMED')
+        return { kind: 'claimed', user, name, discrim, role, session: parsed.args['session'] ?? '' };
+      return { kind: 'ident', user, name, discrim, role };
+    }
+    case 'INVITES':
+      return { kind: 'invites', count: Number(parsed.args['count'] ?? '0') };
+    case 'INVITE': {
+      const expiresRaw = parsed.args['expires_ms'];
+      return {
+        kind: 'invite',
+        token: parsed.args['token'] ?? '',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        maxUses: Number(parsed.args['max_uses'] ?? '0'),
+        uses: Number(parsed.args['uses'] ?? '0'),
+        expiresMs: expiresRaw !== undefined ? Number(expiresRaw) : null,
+        revoked: parsed.args['revoked'] === 'true',
+      };
     }
     case 'MEMBERS': {
       const raw = parsed.args['names'] ?? '';

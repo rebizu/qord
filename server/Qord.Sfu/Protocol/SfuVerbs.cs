@@ -97,6 +97,20 @@ public static class SfuLines
 
     public static string Auth(string token) => $"AUTH {token}";
 
+    // Client→server identity builders (kept for golden-transcript symmetry
+    // with @qord/protocol; the server parses, never builds, these).
+    public static string Claim(string invite, string name, string room, string? discriminator = null)
+        => $"CLAIM invite={invite} name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}"
+           + (discriminator is null ? "" : $" discrim={discriminator}");
+
+    public static string InviteMint(string room, long uses, long? expiresMs = null)
+        => $"INVITE_MINT room={Uri.EscapeDataString(room)} uses={uses}"
+           + (expiresMs is null ? "" : $" expires_ms={expiresMs}");
+
+    public static string InviteList() => "INVITE_LIST";
+
+    public static string InviteRevoke(string token) => $"INVITE_REVOKE token={token}";
+
     public static string Publish(byte sid, SfuMedia media, int? rung = null, string? kind = null)
         => $"PUBLISH {sid} {MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";
 

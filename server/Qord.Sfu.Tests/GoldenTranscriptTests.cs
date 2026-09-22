@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Xunit;
 using Qord.Sfu.Protocol;
+using Qord.Sfu.Storage;
 
 namespace Qord.Sfu.Tests;
 
@@ -38,6 +39,15 @@ public class GoldenTranscriptTests
             msgEvent.GetProperty("tsMs").GetInt64(),
             msgEvent.GetProperty("text").GetString()!));
         Assert.Equal(lines.GetProperty("bye").GetString(), SfuLines.Bye());
+
+        // Identity verbs (users-invites_20260922) — builders must match the
+        // fixture exactly, same commit as the TS side and this fixture.
+        Assert.Equal(lines.GetProperty("claim").GetString(),
+            SfuLines.Claim("inv_abc123", "rene", "general", "1234"));
+        Assert.Equal(lines.GetProperty("inviteMint").GetString(),
+            SfuLines.InviteMint("gaming", 2, 9999999999999));
+        Assert.Equal(lines.GetProperty("inviteList").GetString(), SfuLines.InviteList());
+        Assert.Equal(lines.GetProperty("inviteRevoke").GetString(), SfuLines.InviteRevoke("inv_abc123"));
     }
 
     [Fact]
@@ -62,6 +72,24 @@ public class GoldenTranscriptTests
             ("carol", 5, SfuMedia.Video, 2, null),
             ("dave", 6, SfuMedia.Video, 1, "screen"),
         }));
+
+        // Identity server lines (users-invites_20260922).
+        Assert.Equal(serverLines.GetProperty("claimed").GetString(),
+            SfuLines.Claimed(1, "rene", "1234", UserRoles.Member, "ses_abc123def456"));
+        Assert.Equal(serverLines.GetProperty("ident").GetString(),
+            SfuLines.Ident(1, "rene", "1234", UserRoles.Member));
+        Assert.Equal(serverLines.GetProperty("invites").GetString(), SfuLines.Invites(1));
+        Assert.Equal(serverLines.GetProperty("invite").GetString(),
+            SfuLines.Invite("inv_abc123", "gaming", 2, 0, 9999999999999));
+        // No-expiry and revoked shapes stay grammatical.
+        Assert.Equal("INVITE token=inv_x room=gaming max_uses=-1 uses=0",
+            SfuLines.Invite("inv_x", "gaming", -1, 0));
+        Assert.Equal("INVITE token=inv_x room=gaming max_uses=1 uses=1 revoked=true",
+            SfuLines.Invite("inv_x", "gaming", 1, 1, revoked: true));
+        Assert.Equal(serverLines.GetProperty("joinedIdentity").GetString(),
+            SfuLines.Joined("bob", 2, "5678"));
+        Assert.Equal(serverLines.GetProperty("msgUser").GetString(),
+            SfuLines.Chat("alice", 1789999999000, "hello world", 1));
     }
 
     [Fact]
@@ -96,5 +124,23 @@ public class GoldenTranscriptTests
         Assert.Equal("VIEWERS", viewers.Verb);
         Assert.Equal(events.GetProperty("viewers").GetProperty("sid").GetInt64(), long.Parse(viewers.Args["sid"]));
         Assert.Equal(events.GetProperty("viewers").GetProperty("count").GetInt64(), long.Parse(viewers.Args["count"]));
+
+        var claimed = ControlLine.Parse(serverLines.GetProperty("claimed").GetString()!);
+        Assert.Equal("CLAIMED", claimed.Verb);
+        Assert.Equal(events.GetProperty("claimed").GetProperty("user").GetInt64(), long.Parse(claimed.Args["user"]));
+        Assert.Equal(events.GetProperty("claimed").GetProperty("discrim").GetString(), claimed.Args["discrim"]);
+        Assert.Equal(events.GetProperty("claimed").GetProperty("role").GetString(), claimed.Args["role"]);
+        Assert.Equal(events.GetProperty("claimed").GetProperty("session").GetString(), claimed.Args["session"]);
+
+        var joinedIdentity = ControlLine.Parse(serverLines.GetProperty("joinedIdentity").GetString()!);
+        Assert.Equal("JOINED", joinedIdentity.Verb);
+        Assert.Equal(events.GetProperty("joinedIdentity").GetProperty("user").GetInt64(),
+            long.Parse(joinedIdentity.Args["user"]));
+        Assert.Equal(events.GetProperty("joinedIdentity").GetProperty("discrim").GetString(),
+            joinedIdentity.Args["discrim"]);
+
+        var msgUser = ControlLine.Parse(serverLines.GetProperty("msgUser").GetString()!);
+        Assert.Equal("MSG", msgUser.Verb);
+        Assert.Equal(events.GetProperty("msgUser").GetProperty("user").GetInt64(), long.Parse(msgUser.Args["user"]));
     }
 }
