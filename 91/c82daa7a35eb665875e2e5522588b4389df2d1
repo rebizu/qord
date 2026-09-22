@@ -1,0 +1,17 @@
+Task: Phase 4 — client UI + live gate (m4-vod-selfhost_20260922)
+
+- Recordings.svelte: member-visible panel (collector folds the listing;
+  refreshes on RECORDING broadcasts), admin record controls (sid input,
+  rec/stop), replay player (HttpRangeDataSource -> QovStreamingDecoder,
+  canvas via header dims + putImageData, frame scrub + paced play),
+  clip cutter (clipByteRange -> header+slice blob -> .qov download).
+- Chat.svelte: RECORDING events drive a '● REC' header badge; panel
+  mounted for all members.
+- protocol recordings.ts: clipByteRange now returns headerSize — real
+  QOV v3 headers are 32 bytes, not 24 (found by the gate: truncated
+  clip header parsed garbage quant fields). Canvas sizing uses the
+  decoder header (QovFrame carries pixels only).
+- tools/gate/m4_record.ts: node publisher (QovEncoder+QovStreamSender,
+  12 real frames) + owner recorder; fetches the recording over HTTP and
+  decodes/scrubs/clips with the TS decoder. 19/19 checks GREEN live:
+  M4 GATE GREEN.
