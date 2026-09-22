@@ -1,13 +1,16 @@
-Task: Phase 3 — docs (oidc-signup_20260922)
+Phase 3 / gate verification report (oidc-signup_20260922)
 
-README.md (first in repo; the full fresh-eyes rewrite remains the M4
-gate deliverable): quickstart (webdist + dotnet run), auth model
-(invites-only room access, bootstrap owner, sessions), Google preset —
-console setup (Web application client, redirect URI
-https://host/auth/oidc/callback), appsettings.json + env-var config
-snippet, off-unless-valid rule, verified-email linking semantics,
-owner-run real-Google checklist (7 boxes incl. disabled-fallback and
-invite-still-required), HTTPS/tunnel note (Host-header-derived
-redirect_uri; non-localhost needs TLS).
+Automated (executed at the gate, all green): pnpm -r build 0 errors;
+npm run selftest SELF-TEST GREEN; dotnet test server/Qord.slnx 131/131;
+@qord/protocol node suites 83 checks green. Spec criteria 1-5 covered
+as recorded in plan.md (gate task); golden transcript untouched (no WS
+verbs changed).
 
-Files: README.md.
+Manual live verification steps presented to owner (build + webdist +
+dotnet run; off-by-default UI identical + /auth/methods empty; Google
+on -> button -> consent -> signed in as name#1234; relogin same
+account; room join still requires invite; Enabled=false kill switch).
+The real-Google live pass remains owner-run per the README checklist.
+
+User confirmation: YES (gate checkpoint approved 2026-09-22; track
+finalized).
