@@ -1,0 +1,20 @@
+Task: Phase 4 — client UI to green + live check (m4-vod-selfhost_20260922)
+
+Review-driven fixes from the live pass:
+- HttpRangeDataSource: bind native fetch at construction ('Illegal
+  invocation' when a bare fetch reference sits on a class field — node
+  tests could not catch this, undici ignores the receiver).
+- init() HEAD->405 fallback via bytes=0-0 GET + Content-Range total
+  (minimal APIs do not map HEAD); lastProbe diagnostics on the instance;
+  new node test for the fallback.
+- Recordings.svelte error surfaces the probe diagnostics.
+
+Live check (real browser + node publisher, not two browsers — the
+publisher side is scripted by tools/gate/m4_record.ts): invite claim ->
+RECORDINGS panel lists the recording -> player opens -> canvas paints
+the decoded 160x120 frame (19198/19200 non-black px) -> scrub to 12/12
+decodes a different frame -> cut & download produced 'clip cut: 83787
+bytes, keyframe-aligned'. Screenshot verified.
+
+Suites: protocol 106 checks green (HEAD-fallback case added), web build
+clean, dotnet 152/152.
