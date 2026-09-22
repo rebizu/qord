@@ -1,0 +1,17 @@
+Task: Phase 3 — gate verification (oidc-signup_20260922)
+
+Battery (all exit 0 / green): pnpm -r build (0 errors), npm run selftest
+(SELF-TEST GREEN), dotnet test server/Qord.slnx 131/131 (122 track-1-era
++ 9 OIDC loopback), @qord/protocol node suites 83 checks green
+(protocol + auth-flow + oidc auth-methods).
+
+Spec criteria: 1 off-by-default (/auth/methods empty, UI unchanged, all
+track-1 suites still green incl. golden transcript); 2 stub-IdP full
+redirect flow -> member account + live WS session + repeat login same
+account; 3 verified-email linking -> same account + new identity row;
+4 README Google preset + owner checklist; 5 battery above. Real-Google
+live pass is owner-run per the README checklist (automated coverage via
+the in-process stub IdP).
+
+Golden transcript untouched: no WS control verbs changed (AUTH path
+identical; /auth surface is HTTP-only).
