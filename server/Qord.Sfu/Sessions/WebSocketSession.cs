@@ -392,15 +392,23 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         {
             var userId = _identity.Sessions.Resolve(token);
             var user = userId is null ? null : _identity.Users.Find(userId.Value);
-            if (user is null || !_identity.Users.IsMember(user.Id, RoomName!))
+            if (user is null)
             {
-                await SendLineAsync(SfuLines.Error(
-                    user is null ? "invalid token" : "not a member of this room"), ct);
+                await SendLineAsync(SfuLines.Error("invalid token"), ct);
                 return false;
             }
 
+            // Remember the identity even when membership is missing: the
+            // client's follow-up invite AUTH must attach the account, not
+            // silently degrade to anonymous.
             User = user;
             Name = user.Name;
+            if (!_identity.Users.IsMember(user.Id, RoomName!))
+            {
+                await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
+                return false;
+            }
+
             Authenticated = true;
             await SendLineAsync(SfuLines.Ok(), ct);
             await SendLineAsync(SfuLines.Ident(user.Id, user.Name, user.Discriminator, user.Role), ct);

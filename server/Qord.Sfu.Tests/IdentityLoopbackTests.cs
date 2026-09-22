@@ -278,6 +278,33 @@ public class IdentityLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task InviteAuthAfterMembershipErrKeepsTheIdentity()
+    {
+        // Refinement: a session auth refused for missing membership must keep
+        // the resolved identity, so the follow-up invite AUTH (same socket)
+        // grants membership AND identifies — never silently anonymous. The
+        // resume runs on a FRESH socket: the real client claims on a
+        // throwaway connection and rejoins with the session token alone.
+        var wsUrl = await WsUrlAsync();
+        var invite = _host.MintToken("general");
+        var claimSocket = await ConnectAsync(wsUrl);
+        await SendLineAsync(claimSocket, $"CLAIM invite={invite} name=rene room=general");
+        var session = ParseValue(await ReadLineAsync(claimSocket), "session");
+
+        var ws = await ConnectAsync(wsUrl);
+        var gamingInvite = _host.Invites.Mint("gaming", maxUses: 1);
+        await SendLineAsync(ws, "JOIN gaming");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"AUTH {session}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws));
+
+        await SendLineAsync(ws, $"AUTH {gamingInvite}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.StartsWith("IDENT user=1 name=rene discrim=", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
+    }
+
+    [Fact]
     public async Task MalformedClaimsErrWithoutKillingTheSession()
     {
         var wsUrl = await WsUrlAsync();
