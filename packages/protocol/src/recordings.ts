@@ -79,22 +79,43 @@ export class HttpRangeDataSource {
   private readonly fetchFn: typeof fetch;
   private size: number | null = null;
 
+  /** Diagnostics from the last init() attempt (HTTP statuses + lengths). */
+  lastProbe: { headStatus?: number; headLen?: string | null; probeStatus?: number; contentRange?: string | null } = {};
+
   constructor(options: { url: string; fetch?: typeof fetch }) {
     this.url = options.url;
-    this.fetchFn = options.fetch ?? fetch;
+    // Native fetch must keep its receiver: a bare `fetch` reference throws
+    // "Illegal invocation" in browsers once stored on a class field.
+    this.fetchFn = options.fetch ?? ((...args) => fetch(...args));
   }
 
-  /** Sizes the file via HEAD; false when the recording is unreachable. */
+  /** Sizes the file via HEAD; some servers/proxies reject HEAD (405), so a
+   * `bytes=0-0` GET (parsing the Content-Range total) is the fallback.
+   * False when the recording is unreachable either way. */
   async init(): Promise<boolean> {
     try {
-      const response = await this.fetchFn(this.url, { method: 'HEAD' });
-      const length = response.headers.get('content-length');
-      if (!response.ok || length === null) return false;
-      this.size = Number(length);
-      return true;
-    } catch {
-      return false;
+      const head = await this.fetchFn(this.url, { method: 'HEAD' });
+      const length = head.headers.get('content-length');
+      this.lastProbe = { headStatus: head.status, headLen: length };
+      if (head.ok && length !== null) {
+        this.size = Number(length);
+        return true;
+      }
+    } catch (e) {
+      this.lastProbe = { ...this.lastProbe, headError: String(e) };
     }
+    try {
+      const probe = await this.fetchFn(this.url, { headers: { range: 'bytes=0-0' } });
+      const total = /\/(\d+)\s*$/.exec(probe.headers.get('content-range') ?? '')?.[1];
+      this.lastProbe = { ...this.lastProbe, probeStatus: probe.status, contentRange: probe.headers.get('content-range') };
+      if (probe.ok && total !== undefined) {
+        this.size = Number(total);
+        return true;
+      }
+    } catch (e) {
+      this.lastProbe = { ...this.lastProbe, probeError: String(e) };
+    }
+    return false;
   }
 
   getSize(): number | null {

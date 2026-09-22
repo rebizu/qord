@@ -67,6 +67,28 @@ async function main(): Promise<number> {
     check(!(await source.init()), 'init fails cleanly on a bad URL');
     check(source.getSize() === null, 'failed init leaves the size unknown');
   }
+  {
+    // Some servers/proxies reject HEAD (405): init must fall back to a
+    // bytes=0-0 GET and read the total from Content-Range.
+    const seen: string[] = [];
+    const noHead = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const range = new Headers(init?.headers).get('range');
+      if (init?.method === 'HEAD' || range === null) {
+        return { ok: false, status: 405, headers: new Headers() };
+      }
+      seen.push(range!);
+      return {
+        ok: true,
+        status: 206,
+        headers: new Headers({ 'content-range': 'bytes 0-0/90601' }),
+        arrayBuffer: async () => new Uint8Array([1]).buffer,
+      };
+    }) as unknown as typeof fetch;
+    const source = new HttpRangeDataSource({ url: 'http://x/recordings/1.qov', fetch: noHead });
+    check(await source.init(), 'init falls back to a ranged GET when HEAD is rejected');
+    check(source.getSize() === 90601, 'size comes from the Content-Range total');
+    check(seen[0] === 'bytes=0-0', 'the probe is a single bytes=0-0 GET');
+  }
 
   // --- RecordingListCollector: RECORDINGS count=N followed by N rows.
   {

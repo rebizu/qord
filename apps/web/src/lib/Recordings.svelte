@@ -92,7 +92,7 @@
     const token = localStorage.getItem('qord.session') ?? '';
     const source = new HttpRangeDataSource({ url: `/recordings/${row.rec}?token=${token}` });
     if (!(await source.init())) {
-      error = 'recording unavailable';
+      error = `recording unavailable (probe ${JSON.stringify(source.lastProbe)})`;
       openRow = null;
       return;
     }
