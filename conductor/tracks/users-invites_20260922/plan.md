@@ -63,3 +63,6 @@ checkpoints, git notes). All paths repo-relative.
   (identity & auth notes); README deferred to M4
 - [x] Task: Phase Verification & Checkpoint — Users & Invites gate, stop for
   review (d09ee02)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (2bcbd4d)
