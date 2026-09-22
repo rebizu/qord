@@ -1,0 +1,13 @@
+Task: Phase 3 — docs (oidc-signup_20260922)
+
+README.md (first in repo; the full fresh-eyes rewrite remains the M4
+gate deliverable): quickstart (webdist + dotnet run), auth model
+(invites-only room access, bootstrap owner, sessions), Google preset —
+console setup (Web application client, redirect URI
+https://host/auth/oidc/callback), appsettings.json + env-var config
+snippet, off-unless-valid rule, verified-email linking semantics,
+owner-run real-Google checklist (7 boxes incl. disabled-fallback and
+invite-still-required), HTTPS/tunnel note (Host-header-derived
+redirect_uri; non-localhost needs TLS).
+
+Files: README.md.
