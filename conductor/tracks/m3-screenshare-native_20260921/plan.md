@@ -4,7 +4,7 @@ Track: m3-screenshare-native_20260921 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Protocol + server — `kind` on publications, VIEWERS count
+## Phase 1: Protocol + server — `kind` on publications, VIEWERS count [checkpoint: 73fa6c1]
 
 - [x] Task: Write failing xUnit tests — `PUBLISH kind=screen` accepted and
   stored; PUBLISHED/PUBS carry `kind` (camera stays kind-less);
@@ -14,7 +14,7 @@ checkpoints, git notes). All paths repo-relative.
   (95b1eb4)
 - [x] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
   `VIEWERS` event) — TS tests green in the same commit (73fa6c1)
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Screen sender — text preset + share flow (web)
 
