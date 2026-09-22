@@ -59,6 +59,7 @@ public sealed class OidcService
     public async Task<string> BuildAuthorizeUrlAsync(string redirectUri)
     {
         var discovery = await GetDiscoveryAsync();
+        SweepExpiredPending();
         var state = $"st_{Guid.NewGuid():N}";
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         _pending[state] = new PendingLogin(nonce, NowMs());
@@ -89,6 +90,19 @@ public sealed class OidcService
         var idToken = await ExchangeCodeAsync(code, redirectUri, discovery.TokenEndpoint);
         var claims = await ValidateIdTokenAsync(idToken, pending.Nonce, discovery.JwksUri);
         return ResolveAccount(claims);
+    }
+
+    /// <summary>Logins abandoned before their callback would otherwise sit in
+    /// the map forever; swept on each new login. Concurrent sweeps race
+    /// benignly on TryRemove.</summary>
+    private void SweepExpiredPending()
+    {
+        var cutoff = NowMs() - PendingTtl.TotalMilliseconds;
+        foreach (var (state, pending) in _pending)
+        {
+            if (pending.CreatedMs < cutoff)
+                _pending.TryRemove(state, out _);
+        }
     }
 
     private async Task<string> ExchangeCodeAsync(string code, string redirectUri, string tokenEndpoint)
@@ -272,11 +286,19 @@ public sealed class OidcService
             if (kid is not null && key.TryGetProperty("kid", out var k) && ReqString(key, "kid") != kid)
                 continue;
             var rsa = RSA.Create();
-            rsa.ImportParameters(new RSAParameters
+            try
             {
-                Modulus = B64UrlDecode(ReqString(key, "n")),
-                Exponent = B64UrlDecode(ReqString(key, "e")),
-            });
+                rsa.ImportParameters(new RSAParameters
+                {
+                    Modulus = B64UrlDecode(ReqString(key, "n")),
+                    Exponent = B64UrlDecode(ReqString(key, "e")),
+                });
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException)
+            {
+                rsa.Dispose();
+                throw new OidcHandshakeException(502, "provider returned an unusable signing key");
+            }
             return rsa;
         }
         throw new OidcHandshakeException(400, "no matching provider signing key");

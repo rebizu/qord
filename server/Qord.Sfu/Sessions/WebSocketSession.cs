@@ -417,8 +417,30 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             // Remember the identity even when membership is missing: the
             // client's follow-up invite AUTH must attach the account, not
             // silently degrade to anonymous.
+            var previousName = Name;
             User = user;
             Name = user.Name;
+
+            // OIDC resumes (oidc-signup_20260922) join under a display-name
+            // placeholder — the client cannot know the account name pre-AUTH —
+            // so other members' lists hold a phantom entry the real LEFT would
+            // never match. Re-announce the correction: the placeholder leaves,
+            // the account joins. Additive reuse of JOINED/LEFT, grammar
+            // unchanged.
+            if (!string.Equals(previousName, user.Name, StringComparison.Ordinal)
+                && RoomName is not null && _rooms.TryGetRoom(RoomName, out var room) && room is not null)
+            {
+                var leftLine = SfuLines.Left(previousName);
+                var joinedLine = SfuLines.Joined(user.Name, user.Id, user.Discriminator);
+                foreach (var member in room.Members.ToList())
+                {
+                    if (member is not WebSocketSession other || ReferenceEquals(other, this))
+                        continue;
+                    _ = SendSafeAsync(other, leftLine);
+                    _ = SendSafeAsync(other, joinedLine);
+                }
+            }
+
             if (!_identity.Users.IsMember(user.Id, RoomName!))
             {
                 await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
@@ -491,6 +513,19 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         if (User is null || !UserRoles.IsAdmin(User.Role))
             throw new ControlLineFormatException("admin required");
+    }
+
+    /// <summary>Fire-and-forget fan-out to room mates; a gone or stalled
+    /// socket must not break the auth path (same bargain as RoomBroadcaster).</summary>
+    private static async Task SendSafeAsync(WebSocketSession session, string line)
+    {
+        try
+        {
+            await session.SendLineAsync(line);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private ValueTask HandleBinaryAsync(ArraySegment<byte> segment)

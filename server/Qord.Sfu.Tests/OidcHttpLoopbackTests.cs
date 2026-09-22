@@ -249,6 +249,44 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         Assert.Equal(0, CountUsers());
     }
 
+    [Fact]
+    public async Task PlaceholderJoinNameIsCorrectedToTheRoom()
+    {
+        // Review fix: an OIDC resume must JOIN under a display-name placeholder
+        // (the client cannot know the account name pre-AUTH). Other members see
+        // JOINED name=me — once AUTH resolves the account, the placeholder must
+        // leave and the account join, or their member lists keep a phantom.
+        var baseUrl = await StartHostAsync(enabled: true);
+        var session = await CompleteLoginAsync(baseUrl, Verified("108452187654", "rene@gmail.com", "rene"));
+
+        var observer = await ConnectAsync(baseUrl.Replace("http://", "ws://") + "/ws");
+        await SendLineAsync(observer, "JOIN general");
+        Assert.Equal("OK", await ReadLineAsync(observer));
+        var invite = _host!.Invites.Mint("general", maxUses: 5);
+        await SendLineAsync(observer, $"AUTH {invite}");
+        Assert.Equal("OK", await ReadLineAsync(observer));
+        await ConsumeBackfillAsync(observer);
+
+        var ws = await ConnectAsync(baseUrl.Replace("http://", "ws://") + "/ws");
+        await SendLineAsync(ws, "JOIN general name=me");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.Equal("JOINED name=me", await ReadLineAsync(observer));
+
+        await SendLineAsync(ws, $"AUTH {session}");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws)); // no membership yet
+
+        // The correction: the placeholder leaves, the account joins.
+        Assert.Equal("LEFT name=me", await ReadLineAsync(observer));
+        Assert.Matches("^JOINED name=rene user=[0-9]+ discrim=[0-9]{4}$", await ReadLineAsync(observer));
+
+        // Membership via invite still completes the unchanged multi-token flow.
+        var roomInvite = _host.Invites.Mint("general", maxUses: 1);
+        await SendLineAsync(ws, $"AUTH {roomInvite}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.StartsWith("IDENT user=", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
+    }
+
     // --- plumbing -----------------------------------------------------------
 
     private async Task<ClientWebSocket> ConnectAsync(string wsUrl)
