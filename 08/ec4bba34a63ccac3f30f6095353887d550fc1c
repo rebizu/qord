@@ -1,0 +1,14 @@
+Task: Phase 2 — dual-contract protocol extension (m4-vod-selfhost_20260922)
+
+Golden fixture gains recording lines (3 client verbs, 4 server lines,
+4 canonical events). Grammar decision: listing rows are RECORDING_ROW
+(own verb) so a stateless parser can tell rows from the RECORDING
+broadcast — mirrors INVITES/INVITE. C# SfuLines gains RecordStart/
+RecordStop/Recordings client builders (golden-tested against TS
+Verbs.recordStart/recordStop/recordings); TS parseServerLine gains
+recording/recordings/recordingRow events. RecordingLoopbackTests row
+asserts move to the RECORDING_ROW verb.
+
+Both sides green in this commit: dotnet 145/145 (golden suite extended
+in all three sections), protocol node suites GREEN (golden loop drives
+the new entries), pnpm -r build clean.
