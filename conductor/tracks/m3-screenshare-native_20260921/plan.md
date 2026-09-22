@@ -12,9 +12,9 @@ checkpoints, git notes). All paths repo-relative.
   (f03900e)
 - [x] Task: Implement kind on Publication + VIEWERS relay to green (C#)
   (95b1eb4)
-- [~] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
-  `VIEWERS` event) — TS tests green in the same commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Extend @qord/protocol + golden fixture (`kind=` builders/parsers,
+  `VIEWERS` event) — TS tests green in the same commit (73fa6c1)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Screen sender — text preset + share flow (web)
 
