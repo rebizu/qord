@@ -25,6 +25,9 @@ export interface VideoTileStats {
 
 export interface PeerVideo {
   name: string;
+  /** Sharing kind: camera tiles and screen tiles track independently
+   * (M3: camera + screen simultaneously = 4 sids for one publisher). */
+  kind: 'camera' | 'screen';
   /** Currently subscribed rung sid per rung. */
   sids: Partial<Record<1 | 2, number>>;
   activeRung: 1 | 2;
@@ -313,10 +316,11 @@ export class VideoReceiver {
     const other: 1 | 2 = peer.activeRung === 1 ? 2 : 1;
     const targetSid = peer.sids[other];
     if (targetSid === undefined) return; // peer publishes a single rung
-    let picker = this.pickers.get(peer.name);
+    const key = `${peer.name}:${peer.kind}`;
+    let picker = this.pickers.get(key);
     if (!picker) {
       picker = new RungPicker();
-      this.pickers.set(peer.name, picker);
+      this.pickers.set(key, picker);
     }
     const decided = picker.feed(lossPercent);
     if (decided === peer.activeRung) return;

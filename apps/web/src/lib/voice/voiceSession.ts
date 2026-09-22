@@ -16,7 +16,11 @@ import { VideoReceiver } from './video-receiver';
 import { ScreenSender } from './screen-sender';
 
 export interface VideoTileState {
+  /** Tile identity: `name` plus the sharing kind (camera + screen are
+   * separate tiles for the same publisher). */
+  key: string;
   name: string;
+  kind: 'camera' | 'screen';
   rung: 1 | 2;
   kbps: number;
   lossPercent: number;
@@ -47,6 +51,8 @@ export interface VoiceState {
   videoTiles: VideoTileState[];
   cameraOn: boolean;
   screenOn: boolean;
+  /** Sharer-only: the last VIEWERS count for the screen publication (👁 N). */
+  screenViewers: number;
   stats: {
     suppressedBytes: number;
     chunksSent: number;
@@ -70,6 +76,7 @@ export class VoiceSession {
   private master: GainNode | null = null;
   private participants = new Map<string, VoiceParticipant>();
   private sidOwners = new Map<number, string>(); // sid → publisher name (others)
+  private videoSidOwners = new Map<number, { key: string; rung: 1 | 2 }>(); // sid → peer video tile
   private listeners = new Set<(state: VoiceState) => void>();
   private unsubscribeEvents: (() => void) | null = null;
 
@@ -80,6 +87,7 @@ export class VoiceSession {
     videoTiles: [],
     cameraOn: false,
     screenOn: false,
+    screenViewers: 0,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
   };
@@ -202,7 +210,8 @@ export class VoiceSession {
     this.ctx = null;
     this.participants.clear();
     this.sidOwners.clear();
-    this.update({ status: 'idle', participants: [], stats: { ...this.state.stats } });
+    this.videoSidOwners.clear();
+    this.update({ status: 'idle', participants: [], screenViewers: 0, stats: { ...this.state.stats } });
   }
 
   /** Publishes the two video rung sids, then starts capture + encode. */
@@ -275,9 +284,14 @@ export class VoiceSession {
     return this.screenSender?.previewElement ?? null;
   }
 
+  /** Tile map key: name plus sharing kind (camera + screen independently). */
+  private peerKey(name: string, kind: 'camera' | 'screen'): string {
+    return `${name}:${kind}`;
+  }
+
   /** Canvas for a peer's video tile (session-owned, rendered by receiver). */
-  getPeerCanvas(name: string): HTMLCanvasElement | null {
-    return this.peerVideos.get(name)?.canvas ?? null;
+  getPeerCanvas(key: string): HTMLCanvasElement | null {
+    return this.peerVideos.get(key)?.canvas ?? null;
   }
 
   /** Local camera <video> element for the self-preview tile. */
@@ -287,10 +301,12 @@ export class VoiceSession {
 
   getVideoTiles(): VideoTileState[] {
     const tiles: VideoTileState[] = [];
-    for (const peer of this.peerVideos.values()) {
+    for (const [key, peer] of this.peerVideos) {
       if (peer.sids[1] === undefined && peer.sids[2] === undefined) continue;
       tiles.push({
+        key,
         name: peer.name,
+        kind: peer.kind,
         rung: peer.activeRung,
         kbps: peer.stats.kbps,
         lossPercent: peer.stats.lossPercent,
@@ -310,22 +326,25 @@ export class VoiceSession {
     this.videoReceiver?.setLossSim(rate);
   }
 
-  private trackPeerVideo(name: string, sid: number, rung: 1 | 2): void {
-    let peer = this.peerVideos.get(name);
+  private trackPeerVideo(name: string, sid: number, rung: 1 | 2, kind: 'camera' | 'screen'): void {
+    const key = this.peerKey(name, kind);
+    let peer = this.peerVideos.get(key);
     if (!peer) {
       const canvas = document.createElement('canvas');
       peer = {
         name,
+        kind,
         sids: {},
         activeRung: rung,
         canvas,
         stats: { rung, kbps: 0, lossPercent: 0, framesRendered: 0, fps: 0 },
       };
-      this.peerVideos.set(name, peer);
+      this.peerVideos.set(key, peer);
     }
     peer.sids[rung] = sid;
-    if (this.videoReceiver && this.hasCanvasHook(name)) {
-      this.videoReceiver.subscribe(peer, rung, this.canvases.get(name)!);
+    this.videoSidOwners.set(sid, { key, rung });
+    if (this.videoReceiver && this.hasCanvasHook(key)) {
+      this.videoReceiver.subscribe(peer, rung, this.canvases.get(key)!);
       this.refreshTiles();
     } else {
       this.refreshTiles();
@@ -336,10 +355,10 @@ export class VoiceSession {
   private canvasHooks = new Set<string>();
 
   /** Panel binding: provides the visible canvas for a peer's video tile. */
-  bindVideoCanvas(name: string, canvas: HTMLCanvasElement): void {
-    this.canvases.set(name, canvas);
-    this.canvasHooks.add(name);
-    const peer = this.peerVideos.get(name);
+  bindVideoCanvas(key: string, canvas: HTMLCanvasElement): void {
+    this.canvases.set(key, canvas);
+    this.canvasHooks.add(key);
+    const peer = this.peerVideos.get(key);
     if (peer && this.videoReceiver) {
       for (const rung of [1, 2] as const) {
         if (peer.sids[rung] !== undefined) {
@@ -351,8 +370,24 @@ export class VoiceSession {
     this.refreshTiles();
   }
 
-  private hasCanvasHook(name: string): boolean {
-    return this.canvasHooks.has(name);
+  private hasCanvasHook(key: string): boolean {
+    return this.canvasHooks.has(key);
+  }
+
+  /** Removes a peer video tile (publication ended or publisher left),
+   * unsubscribing the active rung if it was live. */
+  private dropPeerVideo(key: string): void {
+    const peer = this.peerVideos.get(key);
+    if (!peer) return;
+    if (this.videoReceiver) {
+      const rung = peer.activeRung;
+      if (peer.sids[rung] !== undefined) this.videoReceiver.unsubscribe(peer, rung);
+    }
+    for (const [sid, owner] of this.videoSidOwners) {
+      if (owner.key === key) this.videoSidOwners.delete(sid);
+    }
+    this.peerVideos.delete(key);
+    this.refreshTiles();
   }
 
   private async publishMedia(media: 'audio' | 'video', rung?: 1 | 2, kind?: 'screen'): Promise<number> {
@@ -445,6 +480,10 @@ export class VoiceSession {
             this.sidOwners.delete(sid);
           }
         }
+        // Their video tiles (camera AND screen) go away with them.
+        for (const key of [...this.peerVideos.keys()]) {
+          if (key.startsWith(`${ev.name}:`)) this.dropPeerVideo(key);
+        }
         participantsChanged = true;
         break;
       case 'presence': {
@@ -475,7 +514,8 @@ export class VoiceSession {
           this.receiver?.subscribe(ev.sid);
         }
         if (ev.media === 'video' && ev.name !== me && ev.rung !== null) {
-          this.trackPeerVideo(ev.name, ev.sid, ev.rung);
+          const kind = ev.pubKind === 'screen' ? 'screen' : 'camera';
+          this.trackPeerVideo(ev.name, ev.sid, ev.rung, kind);
         }
         break;
       case 'pubs':
@@ -487,7 +527,8 @@ export class VoiceSession {
             this.sidOwners.set(entry.sid, entry.name);
             this.receiver?.subscribe(entry.sid);
           } else if (entry.name !== me && entry.rung !== null) {
-            this.trackPeerVideo(entry.name, entry.sid, entry.rung);
+            const kind = entry.kind === 'screen' ? 'screen' : 'camera';
+            this.trackPeerVideo(entry.name, entry.sid, entry.rung, kind);
           }
         }
         break;
@@ -497,9 +538,19 @@ export class VoiceSession {
       case 'config':
         this.videoReceiver?.handleConfig(ev.sid, ev.base64);
         break;
-      case 'unpublished':
+      case 'unpublished': {
         this.receiver?.unsubscribeFrom(ev.sid);
         this.sidOwners.delete(ev.sid);
+        // The tile for an ended publication goes away (screen stop, camera
+        // off) — without touching the publisher's other tiles.
+        const owner = this.videoSidOwners.get(ev.sid);
+        if (owner) this.dropPeerVideo(owner.key);
+        break;
+      }
+      case 'viewers':
+        // Only the sharer receives VIEWERS lines (SFU relays to the
+        // publisher); the screen tile badge shows 👁 N.
+        this.update({ screenViewers: ev.count });
         break;
       default:
         break;

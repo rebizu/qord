@@ -53,13 +53,13 @@
     return { destroy() { /* video element ownership stays with the sender */ } };
   }
 
-  function mountPeerCanvas(node: HTMLDivElement, name: string) {
-    const canvas = session.getPeerCanvas(name);
+  function mountPeerCanvas(node: HTMLDivElement, key: string) {
+    const canvas = session.getPeerCanvas(key);
     if (canvas) {
       node.replaceChildren(canvas);
       // The session canvas doubles as the render target; binding triggers
-      // the subscription (and the keyframe-gated decode) for this peer.
-      session.bindVideoCanvas(name, canvas);
+      // the subscription (and the keyframe-gated decode) for this peer tile.
+      session.bindVideoCanvas(key, canvas);
     }
     return { destroy() { /* canvas ownership stays with the session */ } };
   }
@@ -111,17 +111,19 @@
     <div class="tiles">
       <div class="tile screen">
         <div class="canvas-anchor" use:mountScreenPreview></div>
-        <span class="hud">🖥 you · screen (local)</span>
+        <span class="hud">🖥 you · screen · 👁 {state.screenViewers}</span>
       </div>
     </div>
   {/if}
 
   {#if state.videoTiles.length > 0}
     <div class="tiles">
-      {#each state.videoTiles as tile (tile.name)}
-        <div class="tile">
-          <div class="canvas-anchor" use:mountPeerCanvas={tile.name}></div>
-          <span class="hud">rung {tile.rung} · {tile.kbps} kbps · {tile.fps} fps · {tile.lossPercent}% loss</span>
+      {#each state.videoTiles as tile (tile.key)}
+        <div class="tile" class:screen={tile.kind === 'screen'}>
+          <div class="canvas-anchor" use:mountPeerCanvas={tile.key}></div>
+          <span class="hud">
+            {tile.kind === 'screen' ? '🖥' : '👤'} {tile.name} · rung {tile.rung} · {tile.kbps} kbps · {tile.fps} fps · {tile.lossPercent}% loss
+          </span>
         </div>
       {/each}
     </div>
