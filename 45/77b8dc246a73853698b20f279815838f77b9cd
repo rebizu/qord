@@ -1,0 +1,13 @@
+Task: Phase 4 gate (channel-permissions_20260923)
+
+Criteria: 1 store defaults/roles/effective-fold (7 store facts, 8938efc);
+2 loopback enforcement matrix + SETTINGS/ROOM_ROLE/ROOM_ROLES golden dual
+contract (cb8eb5f + you= refinement fdb1762); 3 editor renders for
+effective admins (you=-driven) and gates thresholds; 4 battery: dotnet
+192/192, 3 protocol suites GREEN, selftest GREEN, pnpm -r build clean.
+Live: scripted member posted OK pre-gate, ERR 'not allowed here' once
+the owner gated posting=admins (deterministic probe re-verified), editor
+applied the gate from the browser. Known follow-up recorded: the
+members-panel name/u-key dedup race can hide a just-joined member from
+the role list until reload (pre-existing identity-panel quirk, not the
+ACL path); the promotion fold itself is loopback-pinned.
