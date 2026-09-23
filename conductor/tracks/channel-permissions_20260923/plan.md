@@ -12,15 +12,15 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement tables + `SqliteRoomAccessStore` to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Verbs, enforcement, protocol (dual contract, one commit)
+## Phase 2: Verbs, enforcement, protocol (dual contract, one commit) [checkpoint: cb8eb5f]
 
-- [ ] Task: Write failing xUnit loopback tests — SETTINGS read (member-
+- [x] Task: Write failing xUnit loopback tests — SETTINGS read (member-
   visible), SETTINGS_SET/ROOM_ROLE gating, MSG post-threshold ERR/OK,
   audio PUBLISH voice-threshold ERR/OK, broadcasts on change
-- [ ] Task: Implement verbs + enforcement + broadcasts in
+- [x] Task: Implement verbs + enforcement + broadcasts in
   SfuVerbs/WebSocketSession; extend @qord/protocol + golden fixture —
   TS tests green in the SAME commit (drift gate)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: UI — channel settings editor
 
