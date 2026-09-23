@@ -43,6 +43,63 @@ public class VideoControlLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ResubscribeUpdatesTheRungInPlace()
+    {
+        // Honest adaptation (honest-adaptation_20260923): a manual rung
+        // override is a re-SUBSCRIBE on the subscribed sid — the recorded
+        // rung updates in place instead of ERR "already subscribes".
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await bob.ReadLineAsync());
+
+        await bob.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+        foreach (var rung in new[] { "rung=2", "rung=1", "rung=auto" })
+        {
+            await bob.SendLineAsync($"SUBSCRIBE 3 {rung}");
+            Assert.Equal("OK", await bob.ReadLineAsync());
+        }
+
+        // Unsubscribe still ends the subscription; a later subscribe is a
+        // fresh one, and re-subscribe semantics apply again.
+        await bob.SendLineAsync("UNSUBSCRIBE 3");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 3 rung=1");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+    }
+
+    [Fact]
+    public async Task SubscribeErrSemanticsStillHold()
+    {
+        var wsUrl = await StartHostAsync();
+        var unauth = await JoinAuthAsync(wsUrl, "ghost");
+        // ^ joined+authed; use a raw unauthenticated socket for the first case.
+        var raw = new ClientWebSocket();
+        await raw.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        var rawReader = new WsReader(raw);
+        _readers.Add(rawReader);
+        await rawReader.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.StartsWith("ERR reason=", await rawReader.ReadLineAsync());
+
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        Assert.Equal("JOINED name=ghost", await alice.ReadLineAsync());
+        await alice.SendLineAsync("PUBLISH 3 video rung=1");
+        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await unauth.ReadLineAsync());
+
+        // Unknown sid still ERRs, and the session survives.
+        await unauth.SendLineAsync("SUBSCRIBE 9 rung=auto");
+        Assert.StartsWith("ERR reason=", await unauth.ReadLineAsync());
+        await unauth.SendLineAsync("SUBSCRIBE 3 rung=auto");
+        Assert.Equal("OK", await unauth.ReadLineAsync());
+    }
+
+    [Fact]
     public async Task ReportRelaysMergedToThePublisher()
     {
         var wsUrl = await StartHostAsync();
