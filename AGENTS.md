@@ -232,3 +232,41 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   the root `tsconfig.base.json`. Gate tool: `tools/gate/m4_record.ts`
   (node publisher + owner recorder, 19 checks: record → serve → decode →
   scrub → clip).
+
+## Clips & live-tail notes (added after vod-completion_20260923)
+
+- Clips are **opaque client-cut blobs** (envelope-only preserved): the
+  browser sends `clipByteRange` bytes; the server only ever
+  `File.WriteAllBytes` / `Results.File` them. `duration_ms` is
+  self-reported by the cutting client — the server cannot parse
+  timestamps and must never try.
+- Surface: `POST /recordings/{id}/clips?token=&duration_ms=` (member of
+  the recording's room; 413 over `Clip:MaxBytes` default 64 MiB — the
+  endpoint reads at most one byte past the cap), `GET
+  /recordings/{id}/clips` (member listing, uploader `name#discrim` via
+  users join), `DELETE /clips/{id}` (uploader or account admin/owner —
+  roles are account-level, there is no per-room admin), `GET
+  /clips/{share}/bytes` (NO session — the share id is the key, range
+  served) and `/clips/{share}/meta` (room/date/size/duration,
+  deliberately no identities). `Clip:RetentionDays` 0 = forever,
+  hourly sweep.
+- Share ids: 8-char Crockford base32 (no I/L/O/U), 40 crypto bits,
+  UNIQUE with mint-retry — the file name carries the id so a retry
+  never leaves debris. Deleting a clip 404s its `/c/<id>` page.
+- Wire: `CLIP clip=<id> rec=<rec> state=minted|deleted` broadcast to the
+  room on HTTP upload/delete (RECORDING pattern; golden fixture both
+  sides). It is the only WS addition — everything else is HTTP.
+- Live-tail overlay polls the file length ~1s and `extendIndex()`s; it
+  depends on recording writes being **write-through** (header flushed at
+  Start, `Flush()` per chunk) — FileStream buffering used to hide bytes
+  until finalize, which made live files read 0 bytes.
+- A publisher **hard-disconnect now relays `RECORDING stopped`** to the
+  room (HandleDisconnect returns the finalized rows; the session
+  broadcasts before leaving). Panels/overlays hang on this event.
+- Static assets must NOT live under `/clips/*`: the `DELETE
+  /clips/{clipId:long}` route's 405 fallback shadows them (Allow:
+  DELETE). The player bundle lives at dist root `/clips-player.js`,
+  page at `public/clips/player.html` served by the `/c/{share}`
+  endpoint (absolute `/clips-player.js` src — relative paths break
+  under `/c/<id>`). Rebuild the bundle with `npm run build:clips-player`
+  after touching tools/clips-player or packages it embeds.

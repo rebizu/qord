@@ -42,12 +42,12 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   optimize-for-text preset, viewer count); per-tile quality HUD (the brand).
 - **v0.2** — planned as **six tracks, in owner-approved order** (2026-09-23):
   ① VOD completion — clip share URLs + live-tail replay
-  (`vod-completion_20260923`); ② message search; ③ honest adaptation —
-  manual rung override, low-bandwidth badge, DTX stats; ④ per-channel
-  permissions (basic admin roles shipped); ⑤ native client GA
-  (Linux-verified packaging + 3-OS owner-run checklist); ⑥ recording
-  mixing (standalone track, last). Foundation shipped in M4: stream
-  recording + replay + clips + the docker-compose self-host kit
+  (`vod-completion_20260923`, **shipped**); ② message search;
+  ③ honest adaptation — manual rung override, low-bandwidth badge, DTX
+  stats; ④ per-channel permissions (basic admin roles shipped); ⑤ native
+  client GA (Linux-verified packaging + 3-OS owner-run checklist);
+  ⑥ recording mixing (standalone track, last). Foundation shipped in M4:
+  stream recording + replay + clips + the docker-compose self-host kit
   (m4-vod-selfhost_20260922).
 - **v0.3** — watch-together rooms; inline QOV player for clips; "survival mode" as a
   marketed feature (160×120 @ 64 kbps floor); bot API; E2EE DMs (MLS, later);
