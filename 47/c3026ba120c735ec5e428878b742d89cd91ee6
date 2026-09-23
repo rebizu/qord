@@ -1,0 +1,19 @@
+Task: Phase 5 — self-host kit + gate (m4-vod-selfhost_20260922)
+
+- deploy/Dockerfile: multi-stage (dotnet sdk:10 single-file linux-x64
+  publish + node:24 pnpm web build -> debian-slim runtime). Two real
+  build fixes: root tsconfig.base.json must ship with the workspace
+  copy; libicu72 required in runtime (self-contained .NET segfaults in
+  CultureInfo without it). curl included for the healthcheck.
+- deploy/docker-compose.yml: 8080, ./data volume (db + recordings),
+  Recording__* + Auth__Oidc__* env passthrough, restart policy.
+- deploy/Caddyfile: automatic-HTTPS reverse-proxy variant (Google
+  sign-in on public hosts); redirect_uri documented.
+- README: self-host section (compose quickstart, caps table, TLS note).
+
+GATE, run against the CONTAINERIZED stack: docker compose up --build ->
+healthy; /auth/methods empty (off-by-default); M4 gate tool 19/19 GREEN
+(encode -> publish -> record -> serve -> decode -> scrub -> clip,
+recording persisted to deploy/data/recordings). Full battery: pnpm -r
+build 0 errors, npm run selftest GREEN, dotnet 152/152, protocol suites
+102 checks green. Compose-up total: minutes, README-only.
