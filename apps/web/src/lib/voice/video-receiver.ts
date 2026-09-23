@@ -157,6 +157,11 @@ export class VideoReceiver {
     if (sid !== undefined) this.connection.send(Verbs.subscribe(sid, mode));
   }
 
+  /** The tile's current override mode (picker active state). */
+  modeFor(peer: PeerVideo): RungMode {
+    return this.overrides.mode(this.tileKey(peer));
+  }
+
   /** Honest tile badge: names the cause ('pinned …' / 'low bw — 160×120')
    * or '' when nothing needs saying. */
   badgeFor(peer: PeerVideo): string {

@@ -7,6 +7,7 @@
 
 import { Verbs } from '@qord/protocol';
 import { SfuConnection, type ServerEvent } from '@qord/protocol';
+import type { RungMode } from '@qord/voice';
 import type { VoiceMode } from './sender';
 import { VoiceSender } from './sender';
 import { VoiceReceiver } from './receiver';
@@ -315,6 +316,26 @@ export class VoiceSession {
       });
     }
     return tiles;
+  }
+
+  /** Manual per-tile rung override (honest-adaptation_20260923): 'auto'
+   * resumes the loss-driven adapter; 1|2 pins the tile. */
+  setRungMode(key: string, mode: RungMode): void {
+    const peer = this.peerVideos.get(key);
+    if (!peer || !this.videoReceiver) return;
+    this.videoReceiver.setRungMode(peer, mode, peer.canvas);
+  }
+
+  /** The tile's current override mode, for the picker's active state. */
+  rungMode(key: string): RungMode {
+    const peer = this.peerVideos.get(key);
+    return (peer && this.videoReceiver) ? this.videoReceiver.modeFor(peer) : 'auto';
+  }
+
+  /** Honest badge text naming why a tile looks the way it does. */
+  rungBadge(key: string): string {
+    const peer = this.peerVideos.get(key);
+    return (peer && this.videoReceiver) ? this.videoReceiver.badgeFor(peer) : '';
   }
 
   refreshTiles(): void {

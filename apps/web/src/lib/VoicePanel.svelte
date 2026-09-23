@@ -31,6 +31,14 @@
 
   const kb = (n: number): string => `${(n / 1024).toFixed(1)} KiB`;
 
+  /** DTX completion (honest-adaptation_20260923): of all voice windows,
+   * the share silence held back — the feature marketed as "keeps video
+   * alive at 64 kbps", stated as a number. */
+  function suppressionRatio(stats: VoiceState['stats']): string {
+    const total = stats.chunksSent + stats.chunksSuppressed;
+    return total === 0 ? '0' : ((stats.chunksSuppressed / total) * 100).toFixed(0);
+  }
+
   function mountSelfPreview(node: HTMLDivElement) {
     const el = session.getLocalPreview();
     if (el) {
@@ -167,7 +175,25 @@
           <div class="canvas-anchor" use:mountPeerCanvas={tile.key}></div>
           <span class="hud">
             {tile.kind === 'screen' ? '🖥' : '👤'} {tile.name} · rung {tile.rung} · {tile.kbps} kbps · {tile.fps} fps · {tile.lossPercent}% loss
+            {#if session.rungBadge(tile.key)}<span class="cause">{session.rungBadge(tile.key)}</span>{/if}
           </span>
+          <div class="rungs" role="group" aria-label="rung override for {tile.name}">
+            <button
+              type="button"
+              class:active={session.rungMode(tile.key) === 'auto'}
+              onclick={() => session.setRungMode(tile.key, 'auto')}
+            >auto</button>
+            <button
+              type="button"
+              class:active={session.rungMode(tile.key) === 1}
+              onclick={() => session.setRungMode(tile.key, 1)}
+            >native</button>
+            <button
+              type="button"
+              class:active={session.rungMode(tile.key) === 2}
+              onclick={() => session.setRungMode(tile.key, 2)}
+            >160×120</button>
+          </div>
         </div>
       {/each}
     </div>
@@ -233,6 +259,8 @@
       <dd>{voice.stats.chunksSent}</dd>
       <dt>chunks suppressed</dt>
       <dd>{voice.stats.chunksSuppressed}</dd>
+      <dt>silence kept off the wire</dt>
+      <dd>{suppressionRatio(voice.stats)}%</dd>
       <dt>packets dropped (loss sim)</dt>
       <dd>{voice.stats.packetsDroppedByLoss}</dd>
       <dt>packets received</dt>
@@ -377,5 +405,30 @@
     background: rgba(10, 12, 15, 0.72);
     border-radius: 4px;
     padding: 2px 5px;
+  }
+  .tile .cause {
+    color: var(--accent);
+    margin-left: 6px;
+    font-weight: 600;
+  }
+  .rungs {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    gap: 2px;
+  }
+  .rungs button {
+    font-size: 9px;
+    padding: 2px 5px;
+    background: rgba(10, 12, 15, 0.72);
+    color: var(--fg-1);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .rungs button.active {
+    color: var(--accent);
+    border-color: var(--accent);
   }
 </style>
