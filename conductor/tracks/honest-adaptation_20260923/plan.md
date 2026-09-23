@@ -38,3 +38,9 @@ checkpoints, git notes). All paths repo-relative.
   readouts, full battery (selftest, dotnet, protocol, `pnpm -r build`) +
   live browser pass (pin, force loss, resume auto)
 - [x] Task: Phase Verification & Checkpoint — gate, stop for review
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (03fc153)
+  - Medium: screen tiles wore camera numbers (rung 2 is half-scale, rung 1
+    is 1080-capped) — kind-aware badge/picker copy (high/low), node-tested
+  - Low recorded: misleading 'unauth' test variable; single-rung pin edge
