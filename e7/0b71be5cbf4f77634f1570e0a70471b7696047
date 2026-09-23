@@ -1,0 +1,10 @@
+Task: Phase 2 — SEARCH verb + protocol to green (message-search_20260923)
+
+Loopback facts: ranked round-trip (triple-match outranks single), ERR
+matrix (other room / empty q / missing room / limit=abc) with the session
+surviving and still searching. Golden: search + searchLimit builder
+forms, searched + searchRow events, C# asserts incl. SfuLines round-trip
+(params are pre-escaped by contract — the raw-string assert caught me).
+Field lesson probed live: 'no such column: matches' — FTS5 column-filter
+probing of hyphens has NO 'fts5' marker in the message, hence the
+broadened first-attempt catch. dotnet 180/180.
