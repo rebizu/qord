@@ -1,3 +1,4 @@
+using Dapper;
 using Xunit;
 using Qord.Sfu.Storage;
 
@@ -63,6 +64,87 @@ public class SqliteChatStoreTests : IDisposable
         Assert.Single(recent);
         Assert.Equal("durable", recent[0].Text);
         Assert.Equal(42, recent[0].TsMs);
+    }
+
+    // --- Search (message-search_20260923): external-content FTS5 over
+    // messages, trigger-synced, rebuilt from history at schema init.
+
+    [Fact]
+    public async Task SearchFindsMatchesBestFirst()
+    {
+        var store = Open();
+        await store.AppendAsync("general", "alice", "hello world", tsMs: 1000);
+        await store.AppendAsync("general", "bob", "hello hello hello", tsMs: 2000);
+
+        var rows = await store.SearchAsync("general", "hello");
+
+        Assert.Equal(2, rows.Count);
+        // bm25 favors the more frequent term: the triple-hello message ranks first.
+        Assert.Equal("hello hello hello", rows[0].Text);
+        Assert.Equal("hello world", rows[1].Text);
+        Assert.Equal("bob", rows[0].From);
+        Assert.Equal(2000, rows[0].TsMs);
+        Assert.Equal("general", rows[0].Room);
+        Assert.True(rows[0].Id > 0);
+    }
+
+    [Fact]
+    public async Task SearchIsIsolatedPerRoom()
+    {
+        var store = Open();
+        await store.AppendAsync("general", "alice", "rocket launch", tsMs: 1);
+        await store.AppendAsync("gaming", "bob", "rocket land", tsMs: 2);
+
+        var rows = await store.SearchAsync("general", "rocket");
+
+        Assert.Single(rows);
+        Assert.Equal("rocket launch", rows[0].Text);
+    }
+
+    [Fact]
+    public async Task SearchClampsLimitToFiftyAndDefaultsToTwenty()
+    {
+        var store = Open();
+        for (var i = 1; i <= 60; i++)
+            await store.AppendAsync("general", "alice", "match needle", tsMs: i);
+
+        Assert.Equal(50, (await store.SearchAsync("general", "needle", limit: 100)).Count);
+        Assert.Equal(20, (await store.SearchAsync("general", "needle")).Count);
+    }
+
+    [Fact]
+    public async Task RebuiltIndexFindsHistoryThatPredatesTheFtsTable()
+    {
+        var store = Open();
+        await store.AppendAsync("general", "alice", "durable history", tsMs: 7);
+
+        // Simulate a pre-FTS database: the rows exist, the index is empty.
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                   new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString()))
+        {
+            connection.Execute("DELETE FROM messages_fts");
+        }
+
+        // Reopening the database re-runs the schema (and its rebuild).
+        var reopened = Open();
+        var rows = await reopened.SearchAsync("general", "durable");
+
+        Assert.Single(rows);
+        Assert.Equal("durable history", rows[0].Text);
+    }
+
+    [Fact]
+    public async Task SearchFallsBackToPhraseForSyntaxBreakingInput()
+    {
+        var store = Open();
+        await store.AppendAsync("general", "alice", "weird paren ( stuff", tsMs: 5);
+
+        // Raw "( paren" is invalid FTS5 MATCH syntax; the store must degrade
+        // to a phrase match instead of throwing.
+        var rows = await store.SearchAsync("general", "( paren");
+
+        Assert.Single(rows);
+        Assert.Equal("weird paren ( stuff", rows[0].Text);
     }
 
     [Fact]
