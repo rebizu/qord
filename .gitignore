@@ -29,6 +29,7 @@ tools/gate/m4_record.cjs
 tools/gate/m4_crash.cjs
 tools/gate/vod_live.cjs
 tools/gate/search_live.cjs
+tools/gate/perms_live.cjs
 TestResults/
 
 # compose runtime data (db + recordings) never enters git or image builds

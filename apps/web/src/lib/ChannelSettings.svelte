@@ -22,9 +22,11 @@
   let you = $state('member');
   let grants = $state<{ user: number; name: string; role: string }[]>([]);
   let error = $state('');
+  let gotState = false;
 
   connection.events.add((ev) => {
     if (ev.kind === 'settings' && ev.room === room) {
+      gotState = true;
       postMin = ev.postMin as Threshold;
       voiceMin = ev.voiceMin as Threshold;
       you = ev.you;
@@ -35,11 +37,23 @@
     }
   });
 
-  // Re-fetch when the room changes (searches/settings are per-room).
+  // Re-fetch when the room changes — and retry: the component can mount
+  // before the connection finishes JOIN/AUTH, and an early SETTINGS would
+  // ERR "JOIN required" with no retry (surfaced in the live pass).
   $effect(() => {
     void room;
-    connection.send(Verbs.settings(room));
-    connection.send(Verbs.roomRoles(room));
+    gotState = false;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      if (gotState || attempts > 8) {
+        clearInterval(timer);
+        return;
+      }
+      attempts++;
+      connection.send(Verbs.settings(room));
+      connection.send(Verbs.roomRoles(room));
+    }, 700);
+    return () => clearInterval(timer);
   });
 
   function refreshRoles() {
