@@ -37,3 +37,10 @@ checkpoints, git notes). All paths repo-relative.
   protocol, `pnpm -r build`) + live browser pass (gate post → member ERR,
   admin OK, promote → member succeeds)
 - [x] Task: Phase Verification & Checkpoint — gate, stop for review
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (8662ab3)
+  - Medium: anonymous sessions bypassed the gates (User-null early-return)
+    — they now sit at the member floor and meet thresholds; loopback-pinned
+  - Low recorded: FK pragmas off → orphan grant rows possible; self-role
+    display for account-fold admins in the editor
