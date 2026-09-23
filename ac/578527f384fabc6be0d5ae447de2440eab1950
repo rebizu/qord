@@ -1,0 +1,12 @@
+Task: Review Fixes — apply review suggestions (vod-completion_20260923)
+
+Principal-engineer review found 1 Medium + 2 Low; Medium applied:
+1. Mint SqliteException filter (Medium, applied): retry only on
+   SQLITE_CONSTRAINT (19); other DB failures propagate instead of
+   masquerading as collisions and ending in a fake 413.
+2. Mint-exhaustion maps to 413 (Low, recorded): astronomically unlikely,
+   not worth a second exception type.
+3. duration_ms unbounded (Low, recorded): display-only, self-reported by
+   design — server must not parse the blob.
+
+Suites: dotnet 172/172, protocol suites green, selftest GREEN.
