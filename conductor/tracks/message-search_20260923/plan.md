@@ -25,18 +25,18 @@ checkpoints, git notes). All paths repo-relative.
   commit (drift gate)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Web client — header search box + results panel
+## Phase 3: Web client — header search box + results panel [checkpoint: 62e6a2d]
 
-- [ ] Task: Search input in the main-pane header, Enter to run, inline
+- [x] Task: Search input in the main-pane header, Enter to run, inline
   results panel (sender / timestamp / text rows), close + ESC to clear;
   no jump-to-message. (Parsing is node-covered by Phase 2.)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate
+## Phase 4: Gate [checkpoint: 62e6a2d]
 
-- [ ] Task: Gate verification — acceptance criteria 1–5 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–5 from spec.md:
   store ranking / isolation / clamping / rebuild, loopback ERR matrix,
   golden dual contract, client panel behavior, full battery (selftest,
   dotnet, protocol, `pnpm -r build`) + live browser pass (two rooms, no
   cross-room leaks)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
