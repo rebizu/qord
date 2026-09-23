@@ -1,0 +1,7 @@
+Task: Phase 1 — re-SUBSCRIBE rung update to green (honest-adaptation_20260923)
+
+Loopback facts: auto→2→1→auto transitions all OK on a subscribed sid,
+UNSUBSCRIBE then fresh subscribe still works, unauthenticated SUBSCRIBE
+ERRs, unknown sid ERRs with the session surviving. dotnet 182/182.
+Test-order lesson: join order dictates JOINED relay direction — ghost
+(before alice) sees JOINED name=alice, not the reverse.
