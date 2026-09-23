@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { SfuConnection, AuthFlow, browserStore, webSocketFactory, type Identity } from '@qord/protocol';
+  import {
+    SfuConnection,
+    AuthFlow,
+    browserStore,
+    webSocketFactory,
+    Verbs,
+    type Identity,
+  } from '@qord/protocol';
   import Invites from './Invites.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
@@ -50,6 +57,36 @@
   // the live indicator in the header.
   let recordingSids = $state<number[]>([]);
 
+  // Per-room search (message-search_20260923): SEARCHED count=N then N
+  // ranked SEARCH_ROWs — collect rows until the count is satisfied.
+  let searchQuery = $state('');
+  let searchResults = $state<{ msg: number; from: string; tsMs: number; text: string }[]>([]);
+  let searchExpected = -1;
+  let searchOpen = $state(false);
+
+  function runSearch(event: SubmitEvent) {
+    event.preventDefault();
+    const q = searchQuery.trim();
+    if (q.length === 0) return;
+    searchResults = [];
+    searchExpected = -1;
+    searchOpen = true;
+    connection.send(Verbs.search(room, q));
+  }
+
+  function clearSearch() {
+    searchOpen = false;
+    searchResults = [];
+    searchQuery = '';
+    searchExpected = -1;
+  }
+
+  // Switching rooms invalidates the results (searches are per-room).
+  $effect(() => {
+    void room;
+    clearSearch();
+  });
+
   function toggleVoice() {
     if (voice && (voice.status === 'joined' || voice.status === 'connecting')) {
       void voiceSession.leave();
@@ -59,6 +96,10 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && searchOpen) {
+      clearSearch();
+      return;
+    }
     if (!voice || voice.status !== 'joined') return;
     if (event.ctrlKey && event.shiftKey && event.code === 'KeyM') {
       event.preventDefault();
@@ -134,6 +175,16 @@
           if (!recordingSids.includes(ev.sid)) recordingSids = [...recordingSids, ev.sid];
         } else {
           recordingSids = recordingSids.filter((sid) => sid !== ev.sid);
+        }
+        break;
+      case 'searched':
+        searchResults = [];
+        searchExpected = ev.count;
+        break;
+      case 'searchRow':
+        if (searchExpected >= 0 && searchResults.length < searchExpected) {
+          searchResults = [...searchResults, { msg: ev.msg, from: ev.from, tsMs: ev.tsMs, text: ev.text }];
+          if (searchResults.length >= searchExpected) searchExpected = -1;
         }
         break;
       case 'err':
@@ -216,8 +267,36 @@
   <main class="pane">
     <header>
       <span># {room}{recordingSids.length > 0 ? ' ● REC' : ''}</span>
+      <form class="search" onsubmit={runSearch}>
+        <input
+          bind:value={searchQuery}
+          placeholder="search # {room}"
+          aria-label="search"
+          maxlength="200"
+        />
+      </form>
       <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
     </header>
+
+    {#if searchOpen}
+      <div class="search-panel">
+        <div class="search-head">
+          <span>{searchResults.length} result{searchResults.length === 1 ? '' : 's'} — newest matches ranked first</span>
+          <button type="button" onclick={clearSearch}>close</button>
+        </div>
+        <ul class="search-results">
+          {#each searchResults as row (row.msg)}
+            <li>
+              <span class="who">{row.from}</span>
+              <span class="when">{clockTime(row.tsMs)}</span>
+              <span class="text">{row.text}</span>
+            </li>
+          {:else}
+            <li class="empty">no matches</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
 
     {#if voice && (voice.status === 'joined' || voice.status === 'connecting' || voice.status === 'error')}
       <VoicePanel session={voiceSession} voice={voice} onLeave={() => voiceSession.leave()} />
@@ -364,6 +443,61 @@
   }
   .status.closed {
     color: var(--danger);
+  }
+  .search input {
+    width: 180px;
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .search-panel {
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-1);
+    padding: 8px 18px;
+    font-size: 13px;
+  }
+  .search-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--fg-2);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .search-head button {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+  .search-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .search-results li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .search-results .who {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .search-results .when {
+    color: var(--fg-2);
+    font-size: 11px;
+  }
+  .search-results .text {
+    color: var(--fg-0);
+    word-break: break-word;
+  }
+  .search-results .empty {
+    color: var(--fg-2);
   }
   .messages {
     list-style: none;
