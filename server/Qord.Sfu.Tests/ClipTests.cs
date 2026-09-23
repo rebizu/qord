@@ -309,6 +309,31 @@ public class ClipHttpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ShareMetaServesRoomDateSizeWithoutSession()
+    {
+        await _host.StartAsync();
+        var session = await MemberSessionAsync("rene", "general");
+        var rec = SeedRecording("general", publisherUid: 1);
+        var uploaded = await UploadAsync(session, rec.Id, ClipBytes());
+        var shareId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shareId").GetString()!;
+
+        // The public player page derives room/date/size/duration from meta —
+        // no session, and crucially no member identities in the payload.
+        var response = await _http.GetAsync($"{_host.Url}/clips/{shareId}/meta");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var meta = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("general", meta.GetProperty("room").GetString());
+        Assert.Equal(3400, meta.GetProperty("durationMs").GetInt64());
+        Assert.Equal(ClipBytes().Length, meta.GetProperty("sizeBytes").GetInt64());
+        Assert.True(meta.TryGetProperty("createdAt", out _));
+        Assert.False(meta.TryGetProperty("uploader", out _));
+        Assert.False(meta.TryGetProperty("shareId", out _));
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _http.GetAsync($"{_host.Url}/clips/ZZZZ9999/meta")).StatusCode);
+    }
+
+    [Fact]
     public async Task SharePageUnknownIdIsNotFound()
     {
         await _host.StartAsync();

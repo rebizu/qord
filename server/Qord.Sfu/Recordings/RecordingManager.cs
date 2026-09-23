@@ -113,6 +113,7 @@ public sealed class RecordingManager
                 $"rec-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.qov");
             var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             stream.Write(header);
+            stream.Flush(); // header visible to live-tail probes immediately
             var row = _store.Insert(room, sid, publisherUid, filePath,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             _active[(room, sid)] = new ActiveRecording
@@ -177,6 +178,10 @@ public sealed class RecordingManager
                 return false;
             }
             active.Stream.Write(chunk);
+            // Write-through: live-tail replay polls the file length, so the
+            // bytes must leave the FileStream buffer per chunk (Flush is an
+            // OS-level push, not an fsync — cheap at conference scale).
+            active.Stream.Flush();
             active.SizeBytes += chunk.Length;
             return true;
         }
@@ -210,19 +215,27 @@ public sealed class RecordingManager
     }
 
     /// <summary>A publishing session is gone: finalize everything it was
-    /// recording in the room and drop its cached headers (no relay — the
-    /// socket is dead).</summary>
-    public void HandleDisconnect(string? room, long? publisherUid)
+    /// recording in the room and drop its cached headers. Returns the
+    /// finalized rows so the caller can relay the stopped broadcasts — the
+    /// room must learn a recording ended even when the publisher's socket
+    /// died mid-stream.</summary>
+    public IReadOnlyList<RecordingRow> HandleDisconnect(string? room, long? publisherUid)
     {
         if (room is null || publisherUid is null)
-            return;
+            return [];
+        var finalized = new List<RecordingRow>();
         lock (_gate)
         {
             foreach (var key in _active.Where(kv => kv.Key.Room == room && kv.Value.PublisherUid == publisherUid)
                          .Select(kv => kv.Key).ToList())
             {
                 if (_active.Remove(key, out var active))
+                {
                     FinalizeLocked(active);
+                    var row = _store.Find(active.Id);
+                    if (row is not null)
+                        finalized.Add(row);
+                }
             }
             foreach (var key in _headers.Where(kv => kv.Key.Room == room && kv.Value.PublisherUid == publisherUid)
                          .Select(kv => kv.Key).ToList())
@@ -230,6 +243,7 @@ public sealed class RecordingManager
                 _headers.Remove(key);
             }
         }
+        return finalized;
     }
 
     public IReadOnlyList<RecordingRow> List(string room)

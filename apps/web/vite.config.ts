@@ -22,6 +22,14 @@ export default defineConfig({
       '/auth': {
         target: 'http://127.0.0.1:8080',
       },
+      // Clips (vod-completion_20260923): /clips is the upload/serving
+      // surface; /c the public share page the SFU serves.
+      '/clips': {
+        target: 'http://127.0.0.1:8080',
+      },
+      '/c': {
+        target: 'http://127.0.0.1:8080',
+      },
     },
   },
 });

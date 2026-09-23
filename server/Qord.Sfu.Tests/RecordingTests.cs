@@ -232,6 +232,22 @@ public class RecordingManagerTests : IDisposable
     }
 
     [Fact]
+    public void TappedBytesAreVisibleOnDiskWhileRecording()
+    {
+        // Live-tail replay (vod-completion_20260923) polls the file length:
+        // tapped chunks must reach the OS while the recording is still open,
+        // not sit in the FileStream buffer until finalize.
+        var manager = NewManager();
+        var rec = manager.Start("general", 4, 1, new byte[24]);
+
+        manager.Tap("general", 4, Chunk(0x01, 0, 1000, [1, 2, 3]));
+
+        Assert.True(new FileInfo(rec.FilePath).Length >= 24 + 13,
+            "header + chunk must be visible on disk before finalize");
+        manager.Stop("general", 4);
+    }
+
+    [Fact]
     public void RecoverOrphansFinalizesCrashDebris()
     {
         // Debris from a hard kill: chunks on disk but no END chunk, and the
@@ -270,9 +286,9 @@ public class RecordingManagerTests : IDisposable
 
         Assert.Equal(0, manager.RecoverOrphans());
         Assert.Equal("recording", manager.Find(live.Id)!.State);
-        // Untouched: the header is still in the stream buffer (0 bytes on
-        // disk) and recovery must not have appended an END chunk.
-        Assert.Equal(0, new FileInfo(live.FilePath).Length);
+        // Untouched by recovery: write-through has header + chunk on disk
+        // and no END chunk may be appended while the recording is live.
+        Assert.Equal(24 + 11, new FileInfo(live.FilePath).Length);
     }
 
     [Fact]

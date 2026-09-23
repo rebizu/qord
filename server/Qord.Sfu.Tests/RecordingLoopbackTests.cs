@@ -190,6 +190,72 @@ public class RecordingLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task PublisherDisconnectFinalizesAndRelaysStopped()
+    {
+        var wsUrl = await WsUrlAsync();
+        var owner = await OwnerAsync(wsUrl);
+        var publisher = await MemberAsync(wsUrl, "pubber");
+        Assert.Matches("^JOINED name=pubber user=[0-9]+ discrim=", await ReadLineAsync(owner));
+
+        await SendLineAsync(publisher, "PUBLISH 3 video rung=1");
+        Assert.StartsWith("PUBLISHED name=pubber sid=3", await ReadLineAsync(publisher));
+        Assert.Equal("OK", await ReadLineAsync(publisher));
+        Assert.StartsWith("PUBLISHED name=pubber sid=3", await ReadLineAsync(owner));
+        await SendLineAsync(publisher, $"CONFIG sid=3 data={Convert.ToBase64String(new byte[24])}");
+        // CONFIG is a silent verb (no ack) and the header store is
+        // cross-socket: poll RECORD_START until the header is observed
+        // instead of sleeping.
+        string started;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            await SendLineAsync(owner, "RECORD_START sid=3");
+            started = await ReadLineAsync(owner);
+            if (!started.StartsWith("ERR reason=no%20stream"))
+                break;
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException($"header never observed: {started}");
+        }
+        Assert.Matches("^RECORDING rec=[0-9]+ sid=3 state=started$", started);
+        Assert.Equal("OK", await ReadLineAsync(owner));
+        // NOTE: the started relay to the publisher's socket is fire-and-
+        // forget (RoomRelay tolerates dropped sends under concurrency) and
+        // races its CONFIG ack — not asserted here. The OWNER's stopped
+        // relay below is the deterministic contract under test.
+
+        // Hard kill: abort TCP without a Close frame. The room must still
+        // learn the recording stopped — the finalize relay may not die with
+        // the publisher's socket (vod-completion_20260923: panels hold a
+        // watch-live overlay on this event).
+        var stoppedLine = await ReadAfterAbortAsync(owner, publisher);
+
+        Assert.Matches("^RECORDING rec=[0-9]+ sid=3 state=stopped$", stoppedLine);
+        // The publisher's leave relay trails the finalize relay.
+        Assert.StartsWith("LEFT name=pubber", await ReadLineAsync(owner));
+        await SendLineAsync(owner, "RECORDINGS room=general");
+        Assert.Equal("RECORDINGS count=1", await ReadLineAsync(owner));
+        Assert.Contains(" state=completed", await ReadLineAsync(owner));
+    }
+
+    /// <summary>Aborts the publisher and reads the owner's next line,
+    /// skipping any interleaved membership relays (LEFT) so the assertion
+    /// targets the RECORDING stopped event itself.</summary>
+    private static async Task<string> ReadAfterAbortAsync(WebSocket owner, ClientWebSocket publisher)
+    {
+        publisher.Abort();
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var buffer = new byte[16 * 1024];
+        while (true)
+        {
+            var result = await owner.ReceiveAsync(new ArraySegment<byte>(buffer), timeoutCts.Token);
+            Assert.NotEqual(WebSocketMessageType.Close, result.MessageType);
+            var text = Encoding.UTF8.GetString(buffer, 0, result.Count).TrimEnd('\n');
+            if (text.StartsWith("RECORDING rec="))
+                return text;
+        }
+    }
+
+    [Fact]
     public async Task RecordUnknownSidErrs()
     {
         var wsUrl = await WsUrlAsync();

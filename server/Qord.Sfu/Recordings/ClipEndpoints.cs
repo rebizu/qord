@@ -96,6 +96,22 @@ public static class ClipEndpoints
             return Results.File(row.FilePath, "application/octet-stream", enableRangeProcessing: true);
         });
 
+        // Public metadata for the share page: room/date/size/duration only —
+        // deliberately no uploader identity (links travel outside).
+        app.MapGet("/clips/{shareId}/meta", (string shareId) =>
+        {
+            var row = clips.FindByShareId(shareId);
+            if (row is null)
+                return Results.NotFound();
+            return Results.Json(new
+            {
+                room = row.Room,
+                createdAt = row.CreatedMs,
+                durationMs = row.DurationMs,
+                sizeBytes = row.SizeBytes,
+            });
+        });
+
         // Delete: the uploader, or admin/owner roles (UserRoles is
         // account-level — there is no per-room admin).
         app.MapDelete("/clips/{clipId:long}", async Task<IResult> (long clipId, string? token) =>

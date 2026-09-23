@@ -91,8 +91,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         finally
         {
             // Finalize any recordings this session's sids were feeding
-            // (BYE, abrupt disconnect, host shutdown alike).
-            _recordings?.HandleDisconnect(RoomName, User?.Id);
+            // (BYE, abrupt disconnect, host shutdown alike) — and relay the
+            // stopped broadcasts BEFORE leaving, so the room's panels and
+            // live overlays learn the recording ended.
+            var stopped = _recordings?.HandleDisconnect(RoomName, User?.Id) ?? [];
+            foreach (var row in stopped)
+                await RoomRelay.BroadcastAsync(_rooms, row.Room,
+                    SfuLines.Recording(row.Id, (byte)row.Sid, "stopped"));
             _rooms.Leave(this);
         }
     }
