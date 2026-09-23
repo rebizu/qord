@@ -52,7 +52,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   replay canvas -> scrub -> clip download (054343a)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 5: Self-host kit + M4 gate
+## Phase 5: Self-host kit + M4 gate [checkpoint: e9a1b10]
 
 - [x] Task: `deploy/` — Dockerfile (self-contained publish) +
   docker-compose.yml (db/recordings volumes, env passthrough incl.
@@ -68,4 +68,4 @@ checkpoints, git notes). All paths repo-relative. Depends on
   compose up --build healthy, gate GREEN against the container, volume
   persistence verified; 6 = battery green (build 0, selftest GREEN, dotnet
   152/152, protocol 102 checks)
-- [~] Task: Phase Verification & Checkpoint — M4 gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — M4 gate, stop for review
