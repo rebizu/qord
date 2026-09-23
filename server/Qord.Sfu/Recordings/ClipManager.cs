@@ -69,10 +69,11 @@ public sealed class ClipManager
                 return _store.Insert(room, recordingId, uploader, shareId, filePath,
                     bytes.Length, durationMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             }
-            catch (SqliteException)
+            catch (SqliteException e) when (e.SqliteErrorCode == 19)
             {
-                // The one expected conflict is the UNIQUE share id — the
-                // file name carries the id, so it must not survive the retry.
+                // SQLITE_CONSTRAINT: the UNIQUE share id collided. Anything
+                // else (busy, I/O) must propagate — masking it as a collision
+                // would retry 3 full writes and end in a bogus error.
                 try
                 {
                     File.Delete(filePath);
