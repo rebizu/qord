@@ -116,6 +116,12 @@ export const Verbs = {
   recordings(room: string): string {
     return `RECORDINGS room=${encodeURIComponent(room)}`;
   },
+  /** Per-room full-text search (message-search_20260923); limit is
+   * optional (server default 20, clamp 50). */
+  search(room: string, q: string, limit?: number): string {
+    const base = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
+    return limit === undefined ? base : `${base} limit=${limit}`;
+  },
   report(sid: number, loss: number, rttUs: number, bufMs: number): string {
     return `REPORT sid=${sid} loss=${fmt(loss)} rtt=${rttUs} buf=${fmt(bufMs)}`;
   },
@@ -171,6 +177,8 @@ export type ServerEvent =
   | { kind: 'recordings'; count: number }
   | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed' }
   | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
+  | { kind: 'searched'; count: number }
+  | { kind: 'searchRow'; msg: number; room: string; from: string; tsMs: number; text: string }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -321,6 +329,19 @@ export function parseServerLine(line: string): ServerEvent {
         clip: Number(parsed.args['clip'] ?? '0'),
         rec: Number(parsed.args['rec'] ?? '0'),
         state: parsed.args['state'] === 'deleted' ? 'deleted' : 'minted',
+      };
+    case 'SEARCHED':
+      // Search replies (message-search_20260923): count line then ranked
+      // rows (SEARCH_ROW → 'searchRow').
+      return { kind: 'searched', count: Number(parsed.args['count'] ?? '0') };
+    case 'SEARCH_ROW':
+      return {
+        kind: 'searchRow',
+        msg: Number(parsed.args['msg'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        from: decodeArg(parsed.args['from'] ?? ''),
+        tsMs: Number(parsed.args['ts'] ?? '0'),
+        text: decodeArg(parsed.args['text'] ?? ''),
       };
     default:
       return { kind: 'unknown', line };

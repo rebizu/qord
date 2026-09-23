@@ -205,5 +205,31 @@ public class GoldenTranscriptTests
         Assert.Equal(SfuLines.Clip(4, 1, "deleted"), serverLines.GetProperty("clipDeleted").GetString());
         Assert.Equal(events.GetProperty("clipDeleted").GetProperty("state").GetString(),
             clipDeleted.Args["state"]);
+
+        // Search verb + replies (message-search_20260923) — pinned in the
+        // same fixture the TS golden test executes, per the dual-contract
+        // rule. SearchRow's params are pre-escaped by contract.
+        Assert.Equal(
+            SfuLines.SearchRow(5, Uri.EscapeDataString("general"),
+                Uri.EscapeDataString("alice"), 1690000000000, Uri.EscapeDataString("hello world")),
+            serverLines.GetProperty("searchRow").GetString());
+        var searchRow = ControlLine.Parse(serverLines.GetProperty("searchRow").GetString()!);
+        Assert.Equal("SEARCH_ROW", searchRow.Verb);
+        Assert.Equal(events.GetProperty("searchRow").GetProperty("msg").GetInt64(),
+            long.Parse(searchRow.Args["msg"]));
+        Assert.Equal(events.GetProperty("searchRow").GetProperty("room").GetString(),
+            Uri.UnescapeDataString(searchRow.Args["room"]));
+        Assert.Equal(events.GetProperty("searchRow").GetProperty("from").GetString(),
+            Uri.UnescapeDataString(searchRow.Args["from"]));
+        Assert.Equal(events.GetProperty("searchRow").GetProperty("tsMs").GetInt64(),
+            long.Parse(searchRow.Args["ts"]));
+        Assert.Equal(events.GetProperty("searchRow").GetProperty("text").GetString(),
+            Uri.UnescapeDataString(searchRow.Args["text"]));
+
+        var searched = ControlLine.Parse(serverLines.GetProperty("searched").GetString()!);
+        Assert.Equal("SEARCHED", searched.Verb);
+        Assert.Equal(SfuLines.Searched(1), serverLines.GetProperty("searched").GetString());
+        Assert.Equal(events.GetProperty("searched").GetProperty("count").GetInt64(),
+            long.Parse(searched.Args["count"]));
     }
 }

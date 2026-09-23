@@ -412,6 +412,26 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 }
                 break;
 
+            case SfuVerbs.Search:
+                // Per-room full-text search (message-search_20260923).
+                // Gated like chat: an authenticated session searches the
+                // room it joined — anonymous-but-authed guests included
+                // (they can already chat there); other rooms ERR.
+                RequireAuthenticated();
+                var searchRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var searchQuery = Uri.UnescapeDataString(RequireArg(control, "q"));
+                var searchLimitRaw = control.Args.TryGetValue("limit", out var limitArg) ? limitArg : null;
+                var searchLimit = searchLimitRaw is null ? 20 : int.Parse(searchLimitRaw);
+                if (searchRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var hits = await _chat.SearchAsync(searchRoom, searchQuery, searchLimit);
+                await SendLineAsync(SfuLines.Searched(hits.Count), ct);
+                foreach (var hit in hits)
+                    await SendLineAsync(SfuLines.SearchRow(hit.Id,
+                        Uri.EscapeDataString(hit.Room), Uri.EscapeDataString(hit.From),
+                        hit.TsMs, Uri.EscapeDataString(hit.Text)), ct);
+                break;
+
             case SfuVerbs.Msg:
                 RequireAuthenticated();
                 if (!control.Args.TryGetValue("text", out var text) || text.Length == 0)

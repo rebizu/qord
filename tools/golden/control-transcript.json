@@ -23,6 +23,8 @@
     "bye": "BYE",
     "recordStart": "RECORD_START sid=3",
     "recordStop": "RECORD_STOP sid=3",
+    "searchLimit": "SEARCH room=general q=hello limit=10",
+    "search": "SEARCH room=general q=hello%20world",
     "recordings": "RECORDINGS room=general"
   },
   "serverLines": {
@@ -52,6 +54,8 @@
     "recordingsCount": "RECORDINGS count=1",
     "clipMinted": "CLIP clip=4 rec=1 state=minted",
     "clipDeleted": "CLIP clip=4 rec=1 state=deleted",
+    "searched": "SEARCHED count=1",
+    "searchRow": "SEARCH_ROW msg=5 room=general from=alice ts=1690000000000 text=hello%20world",
     "recordingRow": "RECORDING_ROW rec=1 room=general publisher=rene%231234 started_ms=1690000000000 ended_ms=1690000060000 size=58 state=completed"
   },
   "events": {
@@ -83,6 +87,8 @@
   "recordingsCount": { "kind": "recordings", "count": 1 },
   "clipMinted": { "kind": "clip", "clip": 4, "rec": 1, "state": "minted" },
   "clipDeleted": { "kind": "clip", "clip": 4, "rec": 1, "state": "deleted" },
+  "searched": { "kind": "searched", "count": 1 },
+  "searchRow": { "kind": "searchRow", "msg": 5, "room": "general", "from": "alice", "tsMs": 1690000000000, "text": "hello world" },
   "recordingRow": { "kind": "recordingRow", "rec": 1, "room": "general", "publisher": "rene#1234", "startedMs": 1690000000000, "endedMs": 1690000060000, "sizeBytes": 58, "state": "completed" }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."

@@ -213,6 +213,8 @@ function buildLine(label: string): string {
     case 'recordStart': return Verbs.recordStart(3);
     case 'recordStop': return Verbs.recordStop(3);
     case 'recordings': return Verbs.recordings('general');
+    case 'search': return Verbs.search('general', 'hello world');
+    case 'searchLimit': return Verbs.search('general', 'hello', 10);
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

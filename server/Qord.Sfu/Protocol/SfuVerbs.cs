@@ -22,6 +22,7 @@ public static class SfuVerbs
     public const string RecordStart = "RECORD_START";
     public const string RecordStop = "RECORD_STOP";
     public const string Recordings = "RECORDINGS";
+    public const string Search = "SEARCH";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -201,6 +202,16 @@ public static class SfuLines
     /// minted|deleted. (Golden-tested mirror of the TS 'clip' event.)</summary>
     public static string Clip(long clipId, long recId, string state)
         => $"CLIP clip={clipId} rec={recId} state={state}";
+
+    /// <summary>Search replies (message-search_20260923): a count line then
+    /// one SEARCH_ROW per hit, best-first. Own verbs so a stateless parser
+    /// can tell rows from the count (RECORDINGS/RECORDING_ROW precedent).
+    /// (Golden-tested mirror of the TS 'searched'/'searchRow' events.)</summary>
+    public static string Searched(int count)
+        => $"SEARCHED count={count}";
+
+    public static string SearchRow(long msgId, string escapedRoom, string escapedFrom, long tsMs, string escapedText)
+        => $"SEARCH_ROW msg={msgId} room={escapedRoom} from={escapedFrom} ts={tsMs} text={escapedText}";
 
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>

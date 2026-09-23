@@ -148,6 +148,20 @@ public class SqliteChatStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SearchFallsBackToPhraseForHyphenatedQueries()
+    {
+        // Hyphenated barewords parse as FTS5 column filters ("no such
+        // column"), not syntax errors — the fallback must cover them too.
+        var store = Open();
+        await store.AppendAsync("general", "alice", "release v2 shipped", tsMs: 5);
+
+        var rows = await store.SearchAsync("general", "release-v2");
+
+        Assert.Single(rows);
+        Assert.Equal("release v2 shipped", rows[0].Text);
+    }
+
+    [Fact]
     public async Task ConcurrentAppendsDoNotCollideOnTheConnection()
     {
         // Regression: stores now open one connection per operation; parallel

@@ -238,11 +238,14 @@ public sealed class SqliteChatStore : IChatStore
         {
             return await SearchCore(connection, room, EscapeFtsQuery(query), limit);
         }
-        catch (SqliteException e) when (e.Message.Contains("fts5", StringComparison.OrdinalIgnoreCase))
+        catch (SqliteException)
         {
-            // FTS5 rejected the syntax: fall back to the whole query as one
-            // quoted phrase (quotes stripped — escaping them back would
-            // reproduce the error).
+            // FTS5 rejected the query. The failure surface is wider than
+            // syntax: hyphenated barewords parse as column filters and fail
+            // with "no such column" (code 1, no 'fts5' in the message).
+            // Fall back to the whole query as one quoted phrase (quotes
+            // stripped — re-escaping them would reproduce the error); a
+            // genuine database fault fails this attempt too and surfaces.
             var phrase = "\"" + query.Replace("\"", "") + "\"";
             return await SearchCore(connection, room, phrase, limit);
         }
