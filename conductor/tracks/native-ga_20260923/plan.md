@@ -4,18 +4,18 @@ Track: native-ga_20260923 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Server-URL config — connect screen (TDD) [checkpoint: pending]
+## Phase 1: Server-URL config — connect screen (TDD) [checkpoint: adb7953]
 
-- [ ] Task: Write failing node:test suite for framework-free
+- [x] Task: Write failing node:test suite for framework-free
   `serverConfig` — URL normalization (default `http://` scheme, trim
   trailing `/`, reject non-http(s)), load/save round-trip through an
   injected store, probe contract (injected fetch → ok on
   `{providers:[...]}` JSON)
-- [ ] Task: Implement `serverConfig.ts`; wire `main.ts` (first-run
+- [x] Task: Implement `serverConfig.ts`; wire `main.ts` (first-run
   connect page, saved-server load failure → connect page with error, env
   overrides) + `connect.html` + preload bridge (`connectToServer`,
   pending error) + tray "switch server"; suite green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Packaging — electron-builder + icon [checkpoint: pending]
 
