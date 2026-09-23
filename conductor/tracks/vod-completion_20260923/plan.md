@@ -54,3 +54,7 @@ checkpoints, git notes). All paths repo-relative.
   review check, full battery (selftest, dotnet, protocol suites,
   `pnpm -r build`) + live two-browser pass
 - [x] Task: Phase Verification & Checkpoint — gate, stop for review
+
+## Phase: Review Fixes
+
+- [x] Task: Apply review suggestions (ac57852)
