@@ -4,14 +4,14 @@ Track: honest-adaptation_20260923 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Server — re-SUBSCRIBE updates rung in place (C#, TDD)
+## Phase 1: Server — re-SUBSCRIBE updates rung in place (C#, TDD) [checkpoint: 28c0798]
 
-- [ ] Task: Write failing xUnit loopback tests — re-SUBSCRIBE on a
+- [x] Task: Write failing xUnit loopback tests — re-SUBSCRIBE on a
   subscribed sid updates the rung (auto→pinned, pinned→pinned,
   pinned→auto) with `OK`; unknown sid / unauthenticated still ERR
-- [ ] Task: Implement in-place rung update (Room.Publication /
+- [x] Task: Implement in-place rung update (Room.Publication /
   Room.Subscribe) to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Client — manual override in VideoReceiver (TS, TDD)
 
