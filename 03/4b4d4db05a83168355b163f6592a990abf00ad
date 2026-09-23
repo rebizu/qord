@@ -1,0 +1,8 @@
+Task: Phase 4 gate (honest-adaptation_20260923)
+
+Criteria: 1 re-SUBSCRIBE transitions + ERR matrix (loopback, 28c0798);
+2 pinned suppression/resume (8 RungOverride node facts, 2b1fb1a); 3-4
+badge + DTX ratio rendered (phase 3 commit); 5 battery: dotnet 182/182,
+voice + 3 protocol suites GREEN, selftest GREEN, pnpm -r build clean.
+Visual tile pass (pin/loss/resume with real cameras) is owner-run —
+same precedent as the M2 HUD check; checklist in AGENTS.md notes.
