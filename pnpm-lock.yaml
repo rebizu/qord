@@ -16,6 +16,9 @@ importers:
       electron:
         specifier: ^33.0.0
         version: 33.4.11
+      esbuild:
+        specifier: ^0.24.2
+        version: 0.24.2
       typescript:
         specifier: ^5.3.3
         version: 5.9.3

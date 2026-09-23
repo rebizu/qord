@@ -1,1 +1,4 @@
 out/
+
+# native test bundle
+test/*.test.cjs

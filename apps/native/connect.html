@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
+  />
+  <title>qord — connect to a server</title>
+  <style>
+    /* Same palette as the BrowserWindow (#0b0d11) and the web client. */
+    :root {
+      --bg: #0b0d11;
+      --panel: #12151c;
+      --line: #232833;
+      --fg-0: #e8ebf0;
+      --fg-1: #9aa3b2;
+      --accent: #5b8cff;
+      --err: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--fg-0);
+      font: 14px/1.5 system-ui, sans-serif;
+    }
+    main {
+      width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 28px;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p.sub { margin: 0 0 18px; color: var(--fg-1); font-size: 12.5px; }
+    label { display: block; font-size: 12px; color: var(--fg-1); margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--fg-0);
+      font: inherit;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    button {
+      margin-top: 12px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .error {
+      margin: 12px 0 0;
+      color: var(--err);
+      font-size: 12.5px;
+      min-height: 0;
+      white-space: pre-wrap;
+    }
+    .hint { margin-top: 14px; font-size: 11.5px; color: var(--fg-1); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>connect to qord</h1>
+    <p class="sub">Enter the address of your qord server (self-hosted or a friend's).</p>
+    <form id="form">
+      <label for="server">server address</label>
+      <input
+        id="server"
+        name="server"
+        type="text"
+        autocomplete="url"
+        spellcheck="false"
+        placeholder="http://host:8080"
+        autofocus
+      />
+      <button id="go" type="submit">connect</button>
+    </form>
+    <div class="error" id="error"></div>
+    <p class="hint">The server's owner hands out invite tokens — you'll need one to join a room.</p>
+  </main>
+  <script>
+    (function () {
+      var input = document.getElementById('server');
+      var button = document.getElementById('go');
+      var errorBox = document.getElementById('error');
+
+      if (!window.qord || !window.qord.connectToServer) {
+        // Opened outside the shell (or a preload regression): say so instead
+        // of a silently dead form.
+        errorBox.textContent = 'this page only works inside the qord desktop app';
+        input.disabled = button.disabled = true;
+        return;
+      }
+
+      window.qord.connectState().then(function (state) {
+        input.value = state.url || '';
+        if (state.error) errorBox.textContent = state.error;
+      });
+
+      document.getElementById('form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        button.disabled = true;
+        button.textContent = 'connecting…';
+        errorBox.textContent = '';
+        window.qord.connectToServer(input.value).then(function (result) {
+          if (result && result.ok) return; // main process navigates away
+          button.disabled = false;
+          button.textContent = 'connect';
+          errorBox.textContent = (result && result.error) || 'could not connect';
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

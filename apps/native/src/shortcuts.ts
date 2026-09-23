@@ -12,7 +12,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, nativeImage, Tray, Menu } 
 const TRAY_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAK0lEQVR4nGPg5hX8TwlmGIYG1MT8x4tHDSDTAIpjgb4GYMMkhcHAJ2VSMQA2OIl8fKXbiwAAAABJRU5ErkJggg==';
 
-export function setupShortcutsAndTray(showWindow: () => void): void {
+export function setupShortcutsAndTray(showWindow: () => void, switchServer: () => void): void {
   const accelerator = process.env.QORD_PTT_KEY ?? 'CommandOrControl+Shift+Space';
   let pttHeld = false;
 
@@ -31,6 +31,7 @@ export function setupShortcutsAndTray(showWindow: () => void): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'join qord', click: showWindow },
+      { label: 'switch server…', click: switchServer },
       { type: 'separator' },
       {
         label: 'quit',

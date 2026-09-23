@@ -1,16 +1,19 @@
 {
   "name": "@qord/native",
-  "version": "0.1.0",
+  "productName": "qord",
+  "version": "0.2.0",
   "private": true,
   "description": "qord Electron shell — loads the apps/web build, display-capture plumbing, global PTT hotkey, tray",
   "main": "out/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "electron ."
+    "start": "electron .",
+    "test": "esbuild test/serverConfig.test.ts --bundle --platform=node --format=cjs --outfile=test/serverConfig.test.cjs --log-level=warning && node test/serverConfig.test.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "electron": "^33.0.0",
+    "esbuild": "^0.24.2",
     "typescript": "^5.3.3"
   }
 }
