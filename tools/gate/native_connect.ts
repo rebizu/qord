@@ -24,9 +24,11 @@ const DEAD_PORT = 59999; // nothing listens here — instant refusal
 const SFU = process.argv[2] ?? 'http://127.0.0.1:8091';
 const SFU_ROOT = SFU.endsWith('/') ? SFU : `${SFU}/`;
 // `--appimage dist/qord-0.2.0.AppImage`: drive the PACKAGED binary instead
-// of the dev tree (same scenarios, artifact-level evidence).
+// of the dev tree (same scenarios, artifact-level evidence). Artifact
+// paths resolve from the REPO ROOT, not the process cwd.
 const appImageArg = process.argv.indexOf('--appimage');
-const APPIMAGE = appImageArg >= 0 ? path.resolve(process.argv[appImageArg + 1] ?? '') : null;
+const APPIMAGE =
+  appImageArg >= 0 ? path.resolve(REPO, process.argv[appImageArg + 1] ?? '') : null;
 // `--login inv_…`: after the connect scenarios, claim a real account in the
 // web client (same running shell), then relaunch and prove the session
 // resumes straight into the room UI. Token: mint via search_live.cjs
@@ -131,8 +133,22 @@ class CdpWs {
     });
   }
 
+  /** Runtime.evaluate with the RemoteObject unwrapped to a plain value. */
   evaluate(expression: string): Promise<unknown> {
-    return this.send('Runtime.evaluate', { expression, returnByValue: true });
+    return this.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    }).then((res) => {
+      const { result, exceptionDetails } = res as {
+        result?: { value?: unknown };
+        exceptionDetails?: unknown;
+      };
+      if (exceptionDetails) {
+        throw new Error(`evaluate failed: ${JSON.stringify(exceptionDetails)}`);
+      }
+      return result?.value;
+    });
   }
 
   private send(method: string, params: object): Promise<unknown> {
@@ -294,8 +310,6 @@ async function waitDom(expression: string, label: string, timeoutMs = 30000): Pr
   throw new Error(`timeout waiting for DOM (${label})`);
 }
 
-const CLAIM_FORM = `'claim invite & join'`; // submit-button label, Login.svelte
-
 // ----------------------------------------------------------------- main
 
 async function main(): Promise<number> {
@@ -361,6 +375,18 @@ async function main(): Promise<number> {
       );
       await waitDom(`!!document.querySelector('.shell')`, 'claimed + joined (room UI)');
       check(true, 'claim login lands in the room UI');
+      // The web client shares the preload bridge — the connect IPC must
+      // reject it there (review fix: no server-side probe oracle).
+      const denied = await evalOnPage(
+        (await cdpTargets()).find((t) => t.type === 'page')!,
+        `window.qord.connectToServer('http://127.0.0.1:59998').then(function (r) {
+           return JSON.stringify(r);
+         })`,
+      );
+      check(
+        String(denied).includes('"ok":false'),
+        `connect IPC denied from the server-hosted page (${denied})`,
+      );
       await killShell();
 
       launch({ configHome });
@@ -368,8 +394,6 @@ async function main(): Promise<number> {
       check(isSfuPage((await cdpTargets()).find((t) => t.type === 'page')!), 'relaunch resumes the session (no login form)');
       await killShell();
     }
-
-    await killShell();
 
     // C: relaunch with the saved server → no connect page.
     launch({ configHome });

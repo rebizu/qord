@@ -61,6 +61,7 @@ def in_glyph(x: float, y: float) -> bool:
 
 def render() -> bytes:
     rows = []
+    n = SS * SS
     for py in range(SIZE):
         row = bytearray([0])  # PNG filter type 0
         for px in range(SIZE):
@@ -84,7 +85,6 @@ def render() -> bytes:
                     g += color[1]
                     b += color[2]
                     a += color[3]
-                n = SS * SS
             row += bytes((r // n, g // n, b // n, a // n))
         rows.append(bytes(row))
     return b"".join(rows)

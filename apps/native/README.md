@@ -45,7 +45,8 @@ pnpm --filter @qord/native start # opens the shell
 
 ## Live gate
 
-`tools/gate` → `pnpm run native [sfu_url] [--appimage dist/qord-0.2.0.AppImage]`
+`tools/gate` → `pnpm run native [sfu_url] [--appimage apps/native/dist/qord-0.2.0.AppImage]`
+(paths resolve from the repo root)
 drives the real shell over the DevTools protocol: first-run connect
 page, form connect (probe → save → load), relaunch resume, dead-server
 fallback, env-override precedence. The dev tree and the packaged

@@ -111,13 +111,25 @@ async function showConnect(error: string | null): Promise<void> {
   }
 }
 
+/** The connect IPC belongs to the built-in connect page only. The
+ * server-hosted web build shares the same preload bridge, and a hostile
+ * server must not be able to steer the saved server config or use the
+ * probe as a LAN oracle. */
+function isConnectPageFrame(event: Electron.IpcMainInvokeEvent): boolean {
+  return (event.senderFrame?.url ?? '').endsWith('/connect.html');
+}
+
 /** Renderer surface for connect.html: pull current state, submit a URL. */
 function setupConnectIpc(): void {
-  ipcMain.handle('qord:connect-state', () => ({
-    url: config?.read()?.serverUrl ?? DEFAULT_PREFILL,
-    error: connectError,
-  }));
-  ipcMain.handle('qord:connect', async (_event, raw: unknown) => {
+  ipcMain.handle('qord:connect-state', (event) => {
+    if (!isConnectPageFrame(event)) return { url: '', error: null };
+    return {
+      url: config?.read()?.serverUrl ?? DEFAULT_PREFILL,
+      error: connectError,
+    };
+  });
+  ipcMain.handle('qord:connect', async (event, raw: unknown) => {
+    if (!isConnectPageFrame(event)) return { ok: false, error: 'not available here' };
     if (typeof raw !== 'string') return { ok: false, error: 'bad request' };
     const url = normalizeServerUrl(raw);
     if (url === null) return { ok: false, error: 'enter an http(s) server address' };
