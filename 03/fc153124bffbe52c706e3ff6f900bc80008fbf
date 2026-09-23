@@ -1,0 +1,11 @@
+Task: Review Fixes — apply review suggestions (honest-adaptation_20260923)
+
+Principal-engineer review found 1 Medium + 2 Low; Medium applied:
+kind-aware badge/picker copy — screen tiles state high/low rungs
+instead of camera dimensions (the honest-copy rule is the brand).
+Red-first: 3 new node facts on RungOverride.badge(kind) incl. a test
+bug caught by its own red run (mode not reset to auto before the low-bw
+assert). Recorded Lows: misleading 'unauth' test variable; single-rung
+pin edge (dead guard today).
+
+Suites: voice GREEN, dotnet 182/182, web build clean.
