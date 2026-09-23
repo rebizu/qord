@@ -1,0 +1,13 @@
+Principal-engineer review of message-search_20260923 (closed as-is)
+
+Verified: plan compliance (10/10 tasks, gate criteria 1-5), style pass,
+new tests present and meaningful, coverage complete, suites green
+(dotnet 180/180, protocol suites, selftest, pnpm -r build).
+
+Findings — 2 Low, recorded, no code change warranted:
+1. Schema rebuild runs on every QordDb open (xN stores per boot);
+   idempotent and cheap today, gate it on a meta flag if history grows.
+2. CJK substring search is weak under FTS5's default unicode61
+   tokenizer; a trigram variant is a deliberate future index design
+   change.
+Both also captured in AGENTS.md-adjacent docs where relevant.
