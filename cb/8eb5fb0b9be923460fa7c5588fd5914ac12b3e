@@ -1,0 +1,10 @@
+Task: Phase 2 — verbs + enforcement to green (channel-permissions_20260923)
+
+3 loopback facts: settings read + post gate (member ERR / owner OK /
+re-open with broadcast), role gating + promotion fold (room-admin member
+account changes settings via per-room grant; moderator cannot), voice
+threshold (audio PUBLISH + audio-sid SUBSCRIBE gated, owner passes).
+Determinism lesson: RoomRelay broadcasts are fire-and-forget, so a
+relay-then-OK handler races — new verbs send OK first, broadcast second,
+and tests assert exactly that order (leftover own-broadcast copies get
+drained explicitly). dotnet 192/192.
