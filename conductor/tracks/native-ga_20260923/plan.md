@@ -39,11 +39,11 @@ checkpoints, git notes). All paths repo-relative.
   shipped
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate [checkpoint: pending]
+## Phase 4: Gate [checkpoint: 21a3b3a]
 
-- [ ] Task: Gate verification — spec acceptance criteria 1–4: unit
+- [x] Task: Gate verification — spec acceptance criteria 1–4: unit
   suite, packaged artifacts built + verified (AppImage launch incl.
   connect flow → login → restart-resume → tray switch-server; deb
   inspection), full battery (`npm run selftest`, `dotnet test`, protocol
   suites, `pnpm -r build`), checklist matches reality
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
