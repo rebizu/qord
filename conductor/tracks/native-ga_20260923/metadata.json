@@ -1,0 +1,9 @@
+{
+  "trackId": "native-ga_20260923",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-23",
+  "milestone": "v0.2 track 5/6: Native GA — electron-builder packaging (AppImage/deb Linux-verified, dmg/nsis owner-run), first-run server-URL connect screen, no auto-update v1, 3-OS owner-run GA checklist",
+  "dependsOn": "m3-screenshare-native_20260921 (Electron shell), m4-vod-selfhost_20260922 (self-host server to point at)",
+  "gate": "serverConfig node:test suite; AppImage+deb built & verified on this box (launch + dpkg inspection, no system install); live connect→bad-URL-error→login→restart-resume→switch-server; full battery; GA-CHECKLIST.md matches executed Linux steps"
+}
