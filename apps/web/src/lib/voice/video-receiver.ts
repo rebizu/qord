@@ -162,10 +162,10 @@ export class VideoReceiver {
     return this.overrides.mode(this.tileKey(peer));
   }
 
-  /** Honest tile badge: names the cause ('pinned …' / 'low bw — 160×120')
-   * or '' when nothing needs saying. */
+  /** Honest tile badge: names the cause ('pinned …' / 'low bw …'), kind-
+   * aware so screen tiles never wear camera numbers. */
   badgeFor(peer: PeerVideo): string {
-    return this.overrides.badge(this.tileKey(peer), peer.activeRung);
+    return this.overrides.badge(this.tileKey(peer), peer.activeRung, peer.kind);
   }
 
   private tileKey(peer: PeerVideo): string {

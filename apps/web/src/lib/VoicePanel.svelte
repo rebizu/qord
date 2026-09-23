@@ -183,16 +183,31 @@
               class:active={session.rungMode(tile.key) === 'auto'}
               onclick={() => session.setRungMode(tile.key, 'auto')}
             >auto</button>
-            <button
-              type="button"
-              class:active={session.rungMode(tile.key) === 1}
-              onclick={() => session.setRungMode(tile.key, 1)}
-            >native</button>
-            <button
-              type="button"
-              class:active={session.rungMode(tile.key) === 2}
-              onclick={() => session.setRungMode(tile.key, 2)}
-            >160×120</button>
+            {#if tile.kind === 'screen'}
+              <!-- Screen rungs are capture-capped high-scale and half-scale;
+                   camera numbers here would be dishonest copy. -->
+              <button
+                type="button"
+                class:active={session.rungMode(tile.key) === 1}
+                onclick={() => session.setRungMode(tile.key, 1)}
+              >high</button>
+              <button
+                type="button"
+                class:active={session.rungMode(tile.key) === 2}
+                onclick={() => session.setRungMode(tile.key, 2)}
+              >low</button>
+            {:else}
+              <button
+                type="button"
+                class:active={session.rungMode(tile.key) === 1}
+                onclick={() => session.setRungMode(tile.key, 1)}
+              >native</button>
+              <button
+                type="button"
+                class:active={session.rungMode(tile.key) === 2}
+                onclick={() => session.setRungMode(tile.key, 2)}
+              >160×120</button>
+            {/if}
           </div>
         </div>
       {/each}

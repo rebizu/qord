@@ -180,20 +180,27 @@ function main(): number {
 
     override.set(tile('alice', 'camera'), 2);
     check(!override.canAdapt(tile('alice', 'camera')), 'pinned tile suppresses the adapter');
-    check(override.badge(tile('alice', 'camera'), 2) === 'pinned 160×120', 'pinned low rung badge names the pin');
-    check(override.badge(tile('alice', 'camera'), 1) === 'pinned 160×120', 'badge follows the pin, not the active rung');
+    check(override.badge(tile('alice', 'camera'), 2, 'camera') === 'pinned 160×120', 'pinned low rung badge names the pin');
+    check(override.badge(tile('alice', 'camera'), 1, 'camera') === 'pinned 160×120', 'badge follows the pin, not the active rung');
 
     // A second tile stays independent.
     check(override.canAdapt(tile('bob', 'camera')), 'pinning one tile leaves others on auto');
     override.set(tile('bob', 'screen'), 1);
-    check(override.badge(tile('bob', 'screen'), 1) === 'pinned native', 'screen tiles pin independently');
+    // Screen tiles state rung numbers, not camera dimensions: their rung 2
+    // is half-scale of rung 1 (capped at 1080), so '160×120' would lie.
+    check(override.badge(tile('bob', 'screen'), 1, 'screen') === 'pinned high', 'screen pin high badge');
+    override.set(tile('bob', 'screen'), 2);
+    check(override.badge(tile('bob', 'screen'), 1, 'screen') === 'pinned low', 'screen pin low badge follows the pin');
+    override.set(tile('bob', 'screen'), 'auto');
+    check(override.badge(tile('bob', 'screen'), 2, 'screen') === 'low bw — low rung',
+      'screen auto on rung 2 states the low-bandwidth cause without camera numbers');
 
     // Resuming auto re-enables adaptation and states the low-bw cause.
     override.set(tile('alice', 'camera'), 'auto');
     check(override.canAdapt(tile('alice', 'camera')), 'auto resumes adaptation');
-    check(override.badge(tile('alice', 'camera'), 2) === 'low bw — 160×120',
+    check(override.badge(tile('alice', 'camera'), 2, 'camera') === 'low bw — 160×120',
       'auto on the low rung states the low-bandwidth cause');
-    check(override.badge(tile('alice', 'camera'), 1) === '', 'auto on native rung: no cause badge again');
+    check(override.badge(tile('alice', 'camera'), 1, 'camera') === '', 'auto on native rung: no cause badge again');
   }
 
   console.log(failures === 0 ? 'VOICE LOGIC TESTS GREEN' : `${failures} FAILURES`);

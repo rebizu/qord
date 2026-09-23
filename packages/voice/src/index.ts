@@ -270,10 +270,17 @@ export class RungOverride {
     return this.mode(key) === 'auto';
   }
 
-  /** Tile badge text: 'pinned …' for manual overrides, 'low bw — 160×120'
-   * when auto-adaptation is on the low rung, '' when nothing needs saying. */
-  badge(key: string, activeRung: 1 | 2): string {
+  /** Tile badge text: 'pinned …' for manual overrides, 'low bw …' when
+   * auto-adaptation is on the low rung, '' when nothing needs saying.
+   * Kind-aware: camera rungs are native/160×120; screen rungs are
+   * capture-capped/high-scale and half-scale — camera numbers on a screen
+   * tile would be dishonest copy. */
+  badge(key: string, activeRung: 1 | 2, kind: 'camera' | 'screen' = 'camera'): string {
     const mode = this.mode(key);
+    if (kind === 'screen') {
+      if (mode !== 'auto') return mode === 1 ? 'pinned high' : 'pinned low';
+      return activeRung === 2 ? 'low bw — low rung' : '';
+    }
     if (mode !== 'auto') return mode === 1 ? 'pinned native' : 'pinned 160×120';
     return activeRung === 2 ? 'low bw — 160×120' : '';
   }
