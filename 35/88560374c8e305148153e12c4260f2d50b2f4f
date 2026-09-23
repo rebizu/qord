@@ -1,0 +1,17 @@
+Task summary — native-ga Phase 2 (packaging) [commit 3588560]
+
+Files: apps/native/electron-builder.yml (new), apps/native/package.json
+(dist scripts, electron-builder + esbuild devDeps, homepage placeholder),
+apps/native/build/icon.png (new, generated), tools/native-icon/gen_icon.py
+(new), tools/gate/native_connect.ts (--appimage mode), pnpm-workspace.yaml
+(electron-winstaller builds off), pnpm-lock.yaml.
+
+Why: owner-locked GA scope = installable Linux artifacts. Builder
+friction solved on the way: executableName must be configured because
+the scoped @qord/native name cannot be sanitized into paths; deb needs
+packageName+artifactName overrides for the same reason (fpm otherwise
+writes into a nonexistent dist/@qord directory); deb is a TOP-LEVEL yml
+section, not under linux (26.x schema). Verified: dpkg-deb info/contents
+(Package qord 0.2.0, deps, .desktop StartupWMClass=qord, 512 icon, asar
+carries out/* + connect.html) and the AppImage binary passed all five
+live connect scenarios via --appimage mode against the SFU on :8091.
