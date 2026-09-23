@@ -80,7 +80,14 @@ export class HttpRangeDataSource {
   private size: number | null = null;
 
   /** Diagnostics from the last init() attempt (HTTP statuses + lengths). */
-  lastProbe: { headStatus?: number; headLen?: string | null; probeStatus?: number; contentRange?: string | null } = {};
+  lastProbe: {
+    headStatus?: number;
+    headLen?: string | null;
+    probeStatus?: number;
+    contentRange?: string | null;
+    headError?: string;
+    probeError?: string;
+  } = {};
 
   constructor(options: { url: string; fetch?: typeof fetch }) {
     this.url = options.url;

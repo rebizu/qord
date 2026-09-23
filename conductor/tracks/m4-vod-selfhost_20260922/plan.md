@@ -54,7 +54,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 5: Self-host kit + M4 gate
 
-- [ ] Task: `deploy/` — Dockerfile (self-contained publish) +
+- [~] Task: `deploy/` — Dockerfile (self-contained publish) +
   docker-compose.yml (db/recordings volumes, env passthrough incl.
   `Auth__Oidc__*`, healthcheck) + Caddy TLS variant + README self-host
   section (caps table, <10-min fresh-eyes run)

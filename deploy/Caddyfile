@@ -1,0 +1,16 @@
+# qord behind Caddy with automatic HTTPS (m4-vod-selfhost_20260922).
+# Google sign-in on a public host requires HTTPS + a preserved Host header —
+# Caddy provides both out of the box (it proxies WebSockets automatically).
+#
+#   1. Point your domain's DNS at this host.
+#   2. Replace the site address below with your domain.
+#   3. Run the compose stack (it binds 127.0.0.1:8080 by default in this
+#      variant — set the port mapping to "127.0.0.1:8080:8080") and Caddy:
+#      caddy run --config Caddyfile
+#
+# OAuth redirect URI to register in Google Cloud Console:
+#   https://your.domain.example/auth/oidc/callback
+
+your.domain.example {
+	reverse_proxy 127.0.0.1:8080
+}

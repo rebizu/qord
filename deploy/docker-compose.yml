@@ -1,0 +1,27 @@
+# qord self-host stack (m4-vod-selfhost_20260922).
+# Run from deploy/: docker compose up --build -d
+# First start prints the invite + bootstrap tokens: docker compose logs qord
+services:
+  qord:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      QORD_URLS: http://0.0.0.0:8080
+      QORD_DB: /data/qord.db
+      QORD_RECORDINGS: /data/recordings
+      # Recording caps (m4-vod-selfhost_20260922); defaults shown.
+      Recording__MaxConcurrent: ${RECORDING_MAX_CONCURRENT:-2}
+      Recording__MaxFileBytes: ${RECORDING_MAX_FILE_BYTES:-1073741824}
+      Recording__RetentionDays: ${RECORDING_RETENTION_DAYS:-0}
+      # Google sign-in (optional; leaving these unset keeps OIDC off).
+      Auth__Oidc__Enabled: ${AUTH_OIDC_ENABLED:-false}
+      Auth__Oidc__Issuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Oidc__ClientId: ${AUTH_OIDC_CLIENT_ID:-}
+      Auth__Oidc__ClientSecret: ${AUTH_OIDC_CLIENT_SECRET:-}
+      Auth__Oidc__Label: ${AUTH_OIDC_LABEL:-}
+    restart: unless-stopped

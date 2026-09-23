@@ -98,6 +98,34 @@ real TLS host in front (`QORD_URLS` binds wherever you point it) or tunnel a
 public HTTPS hostname to the server. The qord protocol itself is
 origin-relative, so nothing else changes.
 
+## Self-hosting (docker compose)
+
+The `deploy/` kit builds a single image (self-contained SFU + web client)
+with persistent data under one volume:
+
+```bash
+cd deploy
+docker compose up --build -d
+docker compose logs qord        # prints the invite + bootstrap tokens once
+```
+
+Open `http://<host>:8080`, claim the invite, done — recordings live in
+`deploy/data/recordings` and the database in `deploy/data/qord.db`.
+
+**Caps** (compose env, defaults shown):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RECORDING_MAX_CONCURRENT` | `2` | recordings being written at once |
+| `RECORDING_MAX_FILE_BYTES` | `1073741824` (1 GiB) | per-recording size cap (finalizes mid-stream) |
+| `RECORDING_RETENTION_DAYS` | `0` (keep forever) | background sweep deletes older completed recordings |
+
+**Google sign-in on a public host** needs HTTPS and a preserved Host header:
+point your domain at the box and run the provided
+[`deploy/Caddyfile`](./deploy/Caddyfile) (automatic TLS) in front of the
+container, then follow [Enabling Google sign-in](#enabling-google-sign-in-preset)
+with `AUTH_OIDC_*` env vars in compose.
+
 ## Development
 
 ```bash
