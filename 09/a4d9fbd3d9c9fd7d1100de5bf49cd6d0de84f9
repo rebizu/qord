@@ -1,0 +1,14 @@
+Task: Startup self-heal for orphaned recordings (m4-vod-selfhost_20260922 review follow-up)
+
+Deferred M4 review finding applied: rows stuck in state 'recording' after
+a hard kill are finalized at boot — RecordingManager.RecoverOrphans
+(ListUnfinished store query; END chunk appended when the file survived,
+real size recorded, IOException tolerated, _active set skipped). Program.cs
+calls it pre-host with a non-fatal try/catch.
+
+Verification: 3 new xUnit tests (crash-debris heal + idempotence, live-set
+safety, missing-file tolerance); dotnet 155/155; selftest GREEN; protocol
+suites all green. Live crash-proven via tools/gate/m4_crash.ts: 60 frames
+recorded → SIGKILL → restart prints 'self-healed 1 orphaned recording(s)'
+→ row completed size=423510 → END chunk on disk → all 60 frames decode
+over the range endpoint.
