@@ -22,14 +22,14 @@ checkpoints, git notes). All paths repo-relative.
     retention (`Clip:RetentionDays`, 0 = keep forever)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: @qord/protocol + golden fixture (dual contract, one commit)
+## Phase 2: @qord/protocol + golden fixture (dual contract, one commit) [checkpoint: 563fef5]
 
-- [ ] Task: Write failing node tests — `clip` server-event parsing
+- [x] Task: Write failing node tests — `clip` server-event parsing
   (`CLIP clip= rec= state=minted|deleted`); framework-free clips HTTP
   helpers (upload/list/delete with injected fetch + store, oidc.ts pattern)
-- [ ] Task: Implement TS event + helpers; golden fixture `CLIP` entries —
+- [x] Task: Implement TS event + helpers; golden fixture `CLIP` entries —
   C# fixture pass in the SAME commit (drift gate)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Web — share page, panel clips, live overlay
 
