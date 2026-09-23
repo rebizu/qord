@@ -22,18 +22,18 @@ checkpoints, git notes). All paths repo-relative.
   TS tests green in the SAME commit (drift gate)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: UI — channel settings editor
+## Phase 3: UI — channel settings editor [checkpoint: gate]
 
-- [ ] Task: Sidebar editor for effective room admins: post/voice selects
+- [x] Task: Sidebar editor for effective room admins: post/voice selects
   + member role list (promote/demote), live from broadcasts; hidden for
   members
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate
+## Phase 4: Gate [checkpoint: gate]
 
-- [ ] Task: Gate verification — acceptance criteria 1–4 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–4 from spec.md:
   store defaults/resolution, loopback enforcement matrix + golden dual
   contract, editor gating/live updates, full battery (selftest, dotnet,
   protocol, `pnpm -r build`) + live browser pass (gate post → member ERR,
   admin OK, promote → member succeeds)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
