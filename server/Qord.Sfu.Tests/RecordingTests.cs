@@ -1,6 +1,7 @@
 using Dapper;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Recordings;
+using Qord.Sfu.Storage;
 using Xunit;
 
 namespace Qord.Sfu.Tests;
@@ -228,6 +229,64 @@ public class RecordingManagerTests : IDisposable
 
         Assert.Equal(0, removed);
         Assert.NotNull(manager.Find(rec.Id));
+    }
+
+    [Fact]
+    public void RecoverOrphansFinalizesCrashDebris()
+    {
+        // Debris from a hard kill: chunks on disk but no END chunk, and the
+        // row stuck in state 'recording' with size 0 (Insert's defaults).
+        var filePath = Path.Combine(_dir, "rec-orphan.qov");
+        var bytes = new List<byte>(new byte[24]);
+        bytes.AddRange(Chunk(0x01, 0, 1000, [1, 2, 3]));
+        File.WriteAllBytes(filePath, [.. bytes]);
+        var store = new SqliteRecordingStore(_dbPath);
+        var orphan = store.Insert("general", 7, 1, filePath,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var healthy = store.Insert("general", 8, 1,
+            Path.Combine(_dir, "rec-healthy.qov"), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        store.Complete(healthy.Id, 34, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        var manager = NewManager();
+        var healed = manager.RecoverOrphans();
+
+        Assert.Equal(1, healed);
+        var row = manager.Find(orphan.Id)!;
+        Assert.Equal("completed", row.State);
+        Assert.NotNull(row.EndedMs);
+        var file = File.ReadAllBytes(filePath);
+        Assert.Equal(new byte[] { 0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 }, file[^10..]);
+        Assert.Equal(file.Length, row.SizeBytes); // real size, not the stale 0
+        Assert.Equal("completed", manager.Find(healthy.Id)!.State); // untouched
+        Assert.Equal(0, manager.RecoverOrphans()); // idempotent
+    }
+
+    [Fact]
+    public void RecoverOrphansLeavesLiveRecordingsAlone()
+    {
+        var manager = NewManager();
+        var live = manager.Start("general", 3, 1, new byte[24]);
+        manager.Tap("general", 3, Chunk(0x01, 0, 0, [1]));
+
+        Assert.Equal(0, manager.RecoverOrphans());
+        Assert.Equal("recording", manager.Find(live.Id)!.State);
+        // Untouched: the header is still in the stream buffer (0 bytes on
+        // disk) and recovery must not have appended an END chunk.
+        Assert.Equal(0, new FileInfo(live.FilePath).Length);
+    }
+
+    [Fact]
+    public void RecoverOrphansFinalizesEvenWhenTheFileIsGone()
+    {
+        var orphan = new SqliteRecordingStore(_dbPath).Insert("general", 9, 1,
+            Path.Combine(_dir, "rec-vanished.qov"), 123);
+
+        var healed = NewManager().RecoverOrphans();
+
+        Assert.Equal(1, healed);
+        var row = NewManager().Find(orphan.Id)!;
+        Assert.Equal("completed", row.State);
+        Assert.NotNull(row.EndedMs);
     }
 
     public void Dispose()

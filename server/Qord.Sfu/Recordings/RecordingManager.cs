@@ -35,6 +35,9 @@ public sealed class RecordingManager
     /// <summary>QOV file headers are 24 or 32 bytes (QOV-S §2.1, versioned).</summary>
     private static readonly int[] ValidHeaderLengths = [24, 32];
 
+    /// <summary>END chunk: type 0xFF, flags 0, size 0, timestamp 0.</summary>
+    private static readonly byte[] EndChunkBytes = [0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0, 0];
+
     private sealed class ActiveRecording
     {
         public required long Id;
@@ -273,10 +276,61 @@ public sealed class RecordingManager
     private void FinalizeLocked(ActiveRecording active)
     {
         _active.Remove((active.Room, active.Sid));
-        var end = new byte[] { 0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 };
-        active.Stream.Write(end);
-        active.SizeBytes += end.Length;
+        active.Stream.Write(EndChunkBytes);
+        active.SizeBytes += EndChunkBytes.Length;
         active.Stream.Dispose();
         _store.Complete(active.Id, active.SizeBytes, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    /// <summary>Startup self-heal for a hard kill: rows still in state
+    /// 'recording' have no active recording after a restart, so they are
+    /// finalized in place — END chunk appended when the file survived, real
+    /// file size recorded, missing files tolerated. Recordings in the live
+    /// set are never touched, so the call is safe at any point. Returns the
+    /// count healed.</summary>
+    public int RecoverOrphans()
+    {
+        var healed = 0;
+        foreach (var row in _store.ListUnfinished())
+        {
+            lock (_gate)
+            {
+                if (_active.ContainsKey((row.Room, (byte)row.Sid)))
+                    continue; // genuinely live — only possible when called mid-flight
+            }
+            var size = row.SizeBytes;
+            try
+            {
+                if (File.Exists(row.FilePath))
+                {
+                    using var stream = new FileStream(row.FilePath, FileMode.Open,
+                        FileAccess.ReadWrite, FileShare.None);
+                    if (!EndsWithEndChunk(stream))
+                    {
+                        stream.Seek(0, SeekOrigin.End);
+                        stream.Write(EndChunkBytes);
+                    }
+                    size = stream.Length;
+                }
+            }
+            catch (IOException)
+            {
+                // Unreadable/locked file: finalize the row anyway — a phantom
+                // 'recording' in the panel is worse than a slightly-off size.
+            }
+            _store.Complete(row.Id, size, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            healed++;
+        }
+        return healed;
+    }
+
+    private static bool EndsWithEndChunk(FileStream stream)
+    {
+        if (stream.Length < EndChunkBytes.Length)
+            return false;
+        stream.Seek(-EndChunkBytes.Length, SeekOrigin.End);
+        var tail = new byte[EndChunkBytes.Length];
+        stream.ReadExactly(tail);
+        return tail.AsSpan().SequenceEqual(EndChunkBytes);
     }
 }

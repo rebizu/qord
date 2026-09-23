@@ -58,6 +58,15 @@ public sealed class SqliteRecordingStore
             new { room }).ToList();
     }
 
+    /// <summary>Rows still in state 'recording'. After a restart these are
+    /// orphans from an unclean shutdown — no active recording survives a
+    /// process death — and get finalized by RecordingManager.RecoverOrphans.</summary>
+    public IReadOnlyList<RecordingRow> ListUnfinished()
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Query<RecordingRow>($"{SelectRecording} WHERE state = 'recording' ORDER BY id").ToList();
+    }
+
     /// <summary>Completed recordings whose end precedes the cutoff, for the
     /// retention sweeper (in-progress rows never expire).</summary>
     public IReadOnlyList<RecordingRow> ListExpiredCompleted(long cutoffMs)

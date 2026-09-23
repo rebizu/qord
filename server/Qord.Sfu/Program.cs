@@ -29,6 +29,19 @@ var recordings = new RecordingManager(dbPath, recordingsDir, new RecordingCaps(
     MaxConcurrent: builder.Configuration.GetValue("Recording:MaxConcurrent", 2),
     MaxFileBytes: builder.Configuration.GetValue("Recording:MaxFileBytes", 1L << 30)));
 
+// Self-heal rows orphaned by a hard kill: at startup no recording is live,
+// so anything still in state 'recording' gets finalized (END + real size).
+try
+{
+    var healed = recordings.RecoverOrphans();
+    if (healed > 0)
+        Console.WriteLine($"  recordings: self-healed {healed} orphaned recording(s) from an unclean shutdown");
+}
+catch (Exception e)
+{
+    Console.WriteLine($"  recordings: orphan recovery failed: {e.Message}");
+}
+
 // Retention sweep on an hourly cadence (0 days = keep forever, no timer).
 if (recordingRetentionDays > 0)
 {
