@@ -177,6 +177,42 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadLineAsync(opa));
     }
 
+    [Fact]
+    public async Task AnonymousSessionsSitAtTheMemberFloor()
+    {
+        // Legacy anonymous flow (JOIN + room-token AUTH, no account): in an
+        // open room they post as always; a gated room blocks them like any
+        // member — the floor is not an exemption.
+        var wsUrl = await StartHostAsync();
+        var boot = _host.EnsureBootstrapToken();
+        var (opa, _) = await ClaimAsync(wsUrl, "opa", boot!);
+
+        var anon = new ClientWebSocket();
+        await anon.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        _sockets.Add(anon);
+        await SendLineAsync(anon, "JOIN general name=ghost");
+        Assert.Equal("OK", await ReadLineAsync(anon));
+        await SendLineAsync(anon, $"AUTH {_host.MintToken("general")}");
+        Assert.Equal("OK", await ReadLineAsync(anon));
+        while (true)
+        {
+            var line = await ReadLineAsync(anon);
+            if (line.StartsWith("PUBS")) break; // MEMBERS/PRESENCE backfill consumed
+        }
+        Assert.StartsWith("JOINED name=ghost", await ReadLineAsync(opa)); // relay to the owner
+
+        await SendLineAsync(anon, "MSG text=ghost hello");
+        Assert.StartsWith("MSG from=ghost", await ReadLineAsync(anon));
+        Assert.StartsWith("MSG from=ghost", await ReadLineAsync(opa)); // relay to the owner
+
+        _host.RoomAccess.SetSettings("general", "moderator", "member");
+        await SendLineAsync(anon, "MSG text=ghost blocked");
+        Assert.StartsWith("ERR reason=", await ReadLineAsync(anon));
+        // Session survives; the owner still posts.
+        await SendLineAsync(opa, "MSG text=owner fine");
+        Assert.StartsWith("MSG from=opa", await ReadLineAsync(opa));
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var ws in _sockets)

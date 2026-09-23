@@ -804,10 +804,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     /// store is absent (compositions without SQLite).</summary>
     private void RequireAllowed(bool post)
     {
-        if (_roomAccess is null || User is null) return;
-        var settings = _roomAccess.Settings(RoomName!);
-        var min = post ? settings.PostMin : settings.VoiceMin;
-        var effective = _roomAccess.EffectiveRole(RoomName!, User.Id);
+        if (_roomAccess is null) return;
+        // Anonymous sessions sit at the member floor — the floor gates them
+        // like any member, it does not exempt them.
+        var effective = User is null
+            ? RoomAccess.Member
+            : _roomAccess.EffectiveRole(RoomName!, User.Id);
+        var min = post ? _roomAccess.Settings(RoomName!).PostMin : _roomAccess.Settings(RoomName!).VoiceMin;
         if (RoomAccess.Rank(effective) < RoomAccess.Rank(min))
             throw new ControlLineFormatException("not allowed here");
     }
