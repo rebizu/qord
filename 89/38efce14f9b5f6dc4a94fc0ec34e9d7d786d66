@@ -1,0 +1,8 @@
+Task: Phase 1 — room access store to green (channel-permissions_20260923)
+
+7 store facts: open defaults on first touch, per-room isolation of
+settings, unknown-role rejection (settings + grants), grant round-trip
+with 'member' deleting the row, effective-role fold (account
+owner/admin → room admin everywhere; per-room moderator; per-room
+'member' cannot demote an account admin; unknown users stay at the
+floor), listing with names filtered by room. dotnet 189/189.
