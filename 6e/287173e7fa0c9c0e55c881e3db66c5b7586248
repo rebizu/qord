@@ -1,0 +1,17 @@
+Task: Phase 3 — share page, panel clips, watch-live overlay to green (vod-completion_20260923)
+
+Browser-live verified end to end against a scripted publisher:
+- watch-live attached at 1/18 frames and grew to 1/60 while chunks landed;
+  SIGKILL of the publisher flipped the overlay to 'recording finalized'
+  (needs the disconnect-relay fix in this commit — without it the room
+  never learns a recording ended).
+- cut & share uploaded 122374 opaque bytes -> /c/5A21YKGV played and
+  scrubbed in a zero-session context (meta identity-free).
+- panel delete emptied the clip listing; page/meta/bytes all 404 after.
+
+Field lessons baked in: FileStream buffering hid live bytes until finalize
+(write-through now); /clips/* static assets are shadowed by the DELETE
+route's 405 fallback (bundle moved to /clips-player.js); './player.js'
+relative to /c/<id> 404s (absolute src). CONFIG is a silent verb — the
+loopback test syncs cross-socket by polling RECORD_START. dotnet 171/171
+x3 consecutive.
