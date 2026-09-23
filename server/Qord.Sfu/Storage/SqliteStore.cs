@@ -142,6 +142,22 @@ public sealed class QordDb
             created_ms   INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_clips_recording ON clips(recording_id, id);
+
+        -- Per-channel permissions (channel-permissions_20260923): minimum
+        -- effective role per action, and per-room role overrides. Defaults
+        -- are open — rooms behave exactly as before until an admin gates
+        -- them. Account owner/admin always map to room admin.
+        CREATE TABLE IF NOT EXISTS room_settings (
+            room      TEXT PRIMARY KEY,
+            post_min  TEXT NOT NULL DEFAULT 'member',
+            voice_min TEXT NOT NULL DEFAULT 'member'
+        );
+        CREATE TABLE IF NOT EXISTS room_roles (
+            room      TEXT NOT NULL,
+            user_id   INTEGER NOT NULL REFERENCES users(id),
+            role      TEXT NOT NULL,
+            PRIMARY KEY (room, user_id)
+        );
         """;
 
     private const string MessagesSenderUidMigration =
