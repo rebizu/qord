@@ -1,0 +1,9 @@
+{
+  "trackId": "vod-completion_20260923",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-23",
+  "milestone": "v0.2 track 1/6: VOD completion — clip share URLs (client-cut opaque upload, public /c/<share-id> player page) + live-tail replay (in-app watch-live overlay)",
+  "dependsOn": "m4-vod-selfhost_20260922 (recordings, range endpoint, clip cutter), users-invites_20260922 (roles/sessions)",
+  "gate": "Member-cut clip uploads and lists with attribution; /c/<share-id> plays+scrubs in a fresh context with no identities; delete kills the link; clip retention sweeps; live-tail overlay grows and hands off on stop; CLIP event in golden fixture both sides; full battery green + live two-browser pass"
+}
