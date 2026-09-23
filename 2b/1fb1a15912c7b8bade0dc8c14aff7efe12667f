@@ -1,0 +1,8 @@
+Task: Phase 2 — manual override to green (honest-adaptation_20260923)
+
+8 node facts on RungOverride: default auto, pin suppresses canAdapt,
+auto resumes, per-tile independence (camera vs screen), badge text for
+all four states (pinned native / pinned 160×120 ×2 rungs / low bw on
+auto+low / empty on auto+native). VideoReceiver stays a thin composer —
+browser-API-heavy, verified live at the gate (same seam split as
+RungPicker/KeyframeGate in M1/M2).
