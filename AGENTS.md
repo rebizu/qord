@@ -211,6 +211,11 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   `MaxFileBytes` (default 1 GiB, finalizes mid-stream), `RetentionDays`
   (default 0 = keep forever; hourly PeriodicTimer sweep, Program.cs only —
   never in tests).
+- Startup self-heal: a hard kill leaves rows in state 'recording';
+  `RecordingManager.RecoverOrphans` (Program.cs, pre-host) finalizes them
+  at boot — END chunk appended when the file survived, real size recorded,
+  live set never touched. Crash harness: `tools/gate/m4_crash.ts`
+  (record → SIGKILL → restart → decode).
 - Client: framework-free `HttpRangeDataSource` (HEAD sizing with a
   `bytes=0-0` GET fallback reading Content-Range; MUST bind native fetch —
   a bare fetch reference on a class field throws "Illegal invocation" in

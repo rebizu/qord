@@ -73,3 +73,8 @@ checkpoints, git notes). All paths repo-relative. Depends on
 ## Phase: Review Fixes
 
 - [x] Task: Apply review suggestions (92d3704)
+- [x] Task: Startup self-heal for orphaned recordings — the review's
+  deferred finding, applied 09a4d9f: RecoverOrphans finalizes
+  state='recording' rows at boot (END chunk when the file survived, real
+  size, live set skipped); crash-proven with tools/gate/m4_crash.ts
+  (SIGKILL mid-recording → restart → 60 frames still decode)
