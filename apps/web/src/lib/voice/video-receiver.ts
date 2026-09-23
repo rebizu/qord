@@ -7,7 +7,7 @@
  * and REPORTs it every 500 ms so the SFU merges it upstream.
  */
 
-import { KeyframeGate, RungPicker } from '@qord/voice';
+import { KeyframeGate, RungOverride, RungPicker, type RungMode } from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovStreamReceiver, QovStreamingDecoder, type StreamDataSource } from '@qord/qov';
@@ -60,6 +60,9 @@ interface SidState {
 export class VideoReceiver {
   private sids = new Map<number, SidState>();
   private pickers = new Map<string, RungPicker>();
+  /** Per-tile manual override (honest-adaptation_20260923): pinned tiles
+   * suppress the loss-driven adapter until set back to 'auto'. */
+  private overrides = new RungOverride();
   /** Viewer-side loss sim rate (fraction), applied to every sid state —
    * including ones created later by rung switches. */
   private lossSimRate = 0;
@@ -103,7 +106,9 @@ export class VideoReceiver {
     };
     state.receiver.start();
     this.sids.set(sid, state);
-    this.connection.send(Verbs.subscribe(sid, 'auto'));
+    // The recorded subscription rung honors the tile's override: a pinned
+    // tile subscribes with its rung (re-SUBSCRIBE updates server-side).
+    this.connection.send(Verbs.subscribe(sid, this.overrides.mode(this.tileKey(peer))));
 
     if (this.unsubscribeMedia === null) {
       this.unsubscribeMedia = this.connection.media.add((data) => this.onMedia(data));
@@ -127,6 +132,39 @@ export class VideoReceiver {
   switchRung(peer: PeerVideo, rung: 1 | 2, canvas: HTMLCanvasElement): void {
     this.unsubscribe(peer, peer.activeRung);
     this.subscribe(peer, rung, canvas);
+  }
+
+  /** Manual per-tile override (honest-adaptation_20260923): 'auto' resumes
+   * the loss-driven adapter; a pinned rung suppresses it. Switching rungs
+   * re-subscribes (server updates in place) and asks for a fast keyframe
+   * (the SFU buckets KEYFRAMEREQ to 1/s). */
+  setRungMode(peer: PeerVideo, mode: RungMode, canvas: HTMLCanvasElement): void {
+    const key = this.tileKey(peer);
+    this.overrides.set(key, mode);
+    if (mode === 'auto') {
+      const sid = peer.sids[peer.activeRung];
+      if (sid !== undefined) this.connection.send(Verbs.subscribe(sid, 'auto'));
+      return;
+    }
+    if (peer.activeRung !== mode) {
+      this.switchRung(peer, mode, canvas);
+      const targetSid = peer.sids[mode];
+      if (targetSid !== undefined) this.connection.send(Verbs.keyframeReq(targetSid));
+      return;
+    }
+    // Already on that rung: re-SUBSCRIBE records the pin server-side.
+    const sid = peer.sids[mode];
+    if (sid !== undefined) this.connection.send(Verbs.subscribe(sid, mode));
+  }
+
+  /** Honest tile badge: names the cause ('pinned …' / 'low bw — 160×120')
+   * or '' when nothing needs saying. */
+  badgeFor(peer: PeerVideo): string {
+    return this.overrides.badge(this.tileKey(peer), peer.activeRung);
+  }
+
+  private tileKey(peer: PeerVideo): string {
+    return `${peer.name}:${peer.kind}`;
   }
 
   /** Viewer-side loss simulation (call.ts loss slider semantics). */
@@ -311,7 +349,14 @@ export class VideoReceiver {
       state.peer.stats.fps = state.paintedSinceReport * 2;
       state.paintedSinceReport = 0;
       state.bytesSinceReport = 0;
-      if (state.rung === state.peer.activeRung) this.adaptRung(state, lossPercent);
+      // Pinned tiles keep their rung no matter the loss (visible, never
+      // hidden — the badge says why the picture looks the way it does).
+      if (
+        this.overrides.canAdapt(this.tileKey(state.peer))
+        && state.rung === state.peer.activeRung
+      ) {
+        this.adaptRung(state, lossPercent);
+      }
     }
   }
 

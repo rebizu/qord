@@ -247,3 +247,34 @@ export class KeyframeGate {
     return this.opened;
   }
 }
+
+/** Manual per-tile rung override (honest-adaptation_20260923): 'auto' runs
+ * the loss-driven adapter; a pinned rung (1 = native, 2 = 160×120)
+ * suppresses it until 'auto' resumes. Badges state the cause honestly —
+ * the product rule is that adaptation is visible, never hidden. */
+export type RungMode = 'auto' | 1 | 2;
+
+export class RungOverride {
+  private modes = new Map<string, RungMode>();
+
+  set(key: string, mode: RungMode): void {
+    this.modes.set(key, mode);
+  }
+
+  mode(key: string): RungMode {
+    return this.modes.get(key) ?? 'auto';
+  }
+
+  /** True when the loss-driven adapter may move this tile. */
+  canAdapt(key: string): boolean {
+    return this.mode(key) === 'auto';
+  }
+
+  /** Tile badge text: 'pinned …' for manual overrides, 'low bw — 160×120'
+   * when auto-adaptation is on the low rung, '' when nothing needs saying. */
+  badge(key: string, activeRung: 1 | 2): string {
+    const mode = this.mode(key);
+    if (mode !== 'auto') return mode === 1 ? 'pinned native' : 'pinned 160×120';
+    return activeRung === 2 ? 'low bw — 160×120' : '';
+  }
+}
