@@ -1,0 +1,17 @@
+Task summary — native-ga Phase 1 (server-URL config / connect screen) [commit adb7953]
+
+Files: apps/native/src/serverConfig.ts (new, framework-free), src/main.ts
+(connect flow + did-fail-load fallback + IPC), src/preload.ts
+(connectState/connectToServer), src/shortcuts.ts (tray switch-server),
+connect.html (new local page), test/serverConfig.test.ts (new, 23
+checks), package.json (+productName qord, test script, esbuild devDep,
+version 0.2.0), tools/gate/native_connect.ts (new CDP-driven live gate,
+stdlib WS client), .gitignore.
+
+Why: GA users must point the shell at their server without env vars.
+Probing /auth/methods (always mapped) distinguishes a qord server from
+anything else on the port; corrupt config reads as null so it can never
+brick the shell. Verified: pnpm --filter @qord/native test (23/23) +
+build; tools/gate pnpm run native — first-run page, form-driven
+connect (real click → probe → save → load), relaunch resume, dead-server
+fallback, QORD_URL override — all PASS against live SFU on :8091.
