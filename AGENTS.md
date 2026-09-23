@@ -291,3 +291,22 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   before MATCH.
 - Vite does **not** typecheck apps/web — a missing import compiles clean
   and only fails at runtime. Run the live pass before believing a build.
+
+## Honest adaptation notes (added after honest-adaptation_20260923)
+
+- Re-`SUBSCRIBE sid= rung=` on an already-subscribed sid **updates the
+  recorded rung in place** (Publication.AddSubscriber is an upsert) —
+  the manual rung override is one verb. Subscribed events re-fire
+  (viewers-count refresh, harmless).
+- Override decision logic lives in @qord/voice `RungOverride`
+  (node-tested: pin suppresses adaptRung, auto resumes, per-tile
+  independent, honest badge text); VideoReceiver composes it — same seam
+  split as RungPicker/KeyframeGate. `subscribe()` sends the tile's mode,
+  not a hard-coded auto; report-tick adaptation is skipped for pinned
+  tiles.
+- Badge vocabulary: `pinned native` / `pinned 160×120` (manual),
+  `low bw — 160×120` (auto-adapted to the low rung), '' (nothing to
+  say). VoicePanel machinery adds the suppression ratio
+  (chunksSuppressed ÷ all windows); the loss-drop counter predates.
+- The visual tile pass (pin a tile, force loss, watch badges) needs a
+  real camera/mic — owner-run, same as the M2 HUD check.
