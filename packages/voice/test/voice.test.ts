@@ -10,6 +10,7 @@ import {
   SimulcastRouter,
   RungPicker,
   KeyframeGate,
+  RungOverride,
   MULTIRATE,
   SCREEN_PRESET,
   screenRungSpecs,
@@ -165,6 +166,34 @@ function main(): number {
       check(spec.keyframeIntervalMs === 1000, `rung ${spec.rung} 1 s keyframes`);
       check(spec.width > 0 && spec.height > 0, `rung ${spec.rung} dimensions positive`);
     }
+  }
+
+  // --- RungOverride (honest-adaptation_20260923): per-tile manual rung
+  // override — pinned tiles suppress the loss-driven adapter.
+  {
+    const override = new RungOverride();
+    const tile = (name: string, kind: 'camera' | 'screen') => `${name}:${kind}`;
+
+    check(override.canAdapt(tile('alice', 'camera')), 'unpinned tiles adapt (default auto)');
+    check(override.mode(tile('alice', 'camera')) === 'auto', 'default mode is auto');
+    check(override.badge(tile('alice', 'camera'), 1) === '', 'auto on native rung: no cause badge');
+
+    override.set(tile('alice', 'camera'), 2);
+    check(!override.canAdapt(tile('alice', 'camera')), 'pinned tile suppresses the adapter');
+    check(override.badge(tile('alice', 'camera'), 2) === 'pinned 160×120', 'pinned low rung badge names the pin');
+    check(override.badge(tile('alice', 'camera'), 1) === 'pinned 160×120', 'badge follows the pin, not the active rung');
+
+    // A second tile stays independent.
+    check(override.canAdapt(tile('bob', 'camera')), 'pinning one tile leaves others on auto');
+    override.set(tile('bob', 'screen'), 1);
+    check(override.badge(tile('bob', 'screen'), 1) === 'pinned native', 'screen tiles pin independently');
+
+    // Resuming auto re-enables adaptation and states the low-bw cause.
+    override.set(tile('alice', 'camera'), 'auto');
+    check(override.canAdapt(tile('alice', 'camera')), 'auto resumes adaptation');
+    check(override.badge(tile('alice', 'camera'), 2) === 'low bw — 160×120',
+      'auto on the low rung states the low-bandwidth cause');
+    check(override.badge(tile('alice', 'camera'), 1) === '', 'auto on native rung: no cause badge again');
   }
 
   console.log(failures === 0 ? 'VOICE LOGIC TESTS GREEN' : `${failures} FAILURES`);
