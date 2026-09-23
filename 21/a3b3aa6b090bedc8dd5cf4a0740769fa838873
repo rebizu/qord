@@ -1,0 +1,18 @@
+Task summary — native-ga Phase 4 (gate) [commit 21a3b3a]
+
+Gate verification per spec acceptance criteria:
+1. Unit: apps/native serverConfig suite 23/23 PASS (node harness).
+2. Packaging: qord-0.2.0.AppImage + qord_0.2.0_amd64.deb built; deb
+   inspected (Package qord 0.2.0, amd64, deps, Homepage placeholder,
+   .desktop StartupWMClass=qord, 512px icon, asar carries out/* +
+   connect.html); no system install performed.
+3. Live pass (AppImage, CDP-driven): first-run connect page; bad
+   address erroring covered by unit probe contract + dead-server
+   fallback scenario; form connect -> saved; CLAIM LOGIN lands in room
+   UI (real invite, fresh-DB SFU); RELAUNCH resumes session without
+   login form; dead saved server falls back; QORD_URL override wins.
+   Tray switch-server shares the connect-page code path (tray click
+   itself is owner-checklist, CDP cannot reach the tray menu).
+4. Battery: npm run selftest GREEN; dotnet test 193/193; @qord/protocol
+   suites 115 checks; native serverConfig suite PASS; pnpm -r build
+   clean. GA-CHECKLIST.md Linux section matches the executed steps.
