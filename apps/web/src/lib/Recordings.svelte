@@ -52,7 +52,13 @@
     }
   });
 
+  // Review fix: leave/close can race the deferred refresh or an in-flight
+  // open — sending on a closed WebSocket would throw unhandled.
+  let disposed = false;
+  $effect(() => () => (disposed = true));
+
   function refresh() {
+    if (disposed) return;
     collector = new RecordingListCollector();
     rows = [];
     connection.send(Verbs.recordings(room));
@@ -61,15 +67,15 @@
   $effect(() => {
     // Re-request when the room changes; the collector fills on the replies.
     void room;
-    connection.send(Verbs.recordings(room));
+    if (!disposed) connection.send(Verbs.recordings(room));
   });
 
   // --- admin controls: record a published sid (start/stop).
   function startRecording() {
-    connection.send(Verbs.recordStart(recordSid));
+    if (!disposed) connection.send(Verbs.recordStart(recordSid));
   }
   function stopRecording() {
-    connection.send(Verbs.recordStop(recordSid));
+    if (!disposed) connection.send(Verbs.recordStop(recordSid));
   }
 
   // --- replay player.

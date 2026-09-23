@@ -27,3 +27,6 @@ packages/voice/test/voice.test.cjs
 tools/gate/m3_screen.cjs
 tools/gate/m4_record.cjs
 TestResults/
+
+# compose runtime data (db + recordings) never enters git or image builds
+deploy/data/

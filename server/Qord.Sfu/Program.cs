@@ -35,9 +35,19 @@ if (recordingRetentionDays > 0)
     var sweeper = new PeriodicTimer(TimeSpan.FromHours(1));
     _ = Task.Run(async () =>
     {
-        recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
-        while (await sweeper.WaitForNextTickAsync())
-            recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
+        while (true)
+        {
+            try
+            {
+                recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
+            }
+            catch (Exception e)
+            {
+                // A sweep failure must not kill the timer task silently.
+                Console.WriteLine($"  recordings: retention sweep failed: {e.Message}");
+            }
+            await sweeper.WaitForNextTickAsync();
+        }
     });
 }
 

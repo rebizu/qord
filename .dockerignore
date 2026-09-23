@@ -1,0 +1,7 @@
+deploy/data
+node_modules
+**/bin
+**/obj
+**/dist
+**/*.cjs
+.git
