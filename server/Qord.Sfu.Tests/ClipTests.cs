@@ -83,6 +83,37 @@ public class ClipStoreTests : IDisposable
         Assert.Null(_store.FindByShareId("DELE1234"));
     }
 
+    [Fact]
+    public void ClipRetentionSweepRemovesOnlyExpiredClips()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"qord-clipsw-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var manager = new ClipManager(_dbPath, dir, ClipCaps.Defaults);
+        var user = _users.Create("rene", UserRoles.Member);
+        var old = manager.Mint("general", 1, user.Id, 1000, new byte[] { 1 });
+        var fresh = manager.Mint("general", 1, user.Id, 1000, new byte[] { 2 });
+
+        BackdateCreatedMs(old.Id, days: 3);
+
+        Assert.Equal(1, manager.SweepExpired(retentionDays: 1, DateTimeOffset.UtcNow));
+        Assert.Null(manager.Find(old.Id));
+        Assert.False(File.Exists(old.FilePath));
+        Assert.NotNull(manager.Find(fresh.Id));
+        Assert.True(File.Exists(fresh.FilePath));
+        // Retention 0 keeps everything, even far-future sweeps.
+        Assert.Equal(0, manager.SweepExpired(retentionDays: 0, DateTimeOffset.UtcNow.AddDays(365)));
+        Directory.Delete(dir, recursive: true);
+    }
+
+    private void BackdateCreatedMs(long id, int days)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = _dbPath }.ToString());
+        connection.Execute(
+            "UPDATE clips SET created_ms = @created WHERE id = @id",
+            new { id, created = DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeMilliseconds() });
+    }
+
     public void Dispose()
     {
         try
