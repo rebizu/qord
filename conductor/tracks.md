@@ -7,4 +7,4 @@
 --- - [x] **Track: Users & Invites — persistent accounts (name#1234), sessions, invite lifecycle, basic roles** *Link: [tracks/users-invites_20260922/index.md](./tracks/users-invites_20260922/index.md)*
 --- - [x] **Track: Google Signup — opt-in OIDC auth provider (generic, Google preset; depends on Users & Invites)** *Link: [tracks/oidc-signup_20260922/index.md](./tracks/oidc-signup_20260922/index.md)*
 --- - [x] **Track: M4 Self-host + VOD — stream recording to scrubbable .qov, keyframe-scrub replay + clips, docker-compose self-host kit with caps/retention** *Link: [tracks/m4-vod-selfhost_20260922/index.md](./tracks/m4-vod-selfhost_20260922/index.md)*
---- - [~] **Track: VOD Completion — clip share URLs (public /c/<id> player) + live-tail replay overlay** *Link: [tracks/vod-completion_20260923/index.md](./tracks/vod-completion_20260923/index.md)*
+--- - [x] **Track: VOD Completion — clip share URLs (public /c/<id> player) + live-tail replay overlay** *Link: [tracks/vod-completion_20260923/index.md](./tracks/vod-completion_20260923/index.md)*
