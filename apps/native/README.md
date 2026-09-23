@@ -3,23 +3,53 @@
 Electron wrapper around the same `apps/web` build — "one codebase, two
 shells". The main process provides what browsers can't: reliable display
 capture (`setDisplayMediaRequestHandler` + `desktopCapturer`), a global
-PTT hotkey (`globalShortcut`), and a tray with join/quit.
+PTT hotkey (`globalShortcut`), and a tray with join / switch server /
+quit.
+
+## Install (packaged)
+
+```bash
+pnpm --filter @qord/native dist     # Linux: dist/qord-0.2.0.AppImage + qord_0.2.0_amd64.deb
+pnpm --filter @qord/native dist:mac # macOS: dist/qord-0.2.0.dmg
+pnpm --filter @qord/native dist:win # Windows: dist/qord Setup 0.2.0.exe
+```
+
+First run shows a **connect** page: enter the server address
+(`http://` is added automatically; the address is probed against the
+server's always-present `/auth/methods` before it is saved). The saved
+server lives in `qord-shell.json` under the app's `userData` directory
+and survives upgrades. The packaged app does not bundle the web client —
+it loads the server-hosted build.
+
+GA verification (incl. the owner-run macOS/Windows checklists):
+[GA-CHECKLIST.md](./GA-CHECKLIST.md).
 
 ## Run (dev)
 
 ```bash
 pnpm install                     # once (downloads the Electron binary)
 pnpm --filter @qord/native build # tsc → out/
+pnpm --filter @qord/native test  # serverConfig unit suite (node harness)
 cd server/Qord.Sfu && dotnet run # SFU + web dist on 127.0.0.1:8080
 pnpm --filter @qord/native start # opens the shell
 ```
 
-- Default URL: `http://127.0.0.1:8080` (the SFU's hosting of the web dist).
+- With no saved server the shell opens the connect page (prefilled with
+  `http://127.0.0.1:8080`) — connect once and it sticks.
 - `QORD_DEV_URL=http://localhost:5173` targets the Vite dev server
   (`pnpm --filter @qord/web dev`).
-- `QORD_URL` points the shell at any other SFU host.
+- `QORD_URL` points the shell at any other SFU host and **skips** the
+  connect screen (M3 dev behavior).
 - `QORD_PTT_KEY` overrides the global PTT accelerator
   (default `CommandOrControl+Shift+Space`).
+
+## Live gate
+
+`tools/gate` → `pnpm run native [sfu_url] [--appimage dist/qord-0.2.0.AppImage]`
+drives the real shell over the DevTools protocol: first-run connect
+page, form connect (probe → save → load), relaunch resume, dead-server
+fallback, env-override precedence. The dev tree and the packaged
+AppImage both run the same suite.
 
 ## PTT semantics
 
@@ -39,16 +69,17 @@ The renderer's `getDisplayMedia` is answered in the main process
 and the **primary display's entire screen** is shared. Window sources are
 enumerated for a future renderer-side picker.
 
-## Platform checklist
+## Platform notes
 
-### Linux (verified gate — see conductor track m3-screenshare-native)
+### Linux (dev box — verified)
 
 - [x] Shell opens the web build (login → voice channel).
 - [x] `getDisplayMedia` captures the primary display (no browser picker —
       the main-process handler serves it directly).
 - [x] PTT hotkey: in-window `Space` hold + global
       `Ctrl+Shift+Space` toggle.
-- [x] Tray present with join/quit.
+- [x] Tray present with join / switch server / quit.
+- [x] AppImage + deb artifacts launch and pass the connect-flow gate.
 - X11 required for whole-screen capture; the shell drops the Wayland
   session markers (`WAYLAND_DISPLAY`, `XDG_SESSION_TYPE`) at startup
   because Chromium's portal capture route dead-ends under XWayland —
@@ -63,24 +94,8 @@ enumerated for a future renderer-side picker.
   shell until a portal-based picker lands (Electron 36 `useSystemPicker`
   / PipeWire path).
 
-### Windows (manual checklist — not exercised by the gate)
+### Windows / macOS
 
-1. `pnpm --filter @qord/native start` — shell loads the SFU build.
-2. Screen share → captures the primary display; window enumeration works
-   under DWM (DPI: sources carry physical pixels; fine at 100–150%).
-3. Global PTT `Ctrl+Shift+Space` toggles from any app; tray shows with the
-   qord tile; quit exits fully.
-4. Loopback audio capture (share audio) is Electron ≥
-   26-capable but out of M3 scope.
-
-### macOS (manual checklist — not exercised by the gate)
-
-1. First screen share: grant **Screen Recording** permission when prompted
-   (System Settings → Privacy & Security). Without it, capture requests
-   are denied with the shell's permission message — by design (empty
-   source enumeration), not a hang.
-2. Re-start the shell after granting; share captures the primary display.
-3. Global PTT: macOS may require **Accessibility/Input Monitoring
-   permission** for global shortcuts; grant on first prompt.
-4. Tray shows in the menu bar; `Cmd+Q` and tray quit both exit.
-5. App-menu role set (qord menu) — window uses the standard traffic lights.
+Dev-verified only until the owner runs [GA-CHECKLIST.md](./GA-CHECKLIST.md)
+on real hardware (screen-share permissions, global-hotkey grants,
+installer flow, upgrade-over).

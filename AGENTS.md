@@ -330,3 +330,35 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Vite does not typecheck: composition wiring bugs (a store never passed
   in Program.cs) compile clean and only surface live — always verify
   enforcement with a real socket after wiring changes.
+
+## Native GA notes (added after native-ga implementation)
+
+- Packaging = electron-builder 26 (`apps/native/electron-builder.yml`):
+  AppImage + deb are the Linux targets (verified on the dev box); dmg/nsis
+  are scaffolded for owner-run builds (`dist:mac`/`dist:win`, build ON the
+  target OS). `publish: never` — no update server in v1; upgrading =
+  install the newer artifact (userData survives).
+- Builder gotchas (26.x): `executableName` must be set because the scoped
+  `@qord/native` name can't be sanitized into paths; the `deb:` section is
+  TOP-LEVEL in the yml (not under `linux:`), and deb needs
+  `packageName` + `artifactName` overrides or fpm writes into a
+  nonexistent `dist/@qord/` directory; `syncDesktopName: true` keeps
+  WM_CLASS == the .desktop entry for taskbar icon association. Deb
+  `Homepage:` is the RFC 2606 placeholder `https://qord.example` until the
+  owner names a real URL.
+- Icon: `tools/native-icon/gen_icon.py` (stdlib PNG writer, 4x
+  supersampled) regenerates `apps/native/build/icon.png` — rerun after
+  motif changes; electron-builder feeds it to all targets.
+- First-run connect screen: no saved server (or an unreachable one) opens
+  `connect.html`; addresses normalize (default `http://`) and probe
+  `GET /auth/methods` — the always-mapped endpoint — before saving to
+  `userData/qord-shell.json`. `QORD_URL`/`QORD_DEV_URL` still bypass the
+  screen entirely (M3 dev behavior). Tray has "switch server…" (re-opens
+  the page; non-destructive). Config logic is framework-free
+  (`src/serverConfig.ts`, node-tested like @qord/protocol).
+- Live gate: `tools/gate` → `pnpm run native [sfu] [--appimage
+  dist/qord-0.2.0.AppImage]` drives the REAL shell over CDP (stdlib WS
+  client — no new deps): first-run page, form connect, relaunch resume,
+  dead-server fallback, env-override precedence. Same suite covers the
+  dev tree and the packaged artifact. Note: `req.destroy()` after a WS
+  upgrade kills the socket — don't "clean up" that driver's handshake.
