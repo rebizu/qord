@@ -1,0 +1,17 @@
+Task: Review Fixes — apply review suggestions (m4-vod-selfhost_20260922)
+
+Principal-engineer review found 1 High + 1 Medium + 2 Low; High + Medium
++ 1 Low applied:
+1. Runtime data committed to git (High): deploy/data (qord.db with test
+   accounts + recording bytes) untracked via git rm --cached; deploy/data/
+   gitignored; .dockerignore added so the volume dir and build junk never
+   enter the image context.
+2. Recordings.svelte closed-connection race (Medium): disposed guard via
+   $effect cleanup; refresh/admin sends/initial listing all guarded.
+3. Retention sweeper silence (Low): hourly sweep wrapped in try/catch
+   with a console warning; loop no longer dies on a store fault.
+Not applied (accepted, recorded): orphaned 'recording' rows after a hard
+process kill — cosmetic phantom rows; startup self-heal deferred.
+lastProbe diagnostics stay (useful operator surface).
+
+Suites: dotnet 152/152, web build clean, pnpm -r build 0 errors.
