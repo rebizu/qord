@@ -13,13 +13,13 @@ checkpoints, git notes). All paths repo-relative.
   Room.Subscribe) to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Client — manual override in VideoReceiver (TS, TDD)
+## Phase 2: Client — manual override in VideoReceiver (TS, TDD) [checkpoint: 2b1fb1a]
 
-- [ ] Task: Write failing node tests — setRungMode(peer, 'auto'|1|2):
+- [x] Task: Write failing node tests — setRungMode(peer, 'auto'|1|2):
   pinned mode suppresses adaptRung under loss, auto resumes it, manual
   switch sends re-SUBSCRIBE + KEYFRAMEREQ
-- [ ] Task: Implement override + suppression in video-receiver to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Implement override + suppression in video-receiver to green
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: UI — per-tile picker, cause badge, DTX completion
 
