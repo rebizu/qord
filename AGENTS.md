@@ -178,3 +178,52 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   under `qord.session` and `location.replace('/')`; Vite dev proxy
   forwards `/auth` alongside `/ws`.
 - Real-Google setup + owner-run live checklist: README.md.
+
+## Recording & VOD notes (added after M4 implementation)
+
+- Envelope-only preserved: the recorder reassembles QOV-S fragments from the
+  20-byte QOVP header fields only (`QovChunkReassembler` mirrors the
+  reliable-carrier subset of the client `QovStreamReceiver` — fragment
+  payloads concatenated in FragmentId order, audio-batch bodies split by
+  [u16 BE length]); payloads are written byte-for-byte, never parsed.
+  Keepalive/FEC/frame-id-0 packets are ignored.
+- File layout: `[CONFIG header (24 or 32 bytes, QOV v3 = 32!)][reassembled
+  chunk stream][END = FF 00 00×8]`. The CONFIG control line carries the file
+  header (captured per room+sid, owner-scoped); duration derives from chunk
+  timestamps (µs). Flat files under `QORD_RECORDINGS`, metadata rows in the
+  shared db (`recordings` table).
+- Wire grammar (golden fixture, both sides, one commit): client verbs
+  `RECORD_START sid=` / `RECORD_STOP sid=` (admin-gated, k=v like
+  CONFIG/KEYFRAME) and `RECORDINGS room=` (member-gated listing);
+  broadcasts `RECORDING rec= sid= state=started|stopped` relay to the whole
+  room (sender included, PUBLISH pattern); listing replies
+  `RECORDINGS count=N` + `RECORDING_ROW rec= room= publisher=<name%23discrim>
+  started_ms= ended_ms= size= state=`. Listing rows use their own verb so a
+  stateless parser can tell them from the broadcast (INVITES/INVITE
+  precedent). Auto-finalize on UNPUBLISH (stopped relay precedes
+  UNPUBLISHED) and on disconnect. Anonymous publishers are refused
+  (attribution needs an account).
+- Serving: `GET/HEAD /recordings/{id}?token=ses_…` — session must be a
+  member of the recording's room (403), unknown 404; range processing
+  (206) drives the replay decoder. MapMethods for GET+HEAD (minimal APIs do
+  NOT map HEAD from MapGet — found live).
+- Caps: `Recording:MaxConcurrent` (default 2, ERR on RECORD_START),
+  `MaxFileBytes` (default 1 GiB, finalizes mid-stream), `RetentionDays`
+  (default 0 = keep forever; hourly PeriodicTimer sweep, Program.cs only —
+  never in tests).
+- Client: framework-free `HttpRangeDataSource` (HEAD sizing with a
+  `bytes=0-0` GET fallback reading Content-Range; MUST bind native fetch —
+  a bare fetch reference on a class field throws "Illegal invocation" in
+  browsers), `RecordingListCollector` (count + rows), `clipByteRange`
+  (keyframe-aligned; returns headerSize because v3 headers are 32 bytes —
+  the clip file is `[0,headerSize)` + `[from,to)`). Player: range source →
+  `QovStreamingDecoder` (`getFileStats()` gives chunks/duration for the
+  timeline and clips; canvas dims come from the decoder header — QovFrame
+  carries pixels only).
+- Self-host: `deploy/` (Dockerfile multi-stage single-file + web dist,
+  compose with `./data` volume + `Recording__*`/`Auth__Oidc__*` env,
+  Caddyfile TLS variant). Runtime image needs **libicu72** (self-contained
+  .NET segfaults in CultureInfo without it) and the workspace copy needs
+  the root `tsconfig.base.json`. Gate tool: `tools/gate/m4_record.ts`
+  (node publisher + owner recorder, 19 checks: record → serve → decode →
+  scrub → clip).

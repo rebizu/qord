@@ -40,10 +40,11 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   Opus 16 kHz mono over QOV-S with DTX silence gating); presence; camera video with
   two-rung simulcast through the SFU; **screen share as flagship** (picker,
   optimize-for-text preset, viewer count); per-tile quality HUD (the brand).
-- **v0.2** — manual rung override, low-bandwidth badge, DTX stats; stream
-  recording → QOV VOD + clips; message search; per-channel permissions
+- **v0.2** — manual rung override, low-bandwidth badge, DTX stats; message
+  search; per-channel permissions
   (basic admin roles shipped); native client GA;
-  self-host kit (docker-compose, caps, bitrate budgets).
+  live-tail replay, clip share URLs, recording mixing (stream recording +
+  replay + clips + the docker-compose self-host kit shipped: M4 track).
 - **v0.3** — watch-together rooms; inline QOV player for clips; "survival mode" as a
   marketed feature (160×120 @ 64 kbps floor); bot API; E2EE DMs (MLS, later);
   SFU federation.
@@ -63,6 +64,6 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
 | **M1** Voice (1–2 wk) | Voice channels N-way audio via SFU; VAD + PTT; Opus DTX; presence; speaking rings | 3-way audio; loss simulator shows DTX suppression; no echo with AEC constraints |
 | **M2** Video (2 wk) | Camera 2-rung simulcast; SFU rung picker + keyframe gating; REPORT merge → publisher ladder; quality HUD | 3-way video; two viewers on different rungs simultaneously; join mid-GOP shows picture ≤1 s; rung switches only at keyframes |
 | **M3** Screen share + native (2 wk) | `getDisplayMedia` → QOV (optimize-for-text preset); Electron shell; PTT hotkey; tray | Screen share readable at low rung under simulated 300 kbps; native captures on all 3 OSes |
-| **M4** Self-host + VOD (2 wk) | Stream recording → QOV file + inline replay; clips; docker-compose; tokens/caps; docs | Recorded stream scrubs via keyframe index; fresh-eyes self-host from README in <10 min |
+| **M4** Self-host + VOD (2 wk) | Stream recording → QOV file + inline replay; clips; docker-compose; tokens/caps; docs | Recorded stream scrubs via keyframe index; fresh-eyes self-host from README in <10 min (shipped: m4-vod-selfhost_20260922) |
 
 Milestones are cut-lines: features slide, quality gates don't.
