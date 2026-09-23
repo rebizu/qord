@@ -21,19 +21,20 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement override + suppression in video-receiver to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: UI — per-tile picker, cause badge, DTX completion
+## Phase 3: UI — per-tile picker, cause badge, DTX completion [checkpoint: gate]
 
-- [ ] Task: Per-tile rung picker (auto · 160×120 · native) wired to
+- [x] Task: Per-tile rung picker (auto · 160×120 · native) wired to
   setRungMode; cause badge (`low bw — 160×120` / `pinned …`) rendered
   from VideoTileStats alongside rung·kbps·loss
-- [ ] Task: VoicePanel machinery — suppression ratio + packets-dropped-
-  by-loss readouts from existing session counters
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: VoicePanel machinery — suppression ratio + packets-dropped-
+  by-loss readouts from existing session counters (drop counter was
+  already rendered; ratio added)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate
+## Phase 4: Gate [checkpoint: gate]
 
-- [ ] Task: Gate verification — acceptance criteria 1–5 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–5 from spec.md:
   loopback transitions, pinned suppression tests, badge rendering, DTX
   readouts, full battery (selftest, dotnet, protocol, `pnpm -r build`) +
   live browser pass (pin, force loss, resume auto)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
