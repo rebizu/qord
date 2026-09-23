@@ -1,0 +1,10 @@
+Task: Phase 5 — gate verification (m4-vod-selfhost_20260922)
+
+Criteria 1-6 all green as recorded in plan.md. Highlights: the M4 gate
+tool ran GREEN twice (dev host + the containerized compose stack, 19/19
+each); the compose stack came up healthy with off-by-default OIDC and
+persisted recordings to the volume; full battery green (pnpm -r build
+0 errors, selftest GREEN, dotnet 152/152, protocol 102 checks). Golden
+transcript: recording verbs added in phase 2 (both sides, one commit).
+Real-Google/live-owner items: none outstanding for M4 (compose-up is
+self-verified; TLS variant documented for public hosts).
