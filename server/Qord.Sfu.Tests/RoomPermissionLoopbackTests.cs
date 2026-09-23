@@ -152,7 +152,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         var (bob, _) = await ClaimAsync(wsUrl, "bob", invB);
         Assert.Equal("JOINED name=alice", await ReadLineAsync(opa));
         Assert.Equal("JOINED name=bob", await ReadLineAsync(opa));
-        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice));
 
         _host.RoomAccess.SetSettings("general", "member", "admin");
 
@@ -162,7 +162,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         await SendLineAsync(opa, "PUBLISH 5 audio");
         Assert.Equal("PUBLISHED name=opa sid=5 media=audio", await ReadLineAsync(opa));
         Assert.Equal("OK", await ReadLineAsync(opa));
-        Assert.Equal("PUBLISHED name=opa sid=5 media=audio", await alice.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=opa sid=5 media=audio", await ReadLineAsync(alice));
 
         // Listening to gated voice is gated too (audio-sid SUBSCRIBE).
         await SendLineAsync(alice, "SUBSCRIBE 5 rung=auto");
