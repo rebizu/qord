@@ -1,10 +1,17 @@
-Task: Phase 5 — gate verification (m4-vod-selfhost_20260922)
+Phase 5 / M4 gate verification report (m4-vod-selfhost_20260922)
 
-Criteria 1-6 all green as recorded in plan.md. Highlights: the M4 gate
-tool ran GREEN twice (dev host + the containerized compose stack, 19/19
-each); the compose stack came up healthy with off-by-default OIDC and
-persisted recordings to the volume; full battery green (pnpm -r build
-0 errors, selftest GREEN, dotnet 152/152, protocol 102 checks). Golden
-transcript: recording verbs added in phase 2 (both sides, one commit).
-Real-Google/live-owner items: none outstanding for M4 (compose-up is
-self-verified; TLS variant documented for public hosts).
+Automated: full battery green — pnpm -r build 0 errors, npm run selftest
+GREEN, dotnet 152/152, protocol node suites 102 checks green. M4 gate
+tool (tools/gate/m4_record.ts) 19/19 GREEN TWICE: dev host and the
+containerized compose stack (encode -> publish -> record -> HTTP serve
+-> decode -> keyframe scrub -> standalone clip; volume persistence
+verified under deploy/data/recordings). Browser pass: claim -> panel ->
+replay canvas -> scrub -> clip download (screenshot verified).
+
+Manual verification steps for the owner (compose path): cd deploy &&
+docker compose up --build -d; logs print invite+bootstrap; claim, pub+
+record via panel, replay/scrub/clip as member; recordings persist in
+deploy/data; docker compose down when done.
+
+User confirmation: YES (M4 gate checkpoint approved 2026-09-23; track
+finalized).
