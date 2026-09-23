@@ -270,3 +270,24 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   endpoint (absolute `/clips-player.js` src — relative paths break
   under `/c/<id>`). Rebuild the bundle with `npm run build:clips-player`
   after touching tools/clips-player or packages it embeds.
+
+## Message search notes (added after message-search_20260923)
+
+- `messages_fts` is an **external-content FTS5** table over
+  `messages(text)` (text stored once), kept in sync by an AFTER INSERT
+  trigger — never write chat rows without the schema open. The schema's
+  idempotent `INSERT INTO messages_fts(messages_fts) VALUES('rebuild')`
+  backfills pre-index history on every open (cheap at self-host scale).
+- `SEARCH room= q= [limit=]` is gated like chat: authenticated session,
+  must equal the joined room (anonymous-but-authed guests can search —
+  they can already chat there). Replies: `SEARCHED count=N` + best-first
+  `SEARCH_ROW msg= room= from= ts= text=` (own verbs, RECORDINGS
+  precedent; golden fixture both sides).
+- FTS5 failure surface is wider than syntax: hyphenated barewords
+  ("release-v2") parse as column filters and error with "no such column"
+  (code 1, no 'fts5' marker). SqliteChatStore.SearchAsync falls back to
+  a whole-quoted-phrase MATCH on ANY first-attempt SqliteException; a
+  genuine DB fault fails the retry too. User double-quotes are escaped
+  before MATCH.
+- Vite does **not** typecheck apps/web — a missing import compiles clean
+  and only fails at runtime. Run the live pass before believing a build.
