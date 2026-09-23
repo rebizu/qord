@@ -15,7 +15,7 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement `users`/`sessions`/`invites` tables (QordDb schema) +
   Dapper stores to green; crypto-RNG token minting, SHA-256 hashing for
   sessions/bootstrap (c8369bf)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol + server — CLAIM/AUTH/INVITE verbs, roles, identity [checkpoint: aaf6fac]
 
@@ -31,7 +31,7 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Extend `@qord/protocol` + golden transcript fixture (new
   builders/parsers, identity fields) — TS tests green in the same commit
   (aaf6fac)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Web client — login, signup, sessions, admin panel [checkpoint: b824cea]
 

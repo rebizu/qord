@@ -23,11 +23,11 @@ checkpoints, git notes). All paths repo-relative.
   - Move `qov-analysis-tools/qovs_selftest.ts` to `tools/selftest/` with imports
     pointed at `@qord/qov`; esbuild devDependency; root script `selftest`;
     **Command:** `npm run selftest` must exit 0.
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: SFU skeleton — framing, rooms, tokens (C# / net10.0, TDD) [checkpoint: 1118dec]
 
-- [~] Task: Write failing xUnit tests for control-line framing + envelope framing
+- [x] Task: Write failing xUnit tests for control-line framing + envelope framing
   - `Qord.Sfu.Tests`: verb parse/serialize for `JOIN/AUTH/PUBLISH/UNPUBLISH/
     SUBSCRIBE/UNSUBSCRIBE/KEYFRAME` (accept/reject cases), line framing rules
     (UTF-8, `\n`-terminated), binary envelope `[u8 sid][u8 mediaType][QOVP]`
