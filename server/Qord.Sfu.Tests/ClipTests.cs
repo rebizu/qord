@@ -113,7 +113,7 @@ public class ClipHttpTests : IAsyncDisposable
         Directory.CreateDirectory(_clipsDir);
         Directory.CreateDirectory(_recordingsDir);
         _recordings = new RecordingManager(_dbPath, _recordingsDir, RecordingCaps.Defaults);
-        _clips = new ClipManager(_dbPath, _clipsDir, new ClipCaps(MaxFileBytes: 1 << 20));
+        _clips = new ClipManager(_dbPath, _clipsDir, new ClipCaps(MaxBytes: 1 << 20));
         _host = new SfuHost(dbPath: _dbPath, recordings: _recordings, clips: _clips);
     }
 
@@ -205,7 +205,7 @@ public class ClipHttpTests : IAsyncDisposable
 
         var response = await UploadAsync(session, rec.Id, big);
 
-        Assert.Equal(HttpStatusCode.PayloadTooLarge, response.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Empty(_clips.ListByRecording(rec.Id));
     }
 
@@ -327,7 +327,14 @@ public class ClipHttpTests : IAsyncDisposable
         await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(
                 $"CLAIM invite={invite} name=rene room=general\n")),
             WebSocketMessageType.Text, true, CancellationToken.None);
-        var session = await ReadLineAsync(ws, prefix: "CLAIMED");
+        var claimed = await ReadLineAsync(ws, prefix: "CLAIMED");
+        var session = claimed.Split(" session=")[1];
+        // CLAIM grants db membership; JOIN puts the socket in the room
+        // registry (reply is bare OK) and AUTH attaches the identity. The
+        // CLIP waits below skip the AUTH/backfill lines by prefix.
+        await SendAsync(ws, "JOIN general");
+        Assert.Equal("OK", await ReadLineAsync(ws, prefix: "OK"));
+        await SendAsync(ws, $"AUTH {session}");
         var rec = SeedRecording("general", publisherUid: 1);
 
         // The room relay must carry the minted event even though the upload
@@ -337,12 +344,18 @@ public class ClipHttpTests : IAsyncDisposable
         Assert.Contains("state=minted", minted);
         Assert.Contains($"rec={rec.Id}", minted);
 
-        var clipId = _clips.FindByShareId(minted.Split(" clip=")[1].Split(' ')[0])!.Id;
+        var clipId = long.Parse(minted.Split(" clip=")[1].Split(' ')[0]);
         await _http.DeleteAsync($"{_host.Url}/clips/{clipId}?token={session}");
         var deleted = await ReadLineAsync(ws, prefix: "CLIP ");
         Assert.Contains("state=deleted", deleted);
 
         await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+    }
+
+    private static async Task SendAsync(ClientWebSocket ws, string line)
+    {
+        var bytes = Encoding.UTF8.GetBytes(line + "\n");
+        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
     }
 
     private static async Task<string> ReadLineAsync(ClientWebSocket ws, string prefix)

@@ -42,8 +42,15 @@ catch (Exception e)
     Console.WriteLine($"  recordings: orphan recovery failed: {e.Message}");
 }
 
+// Clips (vod-completion_20260923): opaque client-cut blobs under
+// QORD_CLIPS, share ids in the shared db, caps from the Clip config section.
+var clipsDir = Environment.GetEnvironmentVariable("QORD_CLIPS") ?? "clips";
+var clipRetentionDays = builder.Configuration.GetValue("Clip:RetentionDays", 0);
+var clips = new ClipManager(dbPath, clipsDir, new ClipCaps(
+    MaxBytes: builder.Configuration.GetValue("Clip:MaxBytes", 64L << 20)));
+
 // Retention sweep on an hourly cadence (0 days = keep forever, no timer).
-if (recordingRetentionDays > 0)
+if (recordingRetentionDays > 0 || clipRetentionDays > 0)
 {
     var sweeper = new PeriodicTimer(TimeSpan.FromHours(1));
     _ = Task.Run(async () =>
@@ -53,6 +60,7 @@ if (recordingRetentionDays > 0)
             try
             {
                 recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
+                clips.SweepExpired(clipRetentionDays, DateTimeOffset.UtcNow);
             }
             catch (Exception e)
             {
@@ -69,7 +77,7 @@ if (recordingRetentionDays > 0)
 var oidc = OidcOptions.FromConfiguration(builder.Configuration,
     warn: message => Console.WriteLine($"  oidc    : {message}"));
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, configure: app =>
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
@@ -99,6 +107,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
     if (oidc.Enabled)
         Console.WriteLine($"  oidc    : {oidc.Issuer} (sign in with {oidc.Label})");
     Console.WriteLine($"  recordings: {Path.GetFullPath(recordingsDir)}");
+    Console.WriteLine($"  clips    : {Path.GetFullPath(clipsDir)}");
 });
 
 app.Run();

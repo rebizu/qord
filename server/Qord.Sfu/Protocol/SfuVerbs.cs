@@ -195,6 +195,13 @@ public static class SfuLines
         long startedMs, long endedMs, long sizeBytes, string state)
         => $"RECORDING_ROW rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state}";
 
+    /// <summary>Clip lifecycle event (vod-completion_20260923): relayed to
+    /// the recording's room when a clip is minted (HTTP upload) or deleted.
+    /// Additive — mirrors RECORDING; <paramref name="state"/> is
+    /// minted|deleted. (Golden-tested mirror of the TS 'clip' event.)</summary>
+    public static string Clip(long clipId, long recId, string state)
+        => $"CLIP clip={clipId} rec={recId} state={state}";
+
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>
     public static string Pubs(IEnumerable<(string Name, byte Sid, SfuMedia Media, int? Rung, string? Kind)> publications)

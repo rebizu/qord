@@ -111,6 +111,22 @@ public sealed class QordDb
             state      TEXT    NOT NULL DEFAULT 'recording'
         );
         CREATE INDEX IF NOT EXISTS idx_recordings_room ON recordings(room, id);
+
+        -- Clip metadata (vod-completion_20260923): opaque byte blobs cut
+        -- client-side and uploaded; the share id is the only sessionless
+        -- serving key, so it is UNIQUE.
+        CREATE TABLE IF NOT EXISTS clips (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            room         TEXT    NOT NULL,
+            recording_id INTEGER NOT NULL,
+            uploader     INTEGER NOT NULL,
+            share_id     TEXT    NOT NULL UNIQUE,
+            file_path    TEXT    NOT NULL,
+            size_bytes   INTEGER NOT NULL,
+            duration_ms  INTEGER NOT NULL,
+            created_ms   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_clips_recording ON clips(recording_id, id);
         """;
 
     private const string MessagesSenderUidMigration =
