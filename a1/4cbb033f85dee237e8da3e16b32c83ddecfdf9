@@ -1,0 +1,8 @@
+Task: Phase 1 — FTS index + SearchAsync to green (message-search_20260923)
+
+5 new store facts: best-first ranking (bm25 term frequency), per-room
+isolation, 60-match insert proves 50-clamp + 20-default, DELETE FROM
+messages_fts + reopen proves the idempotent rebuild finds pre-index
+history, and raw '( paren' proves the phrase fallback (FTS5 syntax
+errors detected by message content, error code 1 is too generic to
+match on). dotnet 177/177.
