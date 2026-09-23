@@ -59,11 +59,16 @@ public sealed class Publication
     public static Publication Create(ISfuSession publisher, byte sid, SfuMedia media, int? rung, string? kind = null)
         => new(publisher, sid, media, rung, kind);
 
+    /// <summary>Records a subscription, updating the rung in place when the
+    /// session already subscribes (honest-adaptation_20260923: a manual rung
+    /// override is a re-SUBSCRIBE, not an error).</summary>
     public void AddSubscriber(ISfuSession session, RungSelection rung)
     {
-        if (_subscriptions.Any(s => s.Session == session))
-            throw new InvalidOperationException($"session '{session.Name}' already subscribes sid {Sid}");
-        _subscriptions.Add(new Subscription(session, rung));
+        var index = _subscriptions.FindIndex(s => s.Session == session);
+        if (index >= 0)
+            _subscriptions[index] = new Subscription(session, rung);
+        else
+            _subscriptions.Add(new Subscription(session, rung));
     }
 
     public bool RemoveSubscriber(ISfuSession session)

@@ -87,7 +87,8 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.StartsWith("ERR reason=", await rawReader.ReadLineAsync());
 
         var alice = await JoinAuthAsync(wsUrl, "alice");
-        Assert.Equal("JOINED name=ghost", await alice.ReadLineAsync());
+        // ghost joined first, so ghost sees alice's join relay.
+        Assert.Equal("JOINED name=alice", await unauth.ReadLineAsync());
         await alice.SendLineAsync("PUBLISH 3 video rung=1");
         await ConsumePublishedAsync(alice);
         Assert.Equal("PUBLISHED name=alice sid=3 media=video rung=1", await unauth.ReadLineAsync());
