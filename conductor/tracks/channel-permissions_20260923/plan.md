@@ -1,0 +1,39 @@
+# Plan: Per-Channel Permissions — Room Roles + Post/Voice Thresholds
+
+Track: channel-permissions_20260923 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Store — room settings, room roles, effective role (C#, TDD)
+
+- [ ] Task: Write failing xUnit tests — `room_settings` defaults on first
+  touch; settings set round-trip; `room_roles` set/list/delete; effective
+  role folds account role over per-room role
+- [ ] Task: Implement tables + `SqliteRoomAccessStore` to green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Verbs, enforcement, protocol (dual contract, one commit)
+
+- [ ] Task: Write failing xUnit loopback tests — SETTINGS read (member-
+  visible), SETTINGS_SET/ROOM_ROLE gating, MSG post-threshold ERR/OK,
+  audio PUBLISH voice-threshold ERR/OK, broadcasts on change
+- [ ] Task: Implement verbs + enforcement + broadcasts in
+  SfuVerbs/WebSocketSession; extend @qord/protocol + golden fixture —
+  TS tests green in the SAME commit (drift gate)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: UI — channel settings editor
+
+- [ ] Task: Sidebar editor for effective room admins: post/voice selects
+  + member role list (promote/demote), live from broadcasts; hidden for
+  members
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Gate
+
+- [ ] Task: Gate verification — acceptance criteria 1–4 from spec.md:
+  store defaults/resolution, loopback enforcement matrix + golden dual
+  contract, editor gating/live updates, full battery (selftest, dotnet,
+  protocol, `pnpm -r build`) + live browser pass (gate post → member ERR,
+  admin OK, promote → member succeeds)
+- [ ] Task: Phase Verification & Checkpoint — gate, stop for review

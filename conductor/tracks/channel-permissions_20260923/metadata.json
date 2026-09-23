@@ -1,0 +1,9 @@
+{
+  "trackId": "channel-permissions_20260923",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-23",
+  "milestone": "v0.2 track 4/6: Per-channel permissions — per-room roles (member/moderator/admin), post/voice minimum-role thresholds, SETTINGS/ROOM_ROLE verbs + broadcasts, admin editor",
+  "dependsOn": "users-invites_20260922 (account roles, membership), m0-foundation_20260921 (protocol), m1-voice_20260921 (voice join)",
+  "gate": "Store defaults + effective-role fold; loopback enforcement matrix (MSG/audio-PUBLISH thresholds, gated SETTINGS_SET/ROOM_ROLE); golden dual contract one commit; admin editor live; full battery + live browser pass"
+}

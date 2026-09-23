@@ -10,3 +10,4 @@
 --- - [x] **Track: VOD Completion — clip share URLs (public /c/<id> player) + live-tail replay overlay** *Link: [tracks/vod-completion_20260923/index.md](./tracks/vod-completion_20260923/index.md)*
 --- - [x] **Track: Message Search — per-room FTS5 full-text search over persisted chat (SEARCH verb, header box + ranked results)** *Link: [tracks/message-search_20260923/index.md](./tracks/message-search_20260923/index.md)*
 --- - [x] **Track: Honest Adaptation — manual rung override (re-SUBSCRIBE in place), low-bandwidth cause badge, DTX stats** *Link: [tracks/honest-adaptation_20260923/index.md](./tracks/honest-adaptation_20260923/index.md)*
+--- - [ ] **Track: Per-Channel Permissions — per-room roles (member/moderator/admin), post/voice minimum-role thresholds** *Link: [tracks/channel-permissions_20260923/index.md](./tracks/channel-permissions_20260923/index.md)*
