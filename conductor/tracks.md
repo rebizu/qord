@@ -6,4 +6,4 @@
 --- - [x] **Track: M3 Screen Share + Native — screen share text preset, viewer count, Electron shell (PTT/tray)** *Link: [tracks/m3-screenshare-native_20260921/index.md](./tracks/m3-screenshare-native_20260921/index.md)*
 --- - [x] **Track: Users & Invites — persistent accounts (name#1234), sessions, invite lifecycle, basic roles** *Link: [tracks/users-invites_20260922/index.md](./tracks/users-invites_20260922/index.md)*
 --- - [x] **Track: Google Signup — opt-in OIDC auth provider (generic, Google preset; depends on Users & Invites)** *Link: [tracks/oidc-signup_20260922/index.md](./tracks/oidc-signup_20260922/index.md)*
---- - [~] **Track: M4 Self-host + VOD — stream recording to scrubbable .qov, keyframe-scrub replay + clips, docker-compose self-host kit with caps/retention** *Link: [tracks/m4-vod-selfhost_20260922/index.md](./tracks/m4-vod-selfhost_20260922/index.md)*
+--- - [x] **Track: M4 Self-host + VOD — stream recording to scrubbable .qov, keyframe-scrub replay + clips, docker-compose self-host kit with caps/retention** *Link: [tracks/m4-vod-selfhost_20260922/index.md](./tracks/m4-vod-selfhost_20260922/index.md)*
