@@ -31,20 +31,20 @@ checkpoints, git notes). All paths repo-relative.
   C# fixture pass in the SAME commit (drift gate)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Web — share page, panel clips, live overlay
+## Phase 3: Web — share page, panel clips, live overlay [checkpoint: 6e28717]
 
-- [ ] Task: Standalone public clip player page (`apps/web/public/clips/`) —
+- [x] Task: Standalone public clip player page (`apps/web/public/clips/`) —
   bundled decoder asset, range fetch by share id, play + keyframe scrub,
   room/date/duration only (no identities); served at `/c/{share_id}`;
   build step ships it into webdist
-- [ ] Task: Recordings panel clips section — listing per recording,
+- [x] Task: Recordings panel clips section — listing per recording,
   cut-and-upload flow (`clipByteRange` → POST with progress + error
   states), copy share link, permission-aware delete; `CLIP` event refresh
-- [ ] Task: Watch-live overlay — "Watch live" on `state=recording` rows;
+- [x] Task: Watch-live overlay — "Watch live" on `state=recording` rows;
   ~1 s length polling + `extendIndex()` + growing timeline;
   truncated-tail tolerance; `RECORDING state=stopped` → handoff to the
   finalized player
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate
 
