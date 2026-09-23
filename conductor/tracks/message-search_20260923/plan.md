@@ -14,16 +14,16 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement `messages_fts` schema + Search to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: SEARCH verb + protocol (dual contract, one commit)
+## Phase 2: SEARCH verb + protocol (dual contract, one commit) [checkpoint: e70b71b]
 
-- [ ] Task: Write failing xUnit loopback tests — member search round-trip
+- [x] Task: Write failing xUnit loopback tests — member search round-trip
   (`SEARCHED count=N` + ranked `SEARCH_ROW`s), non-member → ERR, empty
   q → ERR, limit clamped, malformed args → ERR never abort
-- [ ] Task: Implement `SEARCH`/`SEARCHED`/`SEARCH_ROW` in SfuVerbs +
+- [x] Task: Implement `SEARCH`/`SEARCHED`/`SEARCH_ROW` in SfuVerbs +
   WebSocketSession; extend @qord/protocol (`Verbs.search`, `searched`/
   `searchRow` events) + golden fixture — TS tests green in the SAME
   commit (drift gate)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Web client — header search box + results panel
 
