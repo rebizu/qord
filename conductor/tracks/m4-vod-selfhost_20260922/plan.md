@@ -58,8 +58,14 @@ checkpoints, git notes). All paths repo-relative. Depends on
   docker-compose.yml (db/recordings volumes, env passthrough incl.
   `Auth__Oidc__*`, healthcheck) + Caddy TLS variant + README self-host
   section (caps table, <10-min fresh-eyes run)
-- [~] Task: Gate verification — spec criteria 1–6: end-to-end
+- [x] Task: Gate verification — spec criteria 1–6: end-to-end
   recorded-stream scrubbing (real TS-encoded QOV-S stream → SFU recording →
   TS decoder asserts frames/duration/mid-file seek), gating matrix,
-  caps/retention, browser clip, compose-up gate, full battery green
-- [ ] Task: Phase Verification & Checkpoint — M4 gate, stop for review
+  caps/retention, browser clip, compose-up gate, full battery green.
+  1 = m4_record gate 19/19 (twice: dev host + containerized stack);
+  2 = RecordingLoopbackTests gating matrix + 403s in gate; 3 = cap/retention
+  unit tests; 4 = gate clip re-decode + browser cut (83,787 bytes); 5 =
+  compose up --build healthy, gate GREEN against the container, volume
+  persistence verified; 6 = battery green (build 0, selftest GREEN, dotnet
+  152/152, protocol 102 checks)
+- [~] Task: Phase Verification & Checkpoint — M4 gate, stop for review
