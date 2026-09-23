@@ -26,6 +26,7 @@ public static class SfuApp
         OidcOptions? oidc = null,
         RecordingManager? recordings = null,
         ClipManager? clips = null,
+        SqliteRoomAccessStore? roomAccess = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -50,7 +51,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -90,6 +91,7 @@ public sealed class SfuHost : IAsyncDisposable
         _tokens = tokens ?? new SqliteTokenStore(dbPath);
         _chat = chatStore ?? new SqliteChatStore(dbPath);
         Identity = new IdentityStores(dbPath);
+        RoomAccess = new SqliteRoomAccessStore(dbPath);
     }
 
     public SqliteUserStore Users => Identity.Users;
@@ -104,6 +106,9 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>Clip manager this host was composed with (null = off).</summary>
     public ClipManager? Clips { get; }
 
+    /// <summary>Per-channel permission store backing this host.</summary>
+    public SqliteRoomAccessStore RoomAccess { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -113,7 +118,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

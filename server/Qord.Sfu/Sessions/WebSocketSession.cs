@@ -23,6 +23,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly RoomRegistry _rooms;
     private readonly IdentityStores _identity;
     private readonly Recordings.RecordingManager? _recordings;
+    private readonly Storage.SqliteRoomAccessStore? _roomAccess;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
@@ -39,7 +40,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private const int MaxConfigDataChars = 8192;
 
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
-        IdentityStores identity, Recordings.RecordingManager? recordings = null)
+        IdentityStores identity, Recordings.RecordingManager? recordings = null,
+        Storage.SqliteRoomAccessStore? roomAccess = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -47,6 +49,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _rooms = rooms;
         _identity = identity;
         _recordings = recordings;
+        _roomAccess = roomAccess;
         Name = "anon";
     }
 
@@ -252,6 +255,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         throw new ControlLineFormatException("v1 simulcast rungs are 1|2");
                 }
                 var kind = control.Args.TryGetValue("kind", out var rawKind) ? rawKind : null;
+                // Voice gate (channel-permissions_20260923): joining voice is
+                // publishing audio — check voice_min before taking the sid.
+                if (media == SfuMedia.Audio)
+                    RequireAllowed(post: false);
                 Room().Publish(this, pubSid, media, rung, kind);
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung, kind));
                 await SendLineAsync(SfuLines.Ok(), ct);
@@ -328,6 +335,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             case SfuVerbs.Subscribe:
                 RequireAuthenticated();
                 var sub = SfuSubscribe.Parse(control);
+                // Listening to gated voice is gated too: audio-sid
+                // subscriptions check voice_min.
+                if (Room().TryGetPublication(sub.Sid, out var gatePub) && gatePub?.Media == SfuMedia.Audio)
+                    RequireAllowed(post: false);
                 Room().Subscribe(this, sub.Sid, sub.Rung);
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
@@ -417,8 +428,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Gated like chat: an authenticated session searches the
                 // room it joined — anonymous-but-authed guests included
                 // (they can already chat there); other rooms ERR.
-                RequireAuthenticated();
-                var searchRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                RequireAuthenticated();                var searchRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
                 var searchQuery = Uri.UnescapeDataString(RequireArg(control, "q"));
                 var searchLimitRaw = control.Args.TryGetValue("limit", out var limitArg) ? limitArg : null;
                 var searchLimit = searchLimitRaw is null ? 20 : int.Parse(searchLimitRaw);
@@ -432,8 +442,65 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         hit.TsMs, Uri.EscapeDataString(hit.Text)), ct);
                 break;
 
+            case SfuVerbs.Settings:
+                // Channel settings read (channel-permissions_20260923):
+                // member-visible; same-room only.
+                RequireAuthenticated();
+                var stRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (stRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var settings = _roomAccess?.Settings(stRoom)
+                    ?? new Storage.RoomSettings(RoomAccess.Member, RoomAccess.Member);
+                await SendLineAsync(SfuLines.SettingsReply(stRoom, settings.PostMin, settings.VoiceMin), ct);
+                break;
+
+            case SfuVerbs.SettingsSet:
+                RequireAuthenticated();
+                var setRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var postMin = RequireArg(control, "post");
+                var voiceMin = RequireArg(control, "voice");
+                if (setRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                RequireRoomAdmin(setRoom);
+                _roomAccess!.SetSettings(setRoom, postMin, voiceMin);
+                // OK precedes the broadcast deterministically (the relay is
+                // fire-and-forget; OK-first gives the acting session a
+                // stable first read). Broadcast shape == read reply, so
+                // open panels treat it as current state.
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, setRoom,
+                    SfuLines.SettingsReply(setRoom, postMin, voiceMin));
+                break;
+
+            case SfuVerbs.RoomRole:
+                RequireAuthenticated();
+                var roleRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var roleUser = long.Parse(RequireArg(control, "user"));
+                var roleValue = RequireArg(control, "role");
+                if (roleRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                RequireRoomAdmin(roleRoom);
+                _roomAccess!.SetRoomRole(roleRoom, roleUser, roleValue);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, roleRoom,
+                    SfuLines.RoomRoleLine(roleRoom, roleUser, roleValue));
+                break;
+
+            case SfuVerbs.RoomRoles:
+                RequireAuthenticated();
+                var rolesRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (rolesRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var grants = _roomAccess?.RoomRoles(rolesRoom) ?? [];
+                await SendLineAsync(SfuLines.RoomRolesCount(grants.Count), ct);
+                foreach (var grant in grants)
+                    await SendLineAsync(SfuLines.RoomRoleRow(grant.UserId,
+                        Uri.EscapeDataString(grant.Name), grant.Role), ct);
+                break;
+
             case SfuVerbs.Msg:
                 RequireAuthenticated();
+                RequireAllowed(post: true);
                 if (!control.Args.TryGetValue("text", out var text) || text.Length == 0)
                     throw new ControlLineFormatException("MSG requires text=<escaped>");
                 var plain = Uri.UnescapeDataString(text);
@@ -719,6 +786,31 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         RequireJoined();
         if (!Authenticated)
             throw new InvalidOperationException("AUTH required");
+    }
+
+    /// <summary>Per-channel permission gate (channel-permissions_20260923):
+    /// the session's effective role must meet the room's threshold for the
+    /// action. Anonymous sessions sit at the member floor. No-op when the
+    /// store is absent (compositions without SQLite).</summary>
+    private void RequireAllowed(bool post)
+    {
+        if (_roomAccess is null || User is null) return;
+        var settings = _roomAccess.Settings(RoomName!);
+        var min = post ? settings.PostMin : settings.VoiceMin;
+        var effective = _roomAccess.EffectiveRole(RoomName!, User.Id);
+        if (RoomAccess.Rank(effective) < RoomAccess.Rank(min))
+            throw new ControlLineFormatException("not allowed here");
+    }
+
+    /// <summary>Changing settings or granting room roles requires an
+    /// effective room admin (account owner/admin fold in, per-room grants
+    /// count).</summary>
+    private void RequireRoomAdmin(string room)
+    {
+        if (_roomAccess is null || User is null)
+            throw new ControlLineFormatException("not allowed here");
+        if (RoomAccess.Rank(_roomAccess.EffectiveRole(room, User.Id)) < RoomAccess.Rank(RoomAccess.Admin))
+            throw new ControlLineFormatException("not allowed here");
     }
 
     private static async Task SafeSendLineAsync(WebSocketSession session, string line)

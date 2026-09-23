@@ -122,6 +122,24 @@ export const Verbs = {
     const base = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
     return limit === undefined ? base : `${base} limit=${limit}`;
   },
+  /** Per-channel permissions (channel-permissions_20260923): read a
+   * room's action thresholds (member-visible). */
+  settings(room: string): string {
+    return `SETTINGS room=${encodeURIComponent(room)}`;
+  },
+  /** Change a room's thresholds (effective room admin gated). */
+  settingsSet(room: string, post: string, voice: string): string {
+    return `SETTINGS_SET room=${encodeURIComponent(room)} post=${post} voice=${voice}`;
+  },
+  /** Grant a per-room role (effective room admin gated); role
+   * 'member' clears the grant. */
+  roomRole(room: string, user: number, role: string): string {
+    return `ROOM_ROLE room=${encodeURIComponent(room)} user=${user} role=${role}`;
+  },
+  /** List a room's granted roles (member-visible). */
+  roomRoles(room: string): string {
+    return `ROOM_ROLES room=${encodeURIComponent(room)}`;
+  },
   report(sid: number, loss: number, rttUs: number, bufMs: number): string {
     return `REPORT sid=${sid} loss=${fmt(loss)} rtt=${rttUs} buf=${fmt(bufMs)}`;
   },
@@ -179,6 +197,10 @@ export type ServerEvent =
   | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
   | { kind: 'searched'; count: number }
   | { kind: 'searchRow'; msg: number; room: string; from: string; tsMs: number; text: string }
+  | { kind: 'settings'; room: string; postMin: string; voiceMin: string }
+  | { kind: 'roomRole'; room: string; user: number; role: string }
+  | { kind: 'roomRoles'; count: number }
+  | { kind: 'roomRoleRow'; user: number; name: string; role: string }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -342,6 +364,32 @@ export function parseServerLine(line: string): ServerEvent {
         from: decodeArg(parsed.args['from'] ?? ''),
         tsMs: Number(parsed.args['ts'] ?? '0'),
         text: decodeArg(parsed.args['text'] ?? ''),
+      };
+    case 'SETTINGS':
+      // Reply to a read AND the change broadcast — identical shape, both
+      // mean "this is the room's current thresholds"
+      // (channel-permissions_20260923).
+      return {
+        kind: 'settings',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        postMin: parsed.args['post_min'] ?? 'member',
+        voiceMin: parsed.args['voice_min'] ?? 'member',
+      };
+    case 'ROOM_ROLE':
+      return {
+        kind: 'roomRole',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        user: Number(parsed.args['user'] ?? '0'),
+        role: parsed.args['role'] ?? 'member',
+      };
+    case 'ROOM_ROLES':
+      return { kind: 'roomRoles', count: Number(parsed.args['count'] ?? '0') };
+    case 'ROOM_ROLE_ROW':
+      return {
+        kind: 'roomRoleRow',
+        user: Number(parsed.args['user'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
+        role: parsed.args['role'] ?? 'member',
       };
     default:
       return { kind: 'unknown', line };

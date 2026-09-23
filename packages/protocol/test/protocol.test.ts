@@ -215,6 +215,10 @@ function buildLine(label: string): string {
     case 'recordings': return Verbs.recordings('general');
     case 'search': return Verbs.search('general', 'hello world');
     case 'searchLimit': return Verbs.search('general', 'hello', 10);
+    case 'settings': return Verbs.settings('general');
+    case 'settingsSet': return Verbs.settingsSet('general', 'moderator', 'member');
+    case 'roomRole': return Verbs.roomRole('general', 2, 'moderator');
+    case 'roomRoles': return Verbs.roomRoles('general');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

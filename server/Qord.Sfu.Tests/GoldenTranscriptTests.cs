@@ -231,5 +231,37 @@ public class GoldenTranscriptTests
         Assert.Equal(SfuLines.Searched(1), serverLines.GetProperty("searched").GetString());
         Assert.Equal(events.GetProperty("searched").GetProperty("count").GetInt64(),
             long.Parse(searched.Args["count"]));
+
+        // Channel permissions (channel-permissions_20260923) — pinned in the
+        // same fixture the TS golden test executes, per the dual-contract rule.
+        Assert.Equal(SfuLines.SettingsReply("general", "moderator", "member"),
+            serverLines.GetProperty("settingsReply").GetString());
+        var settingsReply = ControlLine.Parse(serverLines.GetProperty("settingsReply").GetString()!);
+        Assert.Equal("SETTINGS", settingsReply.Verb);
+        Assert.Equal(events.GetProperty("settingsReply").GetProperty("room").GetString(),
+            Uri.UnescapeDataString(settingsReply.Args["room"]));
+        Assert.Equal(events.GetProperty("settingsReply").GetProperty("postMin").GetString(),
+            settingsReply.Args["post_min"]);
+        Assert.Equal(events.GetProperty("settingsReply").GetProperty("voiceMin").GetString(),
+            settingsReply.Args["voice_min"]);
+
+        Assert.Equal(SfuLines.RoomRoleLine("general", 2, "moderator"),
+            serverLines.GetProperty("roomRoleBcast").GetString());
+        var roomRoleBcast = ControlLine.Parse(serverLines.GetProperty("roomRoleBcast").GetString()!);
+        Assert.Equal("ROOM_ROLE", roomRoleBcast.Verb);
+        Assert.Equal(events.GetProperty("roomRoleBcast").GetProperty("user").GetInt64(),
+            long.Parse(roomRoleBcast.Args["user"]));
+        Assert.Equal(events.GetProperty("roomRoleBcast").GetProperty("role").GetString(),
+            roomRoleBcast.Args["role"]);
+
+        Assert.Equal(SfuLines.RoomRolesCount(1), serverLines.GetProperty("roomRolesCount").GetString());
+        Assert.Equal(SfuLines.RoomRoleRow(2, Uri.EscapeDataString("alice"), "moderator"),
+            serverLines.GetProperty("roomRoleRow").GetString());
+        var roomRoleRow = ControlLine.Parse(serverLines.GetProperty("roomRoleRow").GetString()!);
+        Assert.Equal("ROOM_ROLE_ROW", roomRoleRow.Verb);
+        Assert.Equal(events.GetProperty("roomRoleRow").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(roomRoleRow.Args["name"]));
+        Assert.Equal(events.GetProperty("roomRoleRow").GetProperty("role").GetString(),
+            roomRoleRow.Args["role"]);
     }
 }

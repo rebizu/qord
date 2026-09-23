@@ -23,6 +23,10 @@ public static class SfuVerbs
     public const string RecordStop = "RECORD_STOP";
     public const string Recordings = "RECORDINGS";
     public const string Search = "SEARCH";
+    public const string Settings = "SETTINGS";
+    public const string SettingsSet = "SETTINGS_SET";
+    public const string RoomRole = "ROOM_ROLE";
+    public const string RoomRoles = "ROOM_ROLES";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -212,6 +216,24 @@ public static class SfuLines
 
     public static string SearchRow(long msgId, string escapedRoom, string escapedFrom, long tsMs, string escapedText)
         => $"SEARCH_ROW msg={msgId} room={escapedRoom} from={escapedFrom} ts={tsMs} text={escapedText}";
+
+    /// <summary>Per-channel permissions (channel-permissions_20260923). The
+    /// SETTINGS line serves double duty: reply to a read AND the change
+    /// broadcast (identical shape — clients treat it as current state).
+    /// (Golden-tested mirror of the TS 'settings' event.)</summary>
+    public static string SettingsReply(string escapedRoom, string postMin, string voiceMin)
+        => $"SETTINGS room={escapedRoom} post_min={postMin} voice_min={voiceMin}";
+
+    /// <summary>Per-room role grant broadcast. (Golden-tested mirror of the
+    /// TS 'roomRole' event.)</summary>
+    public static string RoomRoleLine(string escapedRoom, long userId, string role)
+        => $"ROOM_ROLE room={escapedRoom} user={userId} role={role}";
+
+    public static string RoomRolesCount(int count)
+        => $"ROOM_ROLES count={count}";
+
+    public static string RoomRoleRow(long userId, string escapedName, string role)
+        => $"ROOM_ROLE_ROW user={userId} name={escapedName} role={role}";
 
     /// <summary>Existing publications, "name:sid:media" entries comma-joined
     /// (name escaped; sid/media contain no separators). Backfill line.</summary>

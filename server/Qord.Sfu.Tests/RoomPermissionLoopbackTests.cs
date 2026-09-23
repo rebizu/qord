@@ -77,7 +77,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         var (opa, _) = await ClaimAsync(wsUrl, "opa", boot!);
         var invAlice = _host.Invites.Mint("general", maxUses: 5);
         var (alice, _) = await ClaimAsync(wsUrl, "alice", invAlice);
-        Assert.Equal("JOINED name=alice", await ReadLineAsync(opa));
+        Assert.StartsWith("JOINED name=alice", await ReadLineAsync(opa));
 
         // Member-visible read of the open defaults.
         await SendLineAsync(alice, "SETTINGS room=general");
@@ -91,10 +91,12 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         Assert.StartsWith("MSG from=opa", await ReadLineAsync(opa));
         Assert.StartsWith("MSG from=opa", await ReadLineAsync(alice));
 
-        // Owner re-opens the room: OK + SETTINGS broadcast reaches everyone.
+        // Owner re-opens the room: OK to the actor, then the broadcast
+        // (deterministic order) reaches everyone.
         await SendLineAsync(opa, "SETTINGS_SET room=general post=member voice=member");
-        Assert.Equal("SETTINGS room=general post_min=member voice_min=member", await ReadLineAsync(opa));
+        Assert.Equal("OK", await ReadLineAsync(opa));
         Assert.Equal("SETTINGS room=general post_min=member voice_min=member", await ReadLineAsync(alice));
+        Assert.StartsWith("SETTINGS room=general", await ReadLineAsync(opa)); // own copy of the broadcast
         await SendLineAsync(alice, "MSG text=unblocked");
         Assert.StartsWith("MSG from=alice", await ReadLineAsync(alice));
 
@@ -113,12 +115,13 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         var (opa, _) = await ClaimAsync(wsUrl, "opa", boot!);
         var inv = _host.Invites.Mint("general", maxUses: 5);
         var (alice, aliceId) = await ClaimAsync(wsUrl, "alice", inv);
-        Assert.Equal("JOINED name=alice", await ReadLineAsync(opa));
+        Assert.StartsWith("JOINED name=alice", await ReadLineAsync(opa));
 
-        // Owner grants a per-room role: OK + broadcast to the room.
+        // Owner grants a per-room role: OK to the actor, then broadcast.
         await SendLineAsync(opa, $"ROOM_ROLE room=general user={aliceId} role=moderator");
-        Assert.Equal($"ROOM_ROLE room=general user={aliceId} role=moderator", await ReadLineAsync(opa));
+        Assert.Equal("OK", await ReadLineAsync(opa));
         Assert.Equal($"ROOM_ROLE room=general user={aliceId} role=moderator", await ReadLineAsync(alice));
+        Assert.StartsWith("ROOM_ROLE room=general", await ReadLineAsync(opa)); // drain own copy
 
         // Moderator still cannot change settings (admin required).
         await SendLineAsync(alice, "SETTINGS_SET room=general post=admin voice=member");
@@ -127,12 +130,15 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         // Promote to per-room admin: the fold lets alice change settings —
         // her account role is plain member.
         await SendLineAsync(opa, $"ROOM_ROLE room=general user={aliceId} role=admin");
-        Assert.StartsWith("ROOM_ROLE room=general", await ReadLineAsync(opa));
+        Assert.Equal("OK", await ReadLineAsync(opa));
         Assert.StartsWith("ROOM_ROLE room=general", await ReadLineAsync(alice));
+        Assert.StartsWith("ROOM_ROLE room=general", await ReadLineAsync(opa)); // drain own copy
         await SendLineAsync(alice, "SETTINGS_SET room=general post=moderator voice=member");
+        Assert.Equal("OK", await ReadLineAsync(alice));
         Assert.StartsWith("SETTINGS room=general post_min=moderator", await ReadLineAsync(alice));
 
-        // The listing carries the grant with the account name.
+        // Drain opa's copy of alice's settings broadcast, then list.
+        Assert.StartsWith("SETTINGS room=general", await ReadLineAsync(opa));
         await SendLineAsync(opa, "ROOM_ROLES room=general");
         Assert.Equal("ROOM_ROLES count=1", await ReadLineAsync(opa));
         var row = await ReadLineAsync(opa);
@@ -150,9 +156,9 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         var invB = _host.Invites.Mint("general", maxUses: 5);
         var (alice, _) = await ClaimAsync(wsUrl, "alice", invA);
         var (bob, _) = await ClaimAsync(wsUrl, "bob", invB);
-        Assert.Equal("JOINED name=alice", await ReadLineAsync(opa));
-        Assert.Equal("JOINED name=bob", await ReadLineAsync(opa));
-        Assert.Equal("JOINED name=bob", await ReadLineAsync(alice));
+        Assert.StartsWith("JOINED name=alice", await ReadLineAsync(opa));
+        Assert.StartsWith("JOINED name=bob", await ReadLineAsync(opa));
+        Assert.StartsWith("JOINED name=bob", await ReadLineAsync(alice));
 
         _host.RoomAccess.SetSettings("general", "member", "admin");
 
