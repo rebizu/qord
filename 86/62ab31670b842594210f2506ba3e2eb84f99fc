@@ -1,0 +1,12 @@
+Task: Review Fixes — apply review suggestions (channel-permissions_20260923)
+
+Principal-engineer review found 1 Medium + 2 Low; Medium applied:
+anonymous sessions bypassed RequireAllowed (User null early-return) —
+they now resolve to the member floor and meet thresholds like any
+member. Red-first loopback: anon posts in an open room, ERRs under
+post_min=moderator, owner unaffected, session survives. Recorded Lows:
+FK pragmas off → orphan grant rows possible; self-role display for
+account-fold admins.
+
+Suites: dotnet 193/193, protocol suites GREEN, selftest GREEN,
+pnpm -r build clean.
