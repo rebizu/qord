@@ -69,3 +69,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   persistence verified; 6 = battery green (build 0, selftest GREEN, dotnet
   152/152, protocol 102 checks)
 - [x] Task: Phase Verification & Checkpoint — M4 gate, stop for review
+
+## Phase: Review Fixes
+
+- [x] Task: Apply review suggestions (92d3704)
