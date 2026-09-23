@@ -24,6 +24,21 @@ public sealed class QordDb
         );
         CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
 
+        -- Full-text search over chat history (message-search_20260923):
+        -- external-content FTS5 — text lives once, in messages. The trigger
+        -- keeps the index in sync so no writer can forget it; the rebuild
+        -- backfills rows that predate the index (idempotent, cheap at
+        -- self-host history scale).
+        CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+            text,
+            content='messages',
+            content_rowid='id'
+        );
+        CREATE TRIGGER IF NOT EXISTS messages_fts_insert AFTER INSERT ON messages BEGIN
+            INSERT INTO messages_fts(rowid, text) VALUES (new.id, new.text);
+        END;
+        INSERT INTO messages_fts(messages_fts) VALUES('rebuild');
+
         CREATE TABLE IF NOT EXISTS tokens (
             token      TEXT    PRIMARY KEY,
             room       TEXT    NOT NULL,
@@ -159,6 +174,10 @@ public sealed class QordDb
     }
 }
 
+/// <summary>One search hit: the message's identity plus its chat fields —
+/// the SEARCH_ROW wire shape is built from this.</summary>
+public sealed record ChatSearchRow(long Id, string Room, string From, long TsMs, string Text);
+
 /// <summary>Dapper-backed chat persistence.</summary>
 public sealed class SqliteChatStore : IChatStore
 {
@@ -203,6 +222,52 @@ public sealed class SqliteChatStore : IChatStore
             (long)r.TsMs,
             r.SenderUid is long uid ? uid : 0)).ToList();
     }
+
+    /// <summary>Full-text search within one room (message-search_20260923):
+    /// external-content FTS5 over messages, best-first (bm25 rank, ties by
+    /// newest id), limit clamped to 50. The user's double-quotes are escaped
+    /// before MATCH; broken FTS5 syntax degrades to a whole-phrase match so
+    /// unusual input searches instead of erroring.</summary>
+    public async Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            throw new ArgumentException("empty query", nameof(query));
+        limit = Math.Clamp(limit, 1, 50);
+        using var connection = _db.OpenConnection();
+        try
+        {
+            return await SearchCore(connection, room, EscapeFtsQuery(query), limit);
+        }
+        catch (SqliteException e) when (e.Message.Contains("fts5", StringComparison.OrdinalIgnoreCase))
+        {
+            // FTS5 rejected the syntax: fall back to the whole query as one
+            // quoted phrase (quotes stripped — escaping them back would
+            // reproduce the error).
+            var phrase = "\"" + query.Replace("\"", "") + "\"";
+            return await SearchCore(connection, room, phrase, limit);
+        }
+    }
+
+    private static async Task<IReadOnlyList<ChatSearchRow>> SearchCore(
+        SqliteConnection connection, string room, string ftsQuery, int limit)
+    {
+        var rows = await connection.QueryAsync(
+            """
+            SELECT m.id AS Id, m.room AS Room, m.sender AS "From", m.ts_ms AS TsMs, m.text AS Text
+            FROM messages_fts f JOIN messages m ON m.id = f.rowid
+            WHERE messages_fts MATCH @ftsQuery AND m.room = @room
+            ORDER BY rank, m.id DESC
+            LIMIT @limit
+            """,
+            new { ftsQuery, room, limit });
+        return rows.Select(r => new ChatSearchRow((long)r.Id, (string)r.Room, (string)r.From,
+            (long)r.TsMs, (string)r.Text)).ToList();
+    }
+
+    /// <summary>Escapes FTS5 string syntax: double-quotes are the only user
+    /// input that can break out of a term; everything else either matches or
+    /// hits the phrase fallback.</summary>
+    private static string EscapeFtsQuery(string query) => query.Replace("\"", "\"\"");
 }
 
 /// <summary>Dapper-backed room-token persistence (auth v1: tokens-only).</summary>

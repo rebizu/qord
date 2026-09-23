@@ -20,6 +20,11 @@ public interface IChatStore
     /// <summary>Returns up to <paramref name="limit"/> newest messages for the
     /// room, ordered oldest → newest (ready for replay).</summary>
     Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit);
+
+    /// <summary>Full-text search within one room (message-search_20260923):
+    /// best-first ranked hits. Query syntax handling is the store's business
+    /// (the SQLite store degrades broken FTS5 syntax to a phrase match).</summary>
+    Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20);
 }
 
 /// <summary>In-memory chat store for tests and tokenless demos.</summary>
@@ -50,6 +55,31 @@ public sealed class InMemoryChatStore : IChatStore
                 return Task.FromResult<IReadOnlyList<ChatMessage>>(Array.Empty<ChatMessage>());
             IReadOnlyList<ChatMessage> recent = list.Skip(Math.Max(0, list.Count - limit)).ToList();
             return Task.FromResult(recent);
+        }
+    }
+
+    /// <summary>Plain contains-scan, newest first — in-memory stands in for
+    /// the FTS5 store in loopback tests; no ranking fidelity required.</summary>
+    public Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20)
+    {
+        lock (_gate)
+        {
+            IReadOnlyList<ChatSearchRow> hits;
+            if (!_rooms.TryGetValue(room, out var list))
+            {
+                hits = Array.Empty<ChatSearchRow>();
+            }
+            else
+            {
+                hits = list.Select((m, i) => (Message: m, Index: i))
+                    .Where(entry => entry.Message.Text.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(entry => entry.Index)
+                    .Take(Math.Clamp(limit, 1, 50))
+                    .Select(entry => new ChatSearchRow(entry.Index + 1, room, entry.Message.Sender,
+                        entry.Message.TsMs, entry.Message.Text))
+                    .ToList();
+            }
+            return Task.FromResult(hits);
         }
     }
 }
