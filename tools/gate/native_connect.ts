@@ -27,6 +27,12 @@ const SFU_ROOT = SFU.endsWith('/') ? SFU : `${SFU}/`;
 // of the dev tree (same scenarios, artifact-level evidence).
 const appImageArg = process.argv.indexOf('--appimage');
 const APPIMAGE = appImageArg >= 0 ? path.resolve(process.argv[appImageArg + 1] ?? '') : null;
+// `--login inv_…`: after the connect scenarios, claim a real account in the
+// web client (same running shell), then relaunch and prove the session
+// resumes straight into the room UI. Token: mint via search_live.cjs
+// against a bootstrap-capable SFU.
+const loginArg = process.argv.indexOf('--login');
+const LOGIN_TOKEN = loginArg >= 0 ? process.argv[loginArg + 1] : null;
 
 interface CdpTarget {
   url: string;
@@ -264,6 +270,32 @@ const isConnectPage = (t: CdpTarget): boolean =>
 const isSfuPage = (t: CdpTarget): boolean =>
   t.url === SFU || t.url === SFU_ROOT || t.url === SFU.slice(0, -1);
 
+async function evalOnPage(target: CdpTarget, expression: string): Promise<unknown> {
+  const ws = await CdpWs.connect(target.webSocketDebuggerUrl);
+  try {
+    return await ws.evaluate(expression);
+  } finally {
+    ws.close();
+  }
+}
+
+/** Poll the CURRENT page target until a DOM predicate holds. */
+async function waitDom(expression: string, label: string, timeoutMs = 30000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const page = (await cdpTargets()).find((t) => t.type === 'page');
+      if (page && (await evalOnPage(page, expression))) return;
+    } catch {
+      // navigation races — the target list moves under us; retry
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`timeout waiting for DOM (${label})`);
+}
+
+const CLAIM_FORM = `'claim invite & join'`; // submit-button label, Login.svelte
+
 // ----------------------------------------------------------------- main
 
 async function main(): Promise<number> {
@@ -304,6 +336,39 @@ async function main(): Promise<number> {
       fs.readFileSync(path.join(configHome, 'qord', 'qord-shell.json'), 'utf8'),
     );
     check(saved.serverUrl === SFU || saved.serverUrl === SFU_ROOT, 'server saved to qord-shell.json');
+
+    // F+G: claim a real account in this running shell, then prove the
+    // session resumes on relaunch (artifact-level login evidence).
+    if (LOGIN_TOKEN) {
+      // Svelte bind:value needs real input events, not bare .value writes.
+      await waitDom(`!!document.querySelector('input[placeholder="alice"]')`, 'login form rendered');
+      const page = (await cdpTargets()).find((t) => t.type === 'page');
+      await evalOnPage(
+        page!,
+        `(function () {
+           function setVal(sel, v) {
+             var el = document.querySelector(sel);
+             el.value = v;
+             el.dispatchEvent(new Event('input', { bubbles: true }));
+           }
+           setVal('input[placeholder="alice"]', 'ga');
+           setVal('input[placeholder^="tok_"]', ${JSON.stringify(LOGIN_TOKEN)});
+           setVal('input[placeholder="general"]', 'general');
+           var btns = document.querySelectorAll('button.primary');
+           btns[btns.length - 1].click();
+           return 'submitted';
+         })()`,
+      );
+      await waitDom(`!!document.querySelector('.shell')`, 'claimed + joined (room UI)');
+      check(true, 'claim login lands in the room UI');
+      await killShell();
+
+      launch({ configHome });
+      await waitDom(`!!document.querySelector('.shell')`, 'session resumed into room UI');
+      check(isSfuPage((await cdpTargets()).find((t) => t.type === 'page')!), 'relaunch resumes the session (no login form)');
+      await killShell();
+    }
+
     await killShell();
 
     // C: relaunch with the saved server → no connect page.
