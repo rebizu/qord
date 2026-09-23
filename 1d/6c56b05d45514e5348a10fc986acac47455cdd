@@ -1,0 +1,11 @@
+Task summary — native-ga Review Fixes [commit 1d6c56b]
+
+Review verdict: no Critical/High. Two Medium fixed (connect IPC
+frame-gated to the built-in page against probe-oracle misuse — live
+denial check added to the gate; --appimage path now repo-rooted so the
+documented checklist command works from any cwd). Lows: dead code,
+CDP evaluate unwrapping (waitDom predicates now real values),
+icon-generator constant hoist. Full gate re-run on the rebuilt AppImage:
+11/11 PASS against a fresh-DB SFU (real invite, claim login, session
+resume, IPC denial, fallback, env override); icon regeneration
+byte-identical (sha256 unchanged).
