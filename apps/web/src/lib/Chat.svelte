@@ -8,6 +8,7 @@
     type Identity,
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
+  import ChannelSettings from './ChannelSettings.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
@@ -251,6 +252,7 @@
         {/each}
       </ul>
     </div>
+    <ChannelSettings {connection} {room} {members} />
     {#if isAdmin}
       <Invites {connection} {room} />
     {/if}
