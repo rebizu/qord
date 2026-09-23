@@ -4,13 +4,13 @@ Track: channel-permissions_20260923 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Store — room settings, room roles, effective role (C#, TDD)
+## Phase 1: Store — room settings, room roles, effective role (C#, TDD) [checkpoint: 8938efc]
 
-- [ ] Task: Write failing xUnit tests — `room_settings` defaults on first
+- [x] Task: Write failing xUnit tests — `room_settings` defaults on first
   touch; settings set round-trip; `room_roles` set/list/delete; effective
   role folds account role over per-room role
-- [ ] Task: Implement tables + `SqliteRoomAccessStore` to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Implement tables + `SqliteRoomAccessStore` to green
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs, enforcement, protocol (dual contract, one commit)
 
