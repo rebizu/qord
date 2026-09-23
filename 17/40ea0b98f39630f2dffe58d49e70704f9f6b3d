@@ -1,0 +1,12 @@
+Task summary — native-ga Phase 3 (docs) [commit 1740ea0]
+
+Files: apps/native/GA-CHECKLIST.md (new), apps/native/README.md
+(rewritten: install + connect + live gate first), AGENTS.md (native GA
+notes incl. builder gotchas + CDP driver), conductor/product.md (v0.2
+tracks ①–⑤ status).
+
+Why: the owner-run half of the locked scope lives in GA-CHECKLIST.md;
+macOS/Windows steps name the exact permission prompts and unsigned-build
+bypasses so the owner can execute without debugging. Linux section
+mirrors what the gate actually executed. Verified: docs only; battery
+runs in Phase 4.
