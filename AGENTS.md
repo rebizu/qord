@@ -310,3 +310,23 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   (chunksSuppressed ÷ all windows); the loss-drop counter predates.
 - The visual tile pass (pin a tile, force loss, watch badges) needs a
   real camera/mic — owner-run, same as the M2 HUD check.
+
+## Per-channel permissions notes (added after channel-permissions_20260923)
+
+- `room_settings(room, post_min, voice_min)` + `room_roles(room, user_id,
+  role)` — thresholds default 'member' (rooms are open until gated);
+  role 'member' in room_roles means NO row (implicit default, not a
+  grant). Account owner/admin fold to room admin everywhere; a per-room
+  'member' entry can never demote them.
+- Verbs: `SETTINGS room=` read (member-visible, carries
+  `you=<effective role>` so clients self-gate the editor) — the SAME
+  line shape is the change broadcast, sent PER-RECIPIENT after OK (each
+  member's copy carries their own role; OK-first because RoomRelay is
+  fire-and-forget and relay-then-OK races). `SETTINGS_SET room= post=
+  voice=` and `ROOM_ROLE room= user= role=` are effective-room-admin
+  gated; `ROOM_ROLES room=` lists grants with names.
+- Enforcement points: MSG (post_min), audio PUBLISH + audio-sid
+  SUBSCRIBE (voice_min). Anonymous sessions sit at the member floor.
+- Vite does not typecheck: composition wiring bugs (a store never passed
+  in Program.cs) compile clean and only surface live — always verify
+  enforcement with a real socket after wiring changes.
