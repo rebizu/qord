@@ -4,23 +4,23 @@ Track: vod-completion_20260923 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Clip store + HTTP surface (C#, TDD)
+## Phase 1: Clip store + HTTP surface (C#, TDD) [checkpoint: c18795b]
 
-- [ ] Task: Write failing xUnit tests — clip store: insert (8-char base32
+- [x] Task: Write failing xUnit tests — clip store: insert (8-char base32
   share id, UNIQUE + collision retry), find by id and by share id, list per
   recording, delete; `clips` table added to QordDb schema
-- [ ] Task: Write failing xUnit tests — clip endpoints: POST upload
+- [x] Task: Write failing xUnit tests — clip endpoints: POST upload
   member-gated (non-member 403, bad token 403, unknown recording 404, over
   `Clip:MaxBytes` → 413, `duration_ms` required); GET bytes range-served by
   share id with NO session; GET listing member-gated; DELETE allowed to
   uploader / room admin / instance owner, 403 otherwise; `/c/{share_id}`
   serves the static player page
-- [ ] Task: Implement `SqliteClipStore` + clip endpoints + `CLIP` broadcast +
+- [x] Task: Implement `SqliteClipStore` + clip endpoints + `CLIP` broadcast +
   `Clip:` config + Program wiring to green
   - Opaque flat files under `QORD_CLIPS`; minted/deleted CLIP relayed to the
     recording's room (RECORDING pattern); hourly sweeper extended with clip
     retention (`Clip:RetentionDays`, 0 = keep forever)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: @qord/protocol + golden fixture (dual contract, one commit)
 
