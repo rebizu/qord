@@ -1,0 +1,22 @@
+Task: Phase 4 — gate verification (vod-completion_20260923)
+
+Gate criteria 1-7 vs spec, all green:
+1. Member upload + 413 cap + CLIP-refreshed listing with attribution
+   (xUnit: upload/cap/listing facts; browser: clip appeared, shared link
+   shown).
+2. /c/<share-id> fresh context (localStorage cleared): meta line shows
+   room/date/size/duration only, canvas painted + scrubbed to 17/17.
+3. Delete by uploader: row + file removed, page/meta/bytes all 404.
+   Permission matrix pinned in xUnit (uploader/admin OK, member 403).
+4. Clip retention sweep test added (only expired removed, files deleted,
+   retention 0 keeps forever).
+5. Watch-live attached at 1/18 and grew to 1/60; publisher SIGKILL
+   flipped status to 'recording finalized' (disconnect relay).
+6. Envelope-only: clip bytes only ever File.WriteAllBytes/Results.File;
+   golden transcript covers CLIP minted/deleted on TS + C# + fixture.
+7. Battery: dotnet 172/172, protocol suites green (CLIPS TESTS GREEN),
+   selftest GREEN, pnpm -r build clean. Live pass: real browser + real
+   scripted publisher (two-client convention).
+
+Two extra defects fixed under this track (both TDD'd, see 6e28717):
+write-through recording writes; disconnect finalize relay.
