@@ -47,3 +47,11 @@ checkpoints, git notes). All paths repo-relative.
   inspection), full battery (`npm run selftest`, `dotnet test`, protocol
   suites, `pnpm -r build`), checklist matches reality
 - [x] Task: Phase Verification & Checkpoint — gate, stop for review
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (1d6c56b)
+  - Medium: connect IPC reachable from server-hosted pages — sender-frame
+    gated to the connect page; gate asserts the denial live
+  - Medium: --appimage path was cwd-fragile — resolved from repo root,
+    checklist command fixed
+  - Low: driver dead code; CDP evaluate now unwraps values (real DOM
+    waits, awaitPromise); icon generator loop constant hoisted
