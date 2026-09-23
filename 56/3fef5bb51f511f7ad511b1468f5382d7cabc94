@@ -1,0 +1,13 @@
+Task: Phase 2 — @qord/protocol clip event + helpers to green (vod-completion_20260923)
+
+Dual contract in one commit: line.ts clip event case + clips.ts HTTP
+helpers + golden fixture (serverLines.clipMinted/clipDeleted +
+events entries) + GoldenTranscriptTests C# asserts (incl. exact
+SfuLines.Clip round-trip). Fixture insertion lesson from M4 re-learned:
+'recordingRow' exists in BOTH serverLines and events — target the right
+occurrence or json.loads validates a lie.
+
+Tests: 9 new node facts (parse minted/deleted, list/upload/delete happy
+paths + URL/method/body shapes, 403/413 surfacing). Battery: dotnet
+168/168, protocol green, selftest GREEN, pnpm -r build clean (BodyInit
+cast for the Uint8Array body — the type lags the runtime).
