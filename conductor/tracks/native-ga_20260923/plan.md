@@ -17,14 +17,14 @@ checkpoints, git notes). All paths repo-relative.
   pending error) + tray "switch server"; suite green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Packaging — electron-builder + icon [checkpoint: pending]
+## Phase 2: Packaging — electron-builder + icon [checkpoint: 3588560]
 
-- [ ] Task: Generate `build/icon.png` 512×512 via committed stdlib
+- [x] Task: Generate `build/icon.png` 512×512 via committed stdlib
   `tools/native-icon/gen_icon.py`; icon committed
-- [ ] Task: `electron-builder.yml` (AppImage+deb verified targets; dmg +
+- [x] Task: `electron-builder.yml` (AppImage+deb verified targets; dmg +
   nsis scaffolded; explicit files list; appId/productName; publish
   never) + `dist` scripts + version 0.2.0 + `.gitignore` for artifacts
-- [ ] Task: Build + verify on this box: AppImage smoke-launch against a
+- [x] Task: Build + verify on this box: AppImage smoke-launch against a
   live local SFU; deb inspection (dpkg-deb info/contents: control
   fields, `.desktop`, icon) without system install
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
