@@ -1,0 +1,15 @@
+Task: Phase 3 + Phase 4 gate — search UI + live pass (message-search_20260923)
+
+Browser-live: alice claims general via invite, sends 3 messages, header
+box search 'alpha' returns 2 ranked rows (doubled-term first); ESC clears
+panel + input; leave -> join gaming with an owner-minted invite; search
+'rocket' shows only gaming's message; search 'alpha' shows 0 — general's
+messages do not leak across rooms.
+
+Gate criteria: 1 store ranking/isolation/clamp/rebuild (5 store tests);
+2 loopback round-trip + ERR matrix + golden dual contract; 3 client panel
+live (builders/parsers node-covered in phase 2); 4 rebuild migration
+covered by RebuiltIndexFindsHistoryThatPredatesTheFtsTable; 5 battery
+dotnet 180/180 + protocol suites + selftest + pnpm -r build, live pass
+above. Field lesson: vite does not typecheck — a missing Verbs import in
+Chat.svelte compiled clean and only failed at runtime.
