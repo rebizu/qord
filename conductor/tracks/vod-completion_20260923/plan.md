@@ -48,9 +48,9 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Gate
 
-- [ ] Task: Gate verification — acceptance criteria 1–7 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–7 from spec.md:
   upload/cap/listing behavior, fresh-context share playback, delete kills
   the link, clip retention sweep, live-tail grow + handoff, envelope-only
   review check, full battery (selftest, dotnet, protocol suites,
   `pnpm -r build`) + live two-browser pass
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
