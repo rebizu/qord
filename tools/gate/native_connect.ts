@@ -23,6 +23,10 @@ const DEAD_PORT = 59999; // nothing listens here — instant refusal
 
 const SFU = process.argv[2] ?? 'http://127.0.0.1:8091';
 const SFU_ROOT = SFU.endsWith('/') ? SFU : `${SFU}/`;
+// `--appimage dist/qord-0.2.0.AppImage`: drive the PACKAGED binary instead
+// of the dev tree (same scenarios, artifact-level evidence).
+const appImageArg = process.argv.indexOf('--appimage');
+const APPIMAGE = appImageArg >= 0 ? path.resolve(process.argv[appImageArg + 1] ?? '') : null;
 
 interface CdpTarget {
   url: string;
@@ -207,7 +211,13 @@ function launch(opts: { configHome: string; envUrl?: string }): void {
   delete env.QORD_URL;
   delete env.QORD_DEV_URL;
   if (opts.envUrl) env.QORD_URL = opts.envUrl;
-  proc = spawn(ELECTRON_BIN, ['.', `--remote-debugging-port=${DEBUG_PORT}`], {
+  const args = [`--remote-debugging-port=${DEBUG_PORT}`];
+  // Sandbox helper needs setuid in constrained environments; the packaged
+  // AppImage commonly requires this off outside a normal desktop session.
+  const cmd = APPIMAGE ?? ELECTRON_BIN;
+  if (APPIMAGE) args.push('--no-sandbox');
+  else args.unshift('.');
+  proc = spawn(cmd, args, {
     cwd: NATIVE_DIR,
     env,
     stdio: 'ignore',
@@ -259,6 +269,7 @@ const isSfuPage = (t: CdpTarget): boolean =>
 async function main(): Promise<number> {
   console.log('@qord/native connect-flow live check');
   console.log(`  sfu: ${SFU}`);
+  if (APPIMAGE) console.log(`  appimage: ${APPIMAGE}`);
 
   // Sanity: the probe endpoint must be a live qord server before blaming
   // the shell for anything.

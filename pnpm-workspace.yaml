@@ -5,3 +5,5 @@ packages:
 allowBuilds:
   esbuild: true
   electron: true
+  # Only needed for Windows Squirrel targets, which qord does not use.
+  electron-winstaller: false

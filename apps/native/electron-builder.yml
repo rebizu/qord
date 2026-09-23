@@ -1,0 +1,48 @@
+# electron-builder config (native-ga_20260923): Linux AppImage + deb are
+# the owner-verified targets (built and smoke-run on the dev box); mac dmg
+# and win nsis are scaffolded for owner-run builds on those OSes (see
+# apps/native/GA-CHECKLIST.md). No publishing — v1 upgrades are
+# install-the-newer-artifact (userData survives).
+appId: app.qord.desktop
+productName: qord
+# package.json name is the scoped "@qord/native" — the executable and the
+# .desktop entry must be plain "qord" (builder refuses to sanitize it).
+executableName: qord
+directories:
+  buildResources: build
+  output: dist
+# The payload: compiled main/preload + the local connect page. The web
+# client is NOT bundled — the shell loads the server-hosted build.
+files:
+  - out/**/*
+  - connect.html
+  - package.json
+asar: true
+linux:
+  icon: build/icon.png
+  target:
+    - AppImage
+    - deb
+  category: Network;InstantMessaging
+  maintainer: Rene Brokholm
+  # WM_CLASS matches the .desktop entry so DEs link windows to the icon.
+  syncDesktopName: true
+  synopsis: qord community chat
+  description: >-
+    Self-hostable community chat with voice, video and screen share —
+    the desktop shell. Points at your own qord server; invite tokens
+    gate the door.
+deb:
+  # Scoped "@qord/native" is not a legal deb package name, and the default
+  # artifact path would embed it (fpm then cannot write the file).
+  packageName: qord
+  artifactName: qord_${version}_${arch}.${ext}
+mac:
+  icon: build/icon.png
+  target: dmg
+  category: public.app-category.socialNetworking
+win:
+  icon: build/icon.png
+  target: nsis
+# No update server in v1; a `publish` config here would push artifacts.
+publish: null
