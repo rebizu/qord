@@ -81,7 +81,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
 
         // Member-visible read of the open defaults.
         await SendLineAsync(alice, "SETTINGS room=general");
-        Assert.Equal("SETTINGS room=general post_min=member voice_min=member", await ReadLineAsync(alice));
+        Assert.Equal("SETTINGS room=general post_min=member voice_min=member you=member", await ReadLineAsync(alice));
 
         // Gate post to admins: a member's MSG ERRs, the owner posts fine.
         _host.RoomAccess.SetSettings("general", "admin", "member");
@@ -95,8 +95,8 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         // (deterministic order) reaches everyone.
         await SendLineAsync(opa, "SETTINGS_SET room=general post=member voice=member");
         Assert.Equal("OK", await ReadLineAsync(opa));
-        Assert.Equal("SETTINGS room=general post_min=member voice_min=member", await ReadLineAsync(alice));
-        Assert.StartsWith("SETTINGS room=general", await ReadLineAsync(opa)); // own copy of the broadcast
+        Assert.Equal("SETTINGS room=general post_min=member voice_min=member you=member", await ReadLineAsync(alice));
+        Assert.StartsWith("SETTINGS room=general post_min=member voice_min=member you=admin", await ReadLineAsync(opa)); // own copy
         await SendLineAsync(alice, "MSG text=unblocked");
         Assert.StartsWith("MSG from=alice", await ReadLineAsync(alice));
 
@@ -104,7 +104,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         await SendLineAsync(alice, "SETTINGS_SET room=general post=admin voice=member");
         Assert.StartsWith("ERR reason=", await ReadLineAsync(alice));
         await SendLineAsync(alice, "SETTINGS room=general");
-        Assert.Equal("SETTINGS room=general post_min=member voice_min=member", await ReadLineAsync(alice));
+        Assert.Equal("SETTINGS room=general post_min=member voice_min=member you=member", await ReadLineAsync(alice));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         Assert.StartsWith("ROOM_ROLE room=general", await ReadLineAsync(opa)); // drain own copy
         await SendLineAsync(alice, "SETTINGS_SET room=general post=moderator voice=member");
         Assert.Equal("OK", await ReadLineAsync(alice));
-        Assert.StartsWith("SETTINGS room=general post_min=moderator", await ReadLineAsync(alice));
+        Assert.StartsWith("SETTINGS room=general post_min=moderator voice_min=member you=admin", await ReadLineAsync(alice));
 
         // Drain opa's copy of alice's settings broadcast, then list.
         Assert.StartsWith("SETTINGS room=general", await ReadLineAsync(opa));

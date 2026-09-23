@@ -234,7 +234,7 @@ public class GoldenTranscriptTests
 
         // Channel permissions (channel-permissions_20260923) — pinned in the
         // same fixture the TS golden test executes, per the dual-contract rule.
-        Assert.Equal(SfuLines.SettingsReply("general", "moderator", "member"),
+        Assert.Equal(SfuLines.SettingsReply("general", "moderator", "member", "admin"),
             serverLines.GetProperty("settingsReply").GetString());
         var settingsReply = ControlLine.Parse(serverLines.GetProperty("settingsReply").GetString()!);
         Assert.Equal("SETTINGS", settingsReply.Verb);
@@ -244,6 +244,8 @@ public class GoldenTranscriptTests
             settingsReply.Args["post_min"]);
         Assert.Equal(events.GetProperty("settingsReply").GetProperty("voiceMin").GetString(),
             settingsReply.Args["voice_min"]);
+        Assert.Equal(events.GetProperty("settingsReply").GetProperty("you").GetString(),
+            settingsReply.Args["you"]);
 
         Assert.Equal(SfuLines.RoomRoleLine("general", 2, "moderator"),
             serverLines.GetProperty("roomRoleBcast").GetString());

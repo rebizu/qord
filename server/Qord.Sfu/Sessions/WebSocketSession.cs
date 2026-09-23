@@ -451,7 +451,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     throw new ControlLineFormatException("not in this room");
                 var settings = _roomAccess?.Settings(stRoom)
                     ?? new Storage.RoomSettings(RoomAccess.Member, RoomAccess.Member);
-                await SendLineAsync(SfuLines.SettingsReply(stRoom, settings.PostMin, settings.VoiceMin), ct);
+                var you = (User is null || _roomAccess is null)
+                    ? RoomAccess.Member
+                    : _roomAccess.EffectiveRole(stRoom, User.Id);
+                await SendLineAsync(SfuLines.SettingsReply(stRoom, settings.PostMin, settings.VoiceMin, you), ct);
                 break;
 
             case SfuVerbs.SettingsSet:
@@ -465,11 +468,18 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 _roomAccess!.SetSettings(setRoom, postMin, voiceMin);
                 // OK precedes the broadcast deterministically (the relay is
                 // fire-and-forget; OK-first gives the acting session a
-                // stable first read). Broadcast shape == read reply, so
-                // open panels treat it as current state.
+                // stable first read). Per-recipient copies: each member's
+                // line carries THEIR effective role, so clients decide from
+                // `you` whether they may edit.
                 await SendLineAsync(SfuLines.Ok(), ct);
-                await RoomRelay.BroadcastAsync(_rooms, setRoom,
-                    SfuLines.SettingsReply(setRoom, postMin, voiceMin));
+                foreach (var member in Room().Members.ToList())
+                {
+                    if (member is not WebSocketSession ws) continue;
+                    var memberYou = ws.User is null
+                        ? RoomAccess.Member
+                        : _roomAccess.EffectiveRole(setRoom, ws.User.Id);
+                    _ = SafeSendLineAsync(ws, SfuLines.SettingsReply(setRoom, postMin, voiceMin, memberYou));
+                }
                 break;
 
             case SfuVerbs.RoomRole:

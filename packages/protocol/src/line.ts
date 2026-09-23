@@ -197,7 +197,7 @@ export type ServerEvent =
   | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
   | { kind: 'searched'; count: number }
   | { kind: 'searchRow'; msg: number; room: string; from: string; tsMs: number; text: string }
-  | { kind: 'settings'; room: string; postMin: string; voiceMin: string }
+  | { kind: 'settings'; room: string; postMin: string; voiceMin: string; you: string }
   | { kind: 'roomRole'; room: string; user: number; role: string }
   | { kind: 'roomRoles'; count: number }
   | { kind: 'roomRoleRow'; user: number; name: string; role: string }
@@ -374,6 +374,7 @@ export function parseServerLine(line: string): ServerEvent {
         room: decodeArg(parsed.args['room'] ?? ''),
         postMin: parsed.args['post_min'] ?? 'member',
         voiceMin: parsed.args['voice_min'] ?? 'member',
+        you: parsed.args['you'] ?? 'member',
       };
     case 'ROOM_ROLE':
       return {

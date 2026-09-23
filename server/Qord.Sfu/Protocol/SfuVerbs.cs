@@ -221,8 +221,8 @@ public static class SfuLines
     /// SETTINGS line serves double duty: reply to a read AND the change
     /// broadcast (identical shape — clients treat it as current state).
     /// (Golden-tested mirror of the TS 'settings' event.)</summary>
-    public static string SettingsReply(string escapedRoom, string postMin, string voiceMin)
-        => $"SETTINGS room={escapedRoom} post_min={postMin} voice_min={voiceMin}";
+    public static string SettingsReply(string escapedRoom, string postMin, string voiceMin, string you)
+        => $"SETTINGS room={escapedRoom} post_min={postMin} voice_min={voiceMin} you={you}";
 
     /// <summary>Per-room role grant broadcast. (Golden-tested mirror of the
     /// TS 'roomRole' event.)</summary>
