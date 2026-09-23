@@ -29,12 +29,12 @@ checkpoints, git notes). All paths repo-relative.
   fields, `.desktop`, icon) without system install
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: GA checklist + docs [checkpoint: pending]
+## Phase 3: GA checklist + docs [checkpoint: 1740ea0]
 
-- [ ] Task: `apps/native/GA-CHECKLIST.md` — 3-OS owner-run checklist;
+- [x] Task: `apps/native/GA-CHECKLIST.md` — 3-OS owner-run checklist;
   Linux section = gate-executed steps; upgrade-over-old + unsigned-build
   notes (macOS Gatekeeper, Windows SmartScreen)
-- [ ] Task: README (install artifacts, connect screen, QORD_* env table,
+- [x] Task: README (install artifacts, connect screen, QORD_* env table,
   build-from-source) + AGENTS.md native notes + product.md v0.2 track ⑤
   shipped
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
