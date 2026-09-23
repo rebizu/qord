@@ -4,15 +4,15 @@ Track: message-search_20260923 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: FTS index + search store (C#, TDD)
+## Phase 1: FTS index + search store (C#, TDD) [checkpoint: a14cbb0]
 
-- [ ] Task: Write failing xUnit tests — `messages_fts` schema (external-
+- [x] Task: Write failing xUnit tests — `messages_fts` schema (external-
   content FTS5 over messages(text), AFTER INSERT trigger, idempotent
   rebuild backfill of pre-existing rows) + `SqliteChatStore.Search(room,
   query, limit)`: best-first ordering, per-room isolation, limit clamped
   to 50, phrase-fallback on FTS5 syntax errors
-- [ ] Task: Implement `messages_fts` schema + Search to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Implement `messages_fts` schema + Search to green
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: SEARCH verb + protocol (dual contract, one commit)
 
