@@ -1,0 +1,16 @@
+Task: Phase 1 — implement clip store + HTTP surface to green (vod-completion_20260923)
+
+Envelope-only held: uploads are stored with File.WriteAllBytes and served
+with Results.File — no code path opens clip bytes; duration_ms is accepted
+from the client unread. Share ids: Crockford base32 (no I/L/O/U), 40 bits
+of crypto RNG, UNIQUE + 3-attempt retry, file names carry the id so a
+collision retry never leaves debris.
+
+Tests: 4 store + 9 HTTP/loopback facts — upload happy path (201 + share
+shape), auth matrix (no token/non-member 403, unknown recording 404),
+413 cap, 400 missing duration, sessionless range serving (200 + 206 +
+404), member-gated listing with uploader label, delete matrix (uploader/
+admin OK, other member 403, link dies), /c 404 on unknown, and CLIP
+minted/deleted relayed over a live joined socket. Suite: dotnet 168/168.
+Loopback harness lesson re-confirmed: CLAIM → JOIN (bare OK) → AUTH;
+CLAMED alone never joins the room registry.
