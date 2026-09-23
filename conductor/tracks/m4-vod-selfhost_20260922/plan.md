@@ -54,11 +54,11 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 5: Self-host kit + M4 gate
 
-- [~] Task: `deploy/` — Dockerfile (self-contained publish) +
+- [x] Task: `deploy/` — Dockerfile (self-contained publish) +
   docker-compose.yml (db/recordings volumes, env passthrough incl.
   `Auth__Oidc__*`, healthcheck) + Caddy TLS variant + README self-host
   section (caps table, <10-min fresh-eyes run)
-- [ ] Task: Gate verification — spec criteria 1–6: end-to-end
+- [~] Task: Gate verification — spec criteria 1–6: end-to-end
   recorded-stream scrubbing (real TS-encoded QOV-S stream → SFU recording →
   TS decoder asserts frames/duration/mid-file seek), gating matrix,
   caps/retention, browser clip, compose-up gate, full battery green
