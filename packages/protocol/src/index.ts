@@ -4,3 +4,4 @@ export * from './connection';
 export * from './auth';
 export * from './oidc';
 export * from './recordings';
+export * from './clips';

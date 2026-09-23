@@ -187,5 +187,23 @@ public class GoldenTranscriptTests
             long.Parse(recordingRow.Args["size"]));
         Assert.Equal(events.GetProperty("recordingRow").GetProperty("state").GetString(),
             recordingRow.Args["state"]);
+
+        // Clip events (vod-completion_20260923) — pinned in the same fixture
+        // the TS golden test executes, per the dual-contract rule.
+        var clipMinted = ControlLine.Parse(serverLines.GetProperty("clipMinted").GetString()!);
+        Assert.Equal("CLIP", clipMinted.Verb);
+        Assert.Equal(SfuLines.Clip(4, 1, "minted"), serverLines.GetProperty("clipMinted").GetString());
+        Assert.Equal(events.GetProperty("clipMinted").GetProperty("clip").GetInt64(),
+            long.Parse(clipMinted.Args["clip"]));
+        Assert.Equal(events.GetProperty("clipMinted").GetProperty("rec").GetInt64(),
+            long.Parse(clipMinted.Args["rec"]));
+        Assert.Equal(events.GetProperty("clipMinted").GetProperty("state").GetString(),
+            clipMinted.Args["state"]);
+
+        var clipDeleted = ControlLine.Parse(serverLines.GetProperty("clipDeleted").GetString()!);
+        Assert.Equal("CLIP", clipDeleted.Verb);
+        Assert.Equal(SfuLines.Clip(4, 1, "deleted"), serverLines.GetProperty("clipDeleted").GetString());
+        Assert.Equal(events.GetProperty("clipDeleted").GetProperty("state").GetString(),
+            clipDeleted.Args["state"]);
     }
 }

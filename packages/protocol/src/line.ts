@@ -170,6 +170,7 @@ export type ServerEvent =
   | { kind: 'recording'; rec: number; sid: number; state: 'started' | 'stopped' }
   | { kind: 'recordings'; count: number }
   | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed' }
+  | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -312,6 +313,15 @@ export function parseServerLine(line: string): ServerEvent {
         state: parsed.args['state'] === 'completed' ? 'completed' : 'recording',
       };
     }
+    case 'CLIP':
+      // Clip lifecycle (vod-completion_20260923): broadcast on HTTP upload/
+      // delete so open panels refresh; mirrors the RECORDING event shape.
+      return {
+        kind: 'clip',
+        clip: Number(parsed.args['clip'] ?? '0'),
+        rec: Number(parsed.args['rec'] ?? '0'),
+        state: parsed.args['state'] === 'deleted' ? 'deleted' : 'minted',
+      };
     default:
       return { kind: 'unknown', line };
   }
