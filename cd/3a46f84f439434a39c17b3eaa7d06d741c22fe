@@ -1,0 +1,7 @@
+Task: Phase 4 gate follow-up (channel-permissions_20260923) — Program.cs composition
+
+The live pass caught the exact class of bug the AGENTS.md warning now
+covers: SfuHost wired the store for tests, Program.cs didn't for
+production. Enforcement verified live post-fix: fresh member post ->
+ERR 'not allowed here' under post_min=admin; owner editor applied the
+gate; role grants broadcast with per-recipient you=.
