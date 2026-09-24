@@ -26,15 +26,15 @@ checkpoints, git notes). All paths repo-relative.
   history replay paths verified
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate [checkpoint: pending]
+## Phase 3: Gate [checkpoint: gate-mark]
 
-- [ ] Task: Gate verification — acceptance criteria 1–4: node suites
+- [x] Task: Gate verification — acceptance criteria 1–4: node suites
   (scanner + controller), /c page regression against a live clip,
   live browser pass (post link as user A → card + playback as user B;
   deleted link → not-found card; fresh session replays the card),
   full battery (selftest, dotnet, protocol, `pnpm -r build`) +
   clips-player bundle rebuild
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
 
 Note: the live pass surfaced a latent clip-serving bug (relative clip
 file paths 500'd under Results.File); fixed with absolute paths at
