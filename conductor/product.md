@@ -71,7 +71,10 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   (`clip-editor_20260924`, **shipped** — recordable audio sids (audio
   CONFIG slice), sessions/recordings/clips as timeline sources, server-side
   EDL over /edits CRUD, full-page /edit/<id> with synced multi-lane
-  playback; PiP/trim visual pass owner-run). Stage B — export —
+  playback) and completed by `editor-tools_20260924` (**shipped** —
+  scrub/shortcuts/snapping, undo/redo, timeline zoom, clips in the picker,
+  per-segment fades + crossfades; PiP/trim visual pass owner-run).
+  Stage B — export —
   client-side render of the timeline to a single shareable .qov (canvas
   composite + OfflineAudioContext mix → QovEncoder/QoaEncoder). Track split
   and limits (e.g. render length) decided at scoping time.
