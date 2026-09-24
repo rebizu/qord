@@ -1,0 +1,18 @@
+Task summary — recording-mixing Phase 2 (verbs/attach/protocol) [commit 5e30a64]
+
+Files: SfuVerbs.cs (3 verbs + 5 lines + sess on RECORDING_ROW),
+WebSocketSession.cs (3 cases + CONFIG-time auto-attach + helper
+rework), RecordingManager.cs (ActiveRecording.SessionId,
+StopSessionTracks), protocol line.ts/recordings.ts, golden fixture,
+loopback suite RecordingSessionLoopbackTests.cs (5 facts), golden tests
+both sides.
+
+Debugging story worth keeping: the first green run had the owner's
+session die with NormalClosure — an NRE (uninstrumented Console.Error
+hid it; xUnit captures only stdout) from _recordings being null in the
+loopback host that did not compose a RecordingManager. Second issue:
+the attach relay raced the direct SESSION_STARTED reply — reordered to
+direct-replies-first. Third: the far member's pending SESSION broadcast
+copy poisoned its later reads — tests drain it explicitly. Verified:
+dotnet 205/205, protocol suites green, one commit for both contract
+sides.
