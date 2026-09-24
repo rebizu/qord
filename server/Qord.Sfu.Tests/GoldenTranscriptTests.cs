@@ -114,6 +114,8 @@ public class GoldenTranscriptTests
             SfuLines.Invite("inv_x", "gaming", 1, 1, revoked: true));
         Assert.Equal(serverLines.GetProperty("joinedIdentity").GetString(),
             SfuLines.Joined("bob", 2, "5678"));
+        Assert.Equal(serverLines.GetProperty("joinedBot").GetString(),
+            SfuLines.Joined("musicbot", 3, "1234", bot: true));
         Assert.Equal(serverLines.GetProperty("msgUser").GetString(),
             SfuLines.Chat("alice", 1789999999000, "hello world", 1));
 
@@ -184,6 +186,11 @@ public class GoldenTranscriptTests
             long.Parse(joinedIdentity.Args["user"]));
         Assert.Equal(events.GetProperty("joinedIdentity").GetProperty("discrim").GetString(),
             joinedIdentity.Args["discrim"]);
+
+        // Bot join announcement (bot-api_20260924): additive bot=1 arg.
+        var joinedBot = ControlLine.Parse(serverLines.GetProperty("joinedBot").GetString()!);
+        Assert.Equal("JOINED", joinedBot.Verb);
+        Assert.Equal("1", joinedBot.Args["bot"]);
 
         // Bot events (bot-api_20260924) — pinned in the same fixture the TS
         // golden test executes, per the dual-contract rule.

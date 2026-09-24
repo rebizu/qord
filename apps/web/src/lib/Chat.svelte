@@ -126,8 +126,9 @@
   let messages = $state<ChatEntry[]>([]);
   // Members keyed by account user id when known, else display name — the
   // same name can appear twice on the wire, and a LEFT for another socket of
-  // MY account must never remove me.
-  let members = $state<{ key: string; name: string }[]>([{ key: `u:${identity?.user ?? 0}`, name: me }]);
+  // MY account must never remove me. `bot` marks bot accounts (JOINED rode
+  // bot=1); backfill names carry no flags (same hole as user ids).
+  let members = $state<{ key: string; name: string; bot?: boolean }[]>([{ key: `u:${identity?.user ?? 0}`, name: me }]);
   let status = $state('joined');
   let composer = $state('');
   let listEl: HTMLUListElement | undefined = $state();
@@ -137,9 +138,9 @@
     return user !== undefined ? `u:${user}` : `n:${name}`;
   }
 
-  function upsertMember(name: string, user?: number) {
+  function upsertMember(name: string, user?: number, bot?: boolean) {
     const key = memberKey(name, user);
-    if (!members.some((m) => m.key === key)) members.push({ key, name });
+    if (!members.some((m) => m.key === key)) members.push({ key, name, bot });
     members = members;
   }
 
@@ -181,7 +182,7 @@
         break;
       }
       case 'joined':
-        upsertMember(ev.name, ev.user);
+        upsertMember(ev.name, ev.user, ev.bot);
         break;
       case 'left':
         removeMember(ev.name, ev.user);
@@ -263,7 +264,7 @@
       <h3>online — {members.length}</h3>
       <ul>
         {#each members as member (member.key)}
-          <li>{member.name}{member.name === me ? ' (you)' : ''}</li>
+          <li>{member.name}{member.bot ? ' [bot]' : ''}{member.name === me ? ' (you)' : ''}</li>
         {/each}
       </ul>
     </div>

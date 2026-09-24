@@ -125,7 +125,16 @@ public class BotWireLoopbackTests : IAsyncDisposable
         await SendLineAsync(ws, "JOIN general");
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {ParseValue(minted, "token")}");
-        Assert.Equal("OK", await ReadLineAsync(ws));
+        // The owner socket was disposed right before this join; its LEFT
+        // relay may interleave ahead of the AUTH reply on this socket.
+        var authOk = "";
+        for (var i = 0; i < 5 && authOk.Length == 0; i++)
+        {
+            var line = await ReadLineAsync(ws);
+            if (line == "OK")
+                authOk = line;
+        }
+        Assert.Equal("OK", authOk);
         Assert.Matches($"^IDENT user={botId} name={name} discrim=[0-9]{{4}} role=bot$", await ReadLineAsync(ws));
         await ConsumeBackfillAsync(ws);
         return (ws, botId);
@@ -174,12 +183,20 @@ public class BotWireLoopbackTests : IAsyncDisposable
         Assert.EndsWith(" revoked=false", liveRow);
         owner.Dispose();
 
-        // The revoked bot's token no longer authenticates (fresh socket).
+        // The revoked bot's token no longer authenticates (fresh socket; the
+        // owner's leave broadcast may interleave before the AUTH ERR).
         var dead = await ConnectAsync(wsUrl);
         await SendLineAsync(dead, "JOIN general");
         Assert.Equal("OK", await ReadLineAsync(dead));
         await SendLineAsync(dead, $"AUTH {token}");
-        Assert.StartsWith("ERR reason=invalid%20token", await ReadLineAsync(dead));
+        var deadErr = "";
+        for (var i = 0; i < 4 && deadErr.Length == 0; i++)
+        {
+            var line = await ReadLineAsync(dead);
+            if (line.StartsWith("ERR reason=", StringComparison.Ordinal))
+                deadErr = line;
+        }
+        Assert.StartsWith("ERR reason=invalid%20token", deadErr);
     }
 
     [Fact]
@@ -242,17 +259,28 @@ public class BotWireLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task BotReceivesRoomLifeNormally()
+    public async Task BotReceivesRoomLifeNormallyAndAnnouncesBotFlag()
     {
         var wsUrl = await WsUrlAsync();
+        var member = await MemberAsync(wsUrl, "alice");
+
         var (bot, _) = await BotAsync(wsUrl);
 
-        // Chat receive (and identity-carrying joins) flow to the bot like
-        // any participant — bots are voice-only senders, not exiles.
-        var member = await MemberAsync(wsUrl, "alice");
-        var joined = await ReadLineAsync(bot);
-        Assert.StartsWith("JOINED name=alice user=", joined);
+        // The bot's join announces bot=1 additively (identity rides JOINED).
+        // Interleaved fire-and-forget relays on this socket: the owner's
+        // JOINED/LEFT hand-off plus the bot's own placeholder dance (JOINED
+        // anon → LEFT anon → JOINED musicbot bot=1).
+        var botJoined = "";
+        for (var i = 0; i < 6 && botJoined.Length == 0; i++)
+        {
+            var line = await ReadLineAsync(member);
+            if (line.StartsWith("JOINED name=musicbot", StringComparison.Ordinal))
+                botJoined = line;
+        }
+        Assert.Matches("^JOINED name=musicbot user=[0-9]+ discrim=[0-9]{4} bot=1$", botJoined);
 
+        // Chat receive flows to the bot like any participant — bots are
+        // voice-only senders, not exiles.
         await SendLineAsync(member, "MSG text=hello%20bot");
         var msg = await ReadLineAsync(bot);
         Assert.StartsWith("MSG from=alice ts=", msg);

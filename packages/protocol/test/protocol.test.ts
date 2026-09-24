@@ -89,6 +89,10 @@ function main(): number {
     'parse JOINED with identity');
   const anonJoined = parseServerLine('JOINED name=bob');
   check(anonJoined.kind === 'joined' && anonJoined.user === undefined, 'parse anonymous JOINED has no user');
+  const botJoined = parseServerLine('JOINED name=musicbot user=3 discrim=1234 bot=1');
+  check(botJoined.kind === 'joined' && botJoined.bot === true, 'parse JOINED bot=1 (bot announcement)');
+  const plainJoined = parseServerLine('JOINED name=bob user=1');
+  check(plainJoined.kind === 'joined' && plainJoined.bot === undefined, 'plain JOINED carries no bot flag');
   const invites = parseServerLine('INVITES count=3');
   check(invites.kind === 'invites' && invites.count === 3, 'parse INVITES header');
   const invite = parseServerLine('INVITE token=inv_x room=gaming max_uses=2 uses=1');

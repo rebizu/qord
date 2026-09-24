@@ -90,8 +90,11 @@ public static class SfuLines
 
     public static string Error(string reason) => $"ERR reason={Uri.EscapeDataString(reason)}";
 
-    public static string Joined(string name, long? userId = null, string? discriminator = null)
-        => $"JOINED name={Uri.EscapeDataString(name)}{IdentitySuffix(userId, discriminator)}";
+    /// <summary>JOINED announces a room member. Identity (`user=`/`discrim=`)
+    /// rides only for claimed accounts, `bot=1` only for bot accounts
+    /// (bot-api_20260924) — both additive, absent for anonymous sessions.</summary>
+    public static string Joined(string name, long? userId = null, string? discriminator = null, bool bot = false)
+        => $"JOINED name={Uri.EscapeDataString(name)}{IdentitySuffix(userId, discriminator)}{(bot && userId is not null ? " bot=1" : "")}";
 
     public static string Left(string name, long? userId = null, string? discriminator = null)
         => $"LEFT name={Uri.EscapeDataString(name)}{IdentitySuffix(userId, discriminator)}";

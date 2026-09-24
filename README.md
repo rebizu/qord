@@ -30,6 +30,40 @@ On a fresh database the server prints:
   (off by default). It authenticates *identity only* — an OIDC session carries
   no room grant, so joining a room still requires an invite. OIDC-created
   accounts are plain members.
+- **Bots** are admin-minted machine accounts (`name#1234`, role `bot`) with a
+  revocable `bot_` token. They join rooms like any client but are
+  **voice-only**: exactly one live audio sid; chat, search, video and
+  recording are refused server-side. See [Bots](#bots).
+
+## Bots
+
+An admin (owner or admin account) mints a bot into one room — over the
+WebSocket (`BOT_MINT name=musicbot room=general`) or the HTTP admin surface:
+
+```bash
+# Mint (the bot_ token is returned ONCE, stored only as a SHA-256 hash)
+curl -X POST "http://your.host/bots?token=<admin ses_ token>&name=musicbot&room=general"
+# → 201 {"id":2,"name":"musicbot","discrim":"9296","room":"general","token":"bot_…"}
+
+curl "http://your.host/bots?token=<admin ses_ token>"          # list (no tokens)
+curl -X DELETE "http://your.host/bots/2?token=<admin ses_ token>"  # revoke
+```
+
+The bot connects over the same WebSocket: `JOIN general` → `AUTH bot_…`
+(→ `IDENT … role=bot`) → `PUBLISH 7 audio` → stream QOV-S audio chunks.
+Members see `musicbot [bot]` in the lists. Revocation kills the token (AUTH
+refuses) without deleting the account row.
+
+A runnable example lives at `tools/bots/example.ts` (bundled to `example.cjs`):
+it streams a synthesized two-tone chord through the QOV audio path and — with
+`--gate <invite_token>` — proves the media path by subscribing a second
+connection and counting arriving envelopes:
+
+```bash
+esbuild tools/bots/example.ts --bundle --platform=node --format=cjs \
+  --outfile=tools/bots/example.cjs --log-level=warning
+node tools/bots/example.cjs ws://your.host/ws bot_… --gate inv_…
+```
 
 ## Enabling Google sign-in (preset)
 

@@ -35,6 +35,8 @@ export interface VoiceParticipant {
   deafened: boolean;
   speaking: boolean;
   self: boolean;
+  /** Bot account (bot-api_20260924): JOINED rode bot=1. */
+  bot?: boolean;
 }
 
 export interface VoiceSettings {
@@ -552,6 +554,7 @@ export class VoiceSession {
             deafened: false,
             speaking: false,
             self: ev.name === me,
+            bot: ev.bot,
           });
         }
         participantsChanged = true;

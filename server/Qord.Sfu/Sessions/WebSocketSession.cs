@@ -792,26 +792,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             var previousName = Name;
             User = user;
             Name = user.Name;
-
-            // OIDC resumes (oidc-signup_20260922) join under a display-name
-            // placeholder — the client cannot know the account name pre-AUTH —
-            // so other members' lists hold a phantom entry the real LEFT would
-            // never match. Re-announce the correction: the placeholder leaves,
-            // the account joins. Additive reuse of JOINED/LEFT, grammar
-            // unchanged.
-            if (!string.Equals(previousName, user.Name, StringComparison.Ordinal)
-                && RoomName is not null && _rooms.TryGetRoom(RoomName, out var room) && room is not null)
-            {
-                var leftLine = SfuLines.Left(previousName);
-                var joinedLine = SfuLines.Joined(user.Name, user.Id, user.Discriminator);
-                foreach (var member in room.Members.ToList())
-                {
-                    if (member is not WebSocketSession other || ReferenceEquals(other, this))
-                        continue;
-                    _ = SendSafeAsync(other, leftLine);
-                    _ = SendSafeAsync(other, joinedLine);
-                }
-            }
+            AnnounceIdentityCorrection(user, previousName);
 
             if (!_identity.Users.IsMember(user.Id, RoomName!))
             {
@@ -837,8 +818,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Error("invalid token"), ct);
                 return false;
             }
+            var botPreviousName = Name;
             User = bot;
             Name = bot.Name;
+            AnnounceIdentityCorrection(bot, botPreviousName);
+
             if (!_identity.Users.IsMember(bot.Id, RoomName!))
             {
                 await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
@@ -867,6 +851,29 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         if (User is not null)
             await SendLineAsync(SfuLines.Ident(User.Id, User.Name, User.Discriminator, User.Role), ct);
         return true;
+    }
+
+    /// <summary>Identity correction (oidc-signup_20260922, shared with the bot
+    /// AUTH path since bot-api_20260924): nameless/placeholder joins leave a
+    /// phantom entry in other members' lists that the real LEFT would never
+    /// match. Re-announce: the placeholder leaves, the account joins —
+    /// additive reuse of JOINED/LEFT, grammar unchanged, bot=1 riding for
+    /// bot accounts so clients can tag them.</summary>
+    private void AnnounceIdentityCorrection(QordUser user, string previousName)
+    {
+        if (string.Equals(previousName, user.Name, StringComparison.Ordinal)
+            || RoomName is null || !_rooms.TryGetRoom(RoomName, out var room) || room is null)
+            return;
+        var leftLine = SfuLines.Left(previousName);
+        var joinedLine = SfuLines.Joined(user.Name, user.Id, user.Discriminator,
+            bot: user.Role == UserRoles.Bot);
+        foreach (var member in room.Members.ToList())
+        {
+            if (member is not WebSocketSession other || ReferenceEquals(other, this))
+                continue;
+            _ = SendSafeAsync(other, leftLine);
+            _ = SendSafeAsync(other, joinedLine);
+        }
     }
 
     /// <summary>CLAIM invite= name= room= [discrim=] → account + session.

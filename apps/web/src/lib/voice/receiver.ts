@@ -9,7 +9,7 @@
 import { PlaybackClock } from '@qord/voice';
 import { Verbs, readMediaEnvelope } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
-import { QovStreamReceiver } from '@qord/qov';
+import { QovStreamReceiver, QoaDecoder } from '@qord/qov';
 import { QOV_CHUNK_AUDIO_FLAG_OPUS } from '@qord/qov';
 
 const AUDIO_MEDIA_TYPE = 1;
@@ -17,6 +17,9 @@ const AUDIO_MEDIA_TYPE = 1;
 interface RemoteStream {
   receiver: QovStreamReceiver;
   decoder: AudioDecoder;
+  /** Pure-TS QOA path (bot-api_20260924): bot streams emit QOA-flagged
+   * AUDIO chunks the WebCodecs opus decoder must not touch. */
+  qoa: QoaDecoder;
   gain: GainNode;
   clock: PlaybackClock;
 }
@@ -55,6 +58,7 @@ export class VoiceReceiver {
     const stream: RemoteStream = {
       gain,
       clock,
+      qoa: new QoaDecoder(),
       decoder: this.openDecoder(sid, (audio) => this.schedulePlayback(gain, clock, audio)),
       receiver: new QovStreamReceiver(
         (chunk, isAudio) => this.onChunk(sid, chunk, isAudio),
@@ -109,24 +113,57 @@ export class VoiceReceiver {
 
   private onChunk(sid: number, chunk: Uint8Array, isAudio: boolean): void {
     if (!isAudio) return;
-    // AUDIO chunk (spec §5.3 alternate codec): [u8 type][u8 flags][u32 len][u32 ts][opus bytes]
-    if (chunk[1] !== QOV_CHUNK_AUDIO_FLAG_OPUS) return;
+    // AUDIO chunk (spec §5.3): [u8 type][u8 flags][u32 len][u32 ts][payload].
+    // The flags byte names the codec: opus passthrough decodes via WebCodecs;
+    // flags 0 is native QOA (the example bot's synthesized audio) and decodes
+    // with the pure-TS QoaDecoder into direct buffer playback.
+    if (chunk[1] === QOV_CHUNK_AUDIO_FLAG_OPUS) {
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      const length = view.getUint32(2, false);
+      const timestampUs = view.getUint32(6, false);
+      const opus = chunk.subarray(10, 10 + length);
+      this.stats.chunksDecoded++;
+      try {
+        this.streams.get(sid)?.decoder.decode(
+          new EncodedAudioChunk({
+            format: 'opus',
+            timestamp: timestampUs,
+            data: opus,
+          }),
+        );
+      } catch {
+        this.stats.chunksFailed++;
+      }
+      return;
+    }
+    if (chunk[1] === 0) this.onQoaChunk(sid, chunk);
+  }
+
+  private onQoaChunk(sid: number, chunk: Uint8Array): void {
+    const stream = this.streams.get(sid);
+    if (!stream) return;
     const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
     const length = view.getUint32(2, false);
-    const timestampUs = view.getUint32(6, false);
-    const opus = chunk.subarray(10, 10 + length);
-    this.stats.chunksDecoded++;
-    try {
-      this.streams.get(sid)?.decoder.decode(
-        new EncodedAudioChunk({
-          format: 'opus',
-          timestamp: timestampUs,
-          data: opus,
-        }),
-      );
-    } catch {
+    const frame = chunk.subarray(10, 10 + length);
+    const decoded = stream.qoa.decodeFrame(frame);
+    if (decoded === null || decoded.samples.length === 0 || decoded.header.samplerate === 0) {
       this.stats.chunksFailed++;
+      return;
     }
+    this.stats.chunksDecoded++;
+    this.scheduleSamples(stream.gain, stream.clock, decoded.samples, decoded.header.samplerate);
+  }
+
+  /** Schedules decoded PCM directly (QOA path — no WebCodecs AudioData). */
+  private scheduleSamples(gain: GainNode, clock: PlaybackClock, samples: Float32Array, sampleRate: number): void {
+    const now = this.ctx.currentTime * 1000;
+    const startMs = clock.schedule(now, (samples.length / sampleRate) * 1000);
+    const buffer = this.ctx.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
+    source.start(startMs / 1000);
   }
 
   private openDecoder(

@@ -141,7 +141,7 @@
     {#each voice.participants as p (p.name)}
       <li class:speaking={p.speaking} class:muted={p.muted} class:deafened={p.deafened}>
         <span class="ring" aria-hidden="true"></span>
-        <span class="name">{p.name}{p.self ? ' (you)' : ''}</span>
+        <span class="name">{p.name}{p.bot ? ' [bot]' : ''}{p.self ? ' (you)' : ''}</span>
         <span class="flags">
           {#if p.muted}🔇{/if}
           {#if p.deafened}🔇🔊{/if}

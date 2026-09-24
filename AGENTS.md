@@ -331,6 +331,46 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   in Program.cs) compile clean and only surface live — always verify
   enforcement with a real socket after wiring changes.
 
+## Bot API notes (added after bot-api_20260924)
+
+- `bots` table (user_id → users role `bot`, room, token_hash UNIQUE,
+  revoked) + `SqliteBotStore` (Mint/Resolve/List/Revoke). **Bot ids are the
+  ACCOUNT id everywhere** — BOT reply, BOT_ROW, BOT_REVOKE, HTTP — the same
+  id JOINED/MSG/IDENT carry; revocation is `UPDATE bots … WHERE user_id=@id`
+  and never deletes the account row. A first draft leaked the bots-table
+  AUTOINCREMENT id into listings while the mint reply carried the users id —
+  two namespaces broke revoke; keep one.
+- AUTH is now three-token: `ses_` (identity + membership), `bot_` (resolve →
+  attach → membership gate → OK + IDENT role=bot), invite/legacy. The bot
+  path shares `AnnounceIdentityCorrection` with the session path — bots JOIN
+  nameless ("anon" placeholder), so the placeholder→account correction is
+  what announces `JOINED name=… bot=1`; without it rooms never learn the
+  flag. Omitting the correction on a second AUTH path is the trap the OIDC
+  track already documented once.
+- Voice-only enforcement lives in the dispatch (`RequireNotBot`): video
+  PUBLISH, second audio PUBLISH (`Room.HasAudioPublication`), MSG, SEARCH,
+  RECORD_START → ERR "bots are voice-only", never session aborts. The
+  RECORD_START bot check precedes the `_recordings` deref (hosts without a
+  RecordingManager). Admin verbs refuse via RequireAdmin (bot ≠ admin).
+- Wire (golden fixture both sides, one commit): `BOT_MINT name= room=` →
+  `BOT id= name= discrim= room= token=` (token ONCE), `BOT_LIST` →
+  `BOTS count=` + `BOT_ROW id= name= room= created_ms= revoked=`,
+  `BOT_REVOKE id=` → OK. `JOINED` gained additive `bot=1` (only with
+  `user=`). HTTP: POST/GET/DELETE `/bots?token=<admin ses_>` — 403
+  non-admin, POST 201 carries the token, GET never does, DELETE 404
+  unknown/dead.
+- Example bot (`tools/bots/example.ts` → esbuild → `.cjs`): synth chord →
+  `QovEncoder.encodeAudio` (**QOA**, flags=0 — node has no WebCodecs opus)
+  → `QovStreamSender` (flush per frame) → envelopes; `--gate <inv>`
+  subscribes a listener and counts envelopes (exit-code gate). The browser
+  receiver branches on the AUDIO flags byte: OPUS → WebCodecs, 0 → pure-TS
+  `QoaDecoder` → direct buffer scheduling (`scheduleSamples`). QOA
+  round-trip symmetry checked in node (1600 samples, max err 0.0034).
+- Voice-panel participant rendering (`name [bot]` + audio actually playing
+  through AudioContext) needs a real mic to join voice — owner-run, like
+  the M2 HUD pass. The member-list `[bot]` tag and the envelope-counting
+  gate are the agent-verifiable halves.
+
 ## Native GA notes (added after native-ga implementation)
 
 - Packaging = electron-builder 26 (`apps/native/electron-builder.yml`):

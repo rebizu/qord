@@ -215,7 +215,7 @@ export type UserRole = 'owner' | 'admin' | 'member' | 'bot';
 export type ServerEvent =
   | { kind: 'ok' }
   | { kind: 'err'; reason: string }
-  | { kind: 'joined'; name: string; user?: number; discrim?: string }
+  | { kind: 'joined'; name: string; user?: number; discrim?: string; bot?: boolean }
   | { kind: 'left'; name: string; user?: number; discrim?: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number }
   | { kind: 'members'; names: string[] }
@@ -268,8 +268,9 @@ export function parseServerLine(line: string): ServerEvent {
       const user = userRaw !== undefined ? Number(userRaw) : undefined;
       const discrim = parsed.args['discrim'];
       const name = decodeArg(parsed.args['name'] ?? '');
+      const bot = parsed.args['bot'] === '1' || undefined;
       return parsed.verb === 'JOINED'
-        ? { kind: 'joined', name, user, discrim }
+        ? { kind: 'joined', name, user, discrim, bot }
         : { kind: 'left', name, user, discrim };
     }
     case 'MSG': {

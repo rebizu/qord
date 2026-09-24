@@ -46,6 +46,7 @@
     "err": "ERR reason=invalid%20token",
     "joined": "JOINED name=bob",
     "joinedIdentity": "JOINED name=bob user=2 discrim=5678",
+    "joinedBot": "JOINED name=musicbot user=3 discrim=1234 bot=1",
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
     "msgUser": "MSG from=alice ts=1789999999000 text=hello%20world user=1",
     "members": "MEMBERS names=alice,bob",
@@ -104,6 +105,13 @@
       "name": "bob",
       "user": 2,
       "discrim": "5678"
+    },
+    "joinedBot": {
+      "kind": "joined",
+      "name": "musicbot",
+      "user": 3,
+      "discrim": "1234",
+      "bot": true
     },
     "msg": {
       "kind": "msg",

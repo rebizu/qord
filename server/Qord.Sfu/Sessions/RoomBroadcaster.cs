@@ -31,7 +31,8 @@ public sealed class RoomBroadcaster
             return;
 
         var line = e.Kind == RoomEventKind.MemberJoined
-            ? Protocol.SfuLines.Joined(e.MemberName, e.Member?.User?.Id, e.Member?.User?.Discriminator)
+            ? Protocol.SfuLines.Joined(e.MemberName, e.Member?.User?.Id, e.Member?.User?.Discriminator,
+                bot: e.Member?.User?.Role == Qord.Sfu.Storage.UserRoles.Bot)
             : Protocol.SfuLines.Left(e.MemberName, e.Member?.User?.Id, e.Member?.User?.Discriminator);
 
         foreach (var member in room.Members.ToList())
