@@ -37,3 +37,11 @@ Gate note: battery green (selftest, dotnet 205/205, voice+survival,
 protocol 120, builds). The tile/topology visual pass needs real
 mic+camera — owner-run per M2/M3 precedent; wire behavior is
 golden-pinned and the decision logic is unit-green.
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (23b1154)
+  - High: rung envelope closures captured the original sid — retarget
+    could not move the live stream; writer now reads pipeline.sid
+  - Medium: viewer tile dropped on single-rung UNPUBLISHED — receiver
+    falls back to the surviving rung, tile drops only when both end
+  - Low: announce gating on the held rung; lookup cleanup; AGENTS notes
+  - Owner-run: tile/badge visual pass + real send switch (needs mic/cam)
