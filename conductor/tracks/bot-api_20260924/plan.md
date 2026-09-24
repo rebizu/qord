@@ -4,14 +4,14 @@ Track: bot-api_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Store + identity (C#, TDD) [checkpoint: pending]
+## Phase 1: Store + identity (C#, TDD) [checkpoint: 59c7eae]
 
-- [ ] Task: Write failing xUnit tests — BotStore mint (unique
+- [x] Task: Write failing xUnit tests — BotStore mint (unique
   name/discrim, hashed bot_ token, membership row), list, revoke;
   AUTH bot_ token attaches the bot identity; revoked refuses
-- [ ] Task: Implement bots table + BotStore + UserRoles.Bot + AUTH bot_
+- [x] Task: Implement bots table + BotStore + UserRoles.Bot + AUTH bot_
   path in IdentityStores/WebSocketSession to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs, enforcement, HTTP, protocol (dual contract, one commit) [checkpoint: pending]
 
