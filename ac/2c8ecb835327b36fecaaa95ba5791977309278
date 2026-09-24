@@ -1,0 +1,13 @@
+Task summary — editor-tools Phase 4 (fades + crossfade, TDD) [commit ac2c8ec]
+
+Files: packages/editor/src/index.ts (EDL v2 fields, validation rework,
+segmentsActiveAt extension, crossfadeAlpha/fadeAlpha), test additions
+(9 checks), tools/editor/page.ts (painter alpha, GainNode envelope,
+inspector), editor.html (inspector inputs). Red first: tests against
+missing exports/crossfade validation. Gotcha: validateEdl now takes
+the durations map in ALL call sites (tests caught the 1-arg calls).
+Declared-crossfade overlap semantics: overlap ≤ transition.us; the
+outgoing segment's activation extends by the follower's transition so
+both stay live through the window. Battery: selftest green, dotnet
+230/230, all TS suites green, builds clean. Live fade: brightness ramp
+verified by canvas sampling.
