@@ -1,0 +1,8 @@
+Task summary — survival-mode Phase 1 (decision logic) [commit de49423]
+
+Files: packages/voice/src/index.ts (SurvivalMode), test/survival.test.ts
+(+10 checks), package.json (test chain), .gitignore. Red first: the
+first green run failed 2 badge tests — SurvivalMode now COMPOSES the
+RungOverride (constructor injection) instead of taking a base-badge
+string, matching how VideoReceiver already layers adaptation. Suites:
+voice + survival green.
