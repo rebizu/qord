@@ -1,0 +1,11 @@
+Task summary — watch-together Phase 2 (sync + stage) [commit c6d5090]
+
+Files: packages/protocol src/watch.ts + test/watch.test.ts (+index export,
+test chain, @types/node for tsc), apps/web WatchStage.svelte (new) +
+Chat.svelte (watch state + stage mount) + Recordings.svelte (watch
+together action). Live wire evidence from the scripted follower: WATCH
+START broadcast received, backfill WATCH on late join, presenter
+disconnect → WATCH_STOP. Multi-client browser relay evidence is
+environment-sensitive (zombie SFU processes polluted the port during
+debugging — killed and pinned by the loopback suite instead); the tile
+visual pass is owner-run with real devices.
