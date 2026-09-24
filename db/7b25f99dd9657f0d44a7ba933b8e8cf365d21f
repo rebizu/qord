@@ -1,0 +1,17 @@
+Task summary — recording-mixing Phase 4 (gate) [checkpoint marker]
+
+Gate verification per spec acceptance criteria:
+1. Store: session lifecycle round-trips, session_id attribution survives
+   finalize, orphan session recovery finalizes at last track's end
+   (RecordingSessionTests, 7 facts).
+2. Wire: member SESSION_* ERR, admin replies + whole-room broadcasts,
+   live snapshot + mid-session auto-attach, double-record guard, caps
+   honesty (recorded=1 under MaxConcurrent=1) — 5 loopback facts; golden
+   dual contract in one commit (5e30a64).
+3. Playback: sessions grouped in the panel; session player opens with
+   three PAINTED tiles (browser pass), timeline/play/close work; audio
+   mixing path scheduled via indexed chunk timestamps.
+4. Battery: selftest GREEN; dotnet 205/205; protocol 120 checks;
+   pnpm -r build clean. Live: SESSIONS GATE GREEN (17 checks: two live
+   publishers, mid-session joiner, stop, listings, per-track HTTP
+   decode) + browser pass against the same server.
