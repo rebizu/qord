@@ -485,7 +485,6 @@
       <input type="number" min="1" max="255" bind:value={recordSid} aria-label="sid to record" />
       <button type="button" onclick={startRecording}>rec</button>
       <button type="button" onclick={stopRecording}>stop</button>
-      <span class="divider"></span>
       <button type="button" class="sessionbtn" onclick={startSession}>rec session</button>
       <button type="button" class="sessionbtn" onclick={stopSession}>stop session</button>
     </div>
@@ -621,17 +620,28 @@
   }
   .record-controls {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     margin-bottom: 8px;
   }
+  /* The sidebar is narrow: track controls share one row, the two session
+   * buttons wrap onto the next and split the width. */
   .record-controls input {
-    width: 52px;
+    width: 46px;
   }
-  .divider {
-    width: 1px;
-    height: 18px;
-    background: var(--line);
-    margin: 0 2px;
+  .record-controls button {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 3px 8px;
+    color: var(--fg-0);
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .record-controls button:hover {
+    border-color: var(--accent);
   }
   .sessionbtn {
     border-color: var(--accent);
