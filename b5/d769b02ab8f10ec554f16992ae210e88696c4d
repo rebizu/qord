@@ -1,0 +1,16 @@
+Task summary — clip-editor Phase 2 (EDL API + editor core) [commit $(git rev-parse --short HEAD)]
+
+Files: Storage/SqliteStore.cs (edits table), Storage/SqliteEditStore.cs
+(new), Recordings/EditEndpoints.cs (new MapEdits: POST/GET/GET-row/PUT/
+DELETE; ReadBodyAsync reads one byte past the 64 KiB cap — clips
+precedent; IsValidJson parse-check only), SfuApp.cs (Edits store on
+SfuHost + Build param), EditHttpTests.cs (3 facts), packages/editor
+(new package: model + validation + timeline math, 18 node checks).
+
+Decisions: server validates JSON-shape only (structural EDL rules live
+in @qord/editor, client-side); missing-param 400 precedes the 403
+membership check (first draft failed its own test on this order);
+listing omits EDL bodies (owner label via users join).
+
+Traps: TS typecheck catches test narrowing (source.id on the union) and
+Map value typing — esbuild alone stays silent. dotnet 230/230.
