@@ -1,0 +1,152 @@
+"use strict";
+
+// src/index.ts
+function sourceKey(source) {
+  return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
+}
+function isFiniteNonNegative(n) {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
+function validateEdl(value, sourceDurationsUs) {
+  const problems = [];
+  const edl = value;
+  if (edl === null || typeof edl !== "object") return ["EDL is not an object"];
+  if (!edl.lanes || typeof edl.lanes !== "object") return ["EDL has no lanes"];
+  if (!Number.isInteger(edl.lanes.video) || edl.lanes.video < 0) problems.push("video lane count invalid");
+  if (!Number.isInteger(edl.lanes.audio) || edl.lanes.audio < 0) problems.push("audio lane count invalid");
+  if (!Array.isArray(edl.segments)) {
+    problems.push("segments is not an array");
+    return problems;
+  }
+  const occupied = /* @__PURE__ */ new Map();
+  for (const seg of edl.segments) {
+    if (!seg || typeof seg !== "object") {
+      problems.push("segment is not an object");
+      continue;
+    }
+    const laneKind = seg.lane?.kind;
+    if (laneKind !== "video" && laneKind !== "audio") {
+      problems.push("segment lane kind invalid");
+      continue;
+    }
+    if (!Number.isInteger(seg.lane.index) || seg.lane.index < 0 || seg.lane.index >= edl.lanes[laneKind]) {
+      problems.push(`lane index ${seg.lane?.index} beyond ${laneKind} lane count`);
+      continue;
+    }
+    if (!seg.source || seg.source.kind !== "recording" && seg.source.kind !== "clip") {
+      problems.push("segment source invalid");
+      continue;
+    }
+    if (seg.source.kind === "recording" && !Number.isInteger(seg.source.id)) {
+      problems.push("recording id invalid");
+      continue;
+    }
+    if (seg.source.kind === "clip" && typeof seg.source.shareId !== "string") {
+      problems.push("clip share id invalid");
+      continue;
+    }
+    if (!isFiniteNonNegative(seg.fromUs) || !isFiniteNonNegative(seg.toUs) || !isFiniteNonNegative(seg.startUs)) {
+      problems.push("segment times must be non-negative finite numbers");
+      continue;
+    }
+    if (seg.fromUs >= seg.toUs) {
+      problems.push("empty or reversed trim (fromUs >= toUs)");
+      continue;
+    }
+    const duration = sourceDurationsUs[sourceKey(seg.source)];
+    if (duration !== void 0 && seg.toUs > duration) {
+      problems.push(`trim beyond source duration (${seg.source.kind})`);
+      continue;
+    }
+    const laneKey = `${laneKind}:${seg.lane.index}`;
+    for (const other of occupied.get(laneKey) ?? []) {
+      if (seg.startUs < other.startUs + (other.toUs - other.fromUs) && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
+        problems.push(`segments overlap on ${laneKey}`);
+        break;
+      }
+    }
+    occupied.set(laneKey, [...occupied.get(laneKey) ?? [], seg]);
+  }
+  return problems;
+}
+function timelineDurationUs(edl) {
+  return edl.segments.reduce(
+    (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
+    0
+  );
+}
+function segmentsActiveAt(edl, us) {
+  return edl.segments.filter(
+    (seg) => us >= seg.startUs && us < seg.startUs + (seg.toUs - seg.fromUs)
+  );
+}
+function segmentAt(edl, lane, us) {
+  return segmentsActiveAt(edl, us).find(
+    (seg) => seg.lane.kind === lane.kind && seg.lane.index === lane.index
+  ) ?? null;
+}
+function clampSegmentToSource(seg, sourceDurationUs) {
+  return { ...seg, toUs: Math.min(seg.toUs, sourceDurationUs) };
+}
+
+// test/editor.test.ts
+var failures = 0;
+function check(cond, label) {
+  if (cond) console.log(`  ok  ${label}`);
+  else {
+    failures++;
+    console.log(`FAIL  ${label}`);
+  }
+}
+var valid = {
+  lanes: { video: 2, audio: 1 },
+  segments: [
+    { lane: { kind: "video", index: 0 }, source: { kind: "recording", id: 3 }, fromUs: 0, toUs: 5e6, startUs: 0 },
+    { lane: { kind: "video", index: 1 }, source: { kind: "recording", id: 4 }, fromUs: 1e6, toUs: 3e6, startUs: 1e6 },
+    { lane: { kind: "audio", index: 0 }, source: { kind: "clip", shareId: "abcd2345" }, fromUs: 0, toUs: 8e6, startUs: 0 }
+  ]
+};
+function main() {
+  console.log("@qord/editor unit tests");
+  check(validateEdl(valid, {}).length === 0, "valid EDL passes");
+  const durations = { "recording:3": 6e6, "recording:4": 4e6, "clip:abcd2345": 8e6 };
+  check(validateEdl(valid, durations).length === 0, "valid EDL passes with source durations");
+  check(validateEdl(null, {}).length > 0, "null EDL rejected");
+  check(validateEdl({}, {}).length > 0, "EDL without lanes rejected");
+  check(
+    validateEdl({ lanes: { video: 1, audio: 1 }, segments: [{ ...valid.segments[0], lane: { kind: "video", index: 5 } }] }, {}).length > 0,
+    "lane index beyond lane count rejected"
+  );
+  check(
+    validateEdl({ lanes: { video: 1, audio: 0 }, segments: [{ lane: { kind: "audio", index: 0 }, source: { kind: "recording", id: 1 }, fromUs: 0, toUs: 1, startUs: 0 }] }, {}).length > 0,
+    "audio segment without an audio lane rejected"
+  );
+  check(
+    validateEdl({ lanes: { video: 1, audio: 1 }, segments: [{ ...valid.segments[0], fromUs: 5e6, toUs: 5e6 }] }, {}).length > 0,
+    "empty trim (fromUs == toUs) rejected"
+  );
+  check(
+    validateEdl({ lanes: { video: 1, audio: 1 }, segments: [{ ...valid.segments[0], fromUs: 3e6, toUs: 1e6 }] }, {}).length > 0,
+    "reversed trim rejected"
+  );
+  check(
+    validateEdl(valid, { "recording:3": 4e6 }).some((e) => e.includes("beyond")),
+    "trim beyond known source duration rejected"
+  );
+  check(
+    validateEdl({ lanes: { video: 2, audio: 1 }, segments: [valid.segments[0], { ...valid.segments[0] }] }, {}).some((e) => e.includes("overlap")),
+    "same-lane overlap rejected"
+  );
+  check(timelineDurationUs(valid) === 8e6, "timeline duration = furthest segment end");
+  check(timelineDurationUs({ lanes: { video: 1, audio: 1 }, segments: [] }) === 0, "empty timeline duration 0");
+  check(segmentsActiveAt(valid, 2e6).length === 3, "all three segments active mid-timeline");
+  check(segmentsActiveAt(valid, 6e6).length === 1, "only the long audio tail active past the video");
+  check(segmentAt(valid, { kind: "video", index: 0 }, 2e6)?.source.kind === "recording", "segmentAt resolves the video lane");
+  check(segmentAt(valid, { kind: "video", index: 1 }, 0) === null, "PiP lane not yet started at 0");
+  const clamped = clampSegmentToSource(valid.segments[0], 4e6);
+  check(clamped.toUs === 4e6 && clamped.fromUs === 0, "clamp pulls toUs back to the source length");
+  check(clampSegmentToSource(valid.segments[0], 1e7).toUs === 5e6, "in-range trim untouched");
+  console.log(failures === 0 ? "EDITOR TESTS GREEN" : `${failures} FAILURES`);
+  return failures === 0 ? 0 : 1;
+}
+process.exit(main());

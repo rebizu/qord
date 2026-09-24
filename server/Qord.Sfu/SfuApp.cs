@@ -27,6 +27,7 @@ public static class SfuApp
         RecordingManager? recordings = null,
         ClipManager? clips = null,
         SqliteRoomAccessStore? roomAccess = null,
+        SqliteEditStore? edits = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -44,6 +45,8 @@ public static class SfuApp
         app.MapBots(identity!);
         app.MapRecordings(recordings, identity!);
         app.MapClips(clips, recordings, identity!, rooms);
+        if (edits is not null)
+            app.MapEdits(identity!, edits);
 
         configure?.Invoke(app);
 
@@ -97,6 +100,7 @@ public sealed class SfuHost : IAsyncDisposable
         _chat = chatStore ?? new SqliteChatStore(dbPath);
         Identity = new IdentityStores(dbPath);
         RoomAccess = new SqliteRoomAccessStore(dbPath);
+        Edits = new SqliteEditStore(dbPath);
     }
 
     public SqliteUserStore Users => Identity.Users;
@@ -115,6 +119,10 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>Per-channel permission store backing this host.</summary>
     public SqliteRoomAccessStore RoomAccess { get; }
 
+    /// <summary>Clip-editor EDL store backing this host
+    /// (clip-editor_20260924).</summary>
+    public SqliteEditStore Edits { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -124,7 +132,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

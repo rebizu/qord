@@ -1,0 +1,18 @@
+{
+  "name": "@qord/editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clip-editor core for qord: edit-decision-list model, validation, and timeline math (node-tested; browser playback glue is injected). v0.4 stage A (clip-editor_20260924).",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "esbuild test/editor.test.ts --bundle --platform=node --format=cjs --outfile=test/editor.test.cjs --log-level=warning && node test/editor.test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}

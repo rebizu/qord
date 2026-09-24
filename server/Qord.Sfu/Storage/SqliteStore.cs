@@ -170,6 +170,21 @@ public sealed class QordDb
         );
         CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id);
 
+        -- Edit-decision lists (clip-editor_20260924): the clip editor's
+        -- saved timelines are pure JSON metadata referencing recording/clip
+        -- ids — the server stores them verbatim, never parsing media
+        -- semantics inside the EDL (envelope-only).
+        CREATE TABLE IF NOT EXISTS edits (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            room       TEXT    NOT NULL,
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            title      TEXT    NOT NULL,
+            edl        TEXT    NOT NULL,
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_edits_room ON edits(room, id);
+
         -- Per-channel permissions (channel-permissions_20260923): minimum
         -- effective role per action, and per-room role overrides. Defaults
         -- are open — rooms behave exactly as before until an admin gates
