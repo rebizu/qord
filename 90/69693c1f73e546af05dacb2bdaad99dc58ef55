@@ -1,0 +1,9 @@
+Task summary — editor-tools Phase 3 (clips as sources) [commit 9069693]
+
+Files: tools/editor/page.ts (+editor.js). listClips per completed
+recording after the recording probe pass; clip probes reuse
+SourceMedia.open (token query param is ignored by the sessionless
+endpoint). Raced-read lesson: the clip lands LAST in the probe loop —
+a picker read right after reload legitimately shows no clip yet; wait
+for status=ready before asserting. Live: placed on lane video2,
+1.33s trim, canvas fully painted during playback.
