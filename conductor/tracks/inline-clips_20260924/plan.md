@@ -4,18 +4,18 @@ Track: inline-clips_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Shared player core (TDD, node) [checkpoint: pending]
+## Phase 1: Shared player core (TDD, node) [checkpoint: 35a741c]
 
-- [ ] Task: Write failing node tests — `parseClipLinks` (absolute +
+- [x] Task: Write failing node tests — `parseClipLinks` (absolute +
   same-origin paths, 8-char Crockford id grammar, non-clip paths
   rejected, multiples in order, dedup) and the clip-player controller
   (meta fetch states loading/playable/not-found, injected fake source,
   play/pause/seek/end-replay transitions)
-- [ ] Task: Implement `packages/clip-player` (@qord/clip-player,
+- [x] Task: Implement `packages/clip-player` (@qord/clip-player,
   framework-free, injected fetch/source/elements); refactor
   tools/clips-player + npm run build:clips-player to consume it — /c
   page endpoints and behavior unchanged; suite green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Chat embed [checkpoint: pending]
 
