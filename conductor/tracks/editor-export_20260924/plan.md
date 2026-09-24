@@ -4,13 +4,13 @@ Track: editor-export_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Render core (TDD) [checkpoint: pending]
+## Phase 1: Render core (TDD) [checkpoint: d6f9ac5]
 
-- [ ] Task: Node tests first — renderPlan frame count + layer alphas
+- [x] Task: Node tests first — renderPlan frame count + layer alphas
   (fades × crossfade) + source-position mapping; audioMixdown sample
   placements with trims; stream assembly END marker
-- [ ] Task: Implement export core in @qord/editor to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Implement export core in @qord/editor to green
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Browser driver + gate [checkpoint: pending]
 
