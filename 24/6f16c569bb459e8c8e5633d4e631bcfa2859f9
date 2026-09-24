@@ -1,0 +1,6 @@
+Review fixes for recording-mixing_20260924 [commit 246f16c]
+
+Review verdict: no Critical/High. Medium fixed (live-session playback:
+wall-clock duration estimate + ticker growth). Low fixed (lastPainted
+cursor stops per-tick redundant decodes; seek resets it). Web build
+green; dotnet 205/205 re-verified.
