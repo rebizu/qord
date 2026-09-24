@@ -4,14 +4,14 @@ Track: editor-tools_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Interaction core — scrub, shortcuts, snapping [checkpoint: pending]
+## Phase 1: Interaction core — scrub, shortcuts, snapping [checkpoint: b19103f]
 
-- [ ] Task: Scrub/seek on ruler + timeline background (pointer down/drag
+- [x] Task: Scrub/seek on ruler + timeline background (pointer down/drag
   maps x → playhead); keyboard shortcuts (Space, S, Delete, ←/→ frame
   nudge, Home) ignored in text inputs; magnetic snapping to playhead /
   neighbour edges / second marks with a px threshold + magnet toggle
-- [ ] Task: Live verification of all three against the scratch server
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Live verification of all three against the scratch server
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: History + zoom [checkpoint: pending]
 
