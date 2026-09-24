@@ -58,10 +58,12 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   shared @qord/clip-player core, cards in chat); ② "survival mode" as a first-class toggle
   (`survival-mode_20260924`, **shipped**; device visual pass owner-run); ③ watch-together rooms
   (`watch-together_20260924`, **shipped** — presenter-locked WATCH control
-  lines, backfill, stage above chat);
-  ④ bot API (bot accounts emitting Opus chunks over the WS). E2EE DMs
-  (MLS) and SFU federation stay deferred, per handoff §v0.3 "explicitly
-  later".
+  lines, backfill, stage above chat); ④ bot API
+  (`bot-api_20260924`, **shipped** — bot accounts with hashed revocable
+  `bot_` tokens, BOT_*/HTTP /bots admin, voice-only enforcement, `name [bot]`
+  in client lists, example QOA music bot + node gate; **all four v0.3 tracks
+  done**). E2EE DMs (MLS) and SFU federation stay deferred, per handoff
+  §v0.3 "explicitly later".
 
 - **v0.4 (owner-anchored 2026-09-24, scope open)** — **clip editor**: edit
   clips/recordings like a video editor with video tracks and audio tracks.
