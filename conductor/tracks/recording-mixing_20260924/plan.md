@@ -29,15 +29,15 @@ checkpoints, git notes). All paths repo-relative.
   sess= + golden fixture — TS tests green in the SAME commit (drift gate)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client — session UI + synced player [checkpoint: pending]
+## Phase 3: Client — session UI + synced player [checkpoint: a1f7e34]
 
-- [ ] Task: Recordings panel: sessions grouped (SESSION collector),
+- [x] Task: Recordings panel: sessions grouped (SESSION collector),
   admin-only record/stop session buttons, standalone vs session rows
-- [ ] Task: Player session mode: per-track fetch via existing HTTP
+- [x] Task: Player session mode: per-track fetch via existing HTTP
   endpoint, timeline origin = earliest track start, N QovStreamingDecoders,
   audio summed via WebAudio (per-track gain), video tiles per track,
   scrub seeks all, live-tail on in-progress sessions
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate [checkpoint: pending]
 
