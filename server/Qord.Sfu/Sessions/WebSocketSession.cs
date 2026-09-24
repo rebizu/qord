@@ -781,6 +781,31 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             return true;
         }
 
+        // Bot path (bot-api_20260924): the token IS the bot's credential for
+        // its one minted room. Resolves the account (role bot), keeps the
+        // identity on a membership miss so the ERR explains the room, never
+        // silently anonymizes.
+        if (token.StartsWith("bot_", StringComparison.Ordinal))
+        {
+            var bot = _identity.Bots.Resolve(token);
+            if (bot is null)
+            {
+                await SendLineAsync(SfuLines.Error("invalid token"), ct);
+                return false;
+            }
+            User = bot;
+            Name = bot.Name;
+            if (!_identity.Users.IsMember(bot.Id, RoomName!))
+            {
+                await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
+                return false;
+            }
+            Authenticated = true;
+            await SendLineAsync(SfuLines.Ok(), ct);
+            await SendLineAsync(SfuLines.Ident(bot.Id, bot.Name, bot.Discriminator, bot.Role), ct);
+            return true;
+        }
+
         // Invite path: burn one use; the legacy ITokenStore is the back-compat
         // shim for pre-identity token sources (tests, external minters).
         var granted = _identity.Invites.TryConsume(token, RoomName!, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())

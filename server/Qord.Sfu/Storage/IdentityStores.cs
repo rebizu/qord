@@ -6,12 +6,14 @@ using Qord.Sfu.Auth;
 namespace Qord.Sfu.Storage;
 
 /// <summary>Role names on the user row. Admin power is invite management only
-/// (users-invites_20260922 spec §5); the owner is the bootstrap account.</summary>
+/// (users-invites_20260922 spec §5); the owner is the bootstrap account. `bot`
+/// marks an admin-minted machine account (bot-api_20260924) — never an admin.</summary>
 public static class UserRoles
 {
     public const string Owner = "owner";
     public const string Admin = "admin";
     public const string Member = "member";
+    public const string Bot = "bot";
 
     /// <summary>True when <paramref name="role"/> may run admin verbs.</summary>
     public static bool IsAdmin(string role) => role is Owner or Admin;
@@ -346,22 +348,24 @@ public sealed class IdentityStores
     public SqliteInviteStore Invites { get; }
     public SqliteBootstrapStore Bootstrap { get; }
     public SqliteIdentityStore Identities { get; }
+    public SqliteBotStore Bots { get; }
 
     public IdentityStores(string dbPath)
         : this(new SqliteUserStore(dbPath), new SqliteSessionStore(dbPath),
               new SqliteInviteStore(dbPath), new SqliteBootstrapStore(dbPath),
-              new SqliteIdentityStore(dbPath))
+              new SqliteIdentityStore(dbPath), new SqliteBotStore(dbPath))
     {
     }
 
     public IdentityStores(SqliteUserStore users, SqliteSessionStore sessions,
         SqliteInviteStore invites, SqliteBootstrapStore bootstrap,
-        SqliteIdentityStore identities)
+        SqliteIdentityStore identities, SqliteBotStore bots)
     {
         Users = users;
         Sessions = sessions;
         Invites = invites;
         Bootstrap = bootstrap;
         Identities = identities;
+        Bots = bots;
     }
 }

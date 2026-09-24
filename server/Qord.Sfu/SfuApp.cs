@@ -100,6 +100,7 @@ public sealed class SfuHost : IAsyncDisposable
 
     public SqliteUserStore Users => Identity.Users;
     public SqliteInviteStore Invites => Identity.Invites;
+    public SqliteBotStore Bots => Identity.Bots;
 
     /// <summary>OIDC provider options this host was composed with (null = off).</summary>
     public OidcOptions? Oidc { get; }

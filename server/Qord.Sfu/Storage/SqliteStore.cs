@@ -156,6 +156,20 @@ public sealed class QordDb
         );
         CREATE INDEX IF NOT EXISTS idx_clips_recording ON clips(recording_id, id);
 
+        -- Bot accounts (bot-api_20260924): admin-minted voice-only citizens.
+        -- The bot_ token is hashed at rest like sessions; the room is fixed
+        -- at mint (one room per bot token); revocation never deletes the
+        -- account row.
+        CREATE TABLE IF NOT EXISTS bots (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            room       TEXT    NOT NULL,
+            token_hash TEXT    NOT NULL UNIQUE,
+            created_ms INTEGER NOT NULL,
+            revoked    INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id);
+
         -- Per-channel permissions (channel-permissions_20260923): minimum
         -- effective role per action, and per-room role overrides. Defaults
         -- are open — rooms behave exactly as before until an admin gates
