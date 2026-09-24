@@ -256,6 +256,35 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
+            case SfuVerbs.BotMint:
+                // Bots (bot-api_20260924): admin-gated mint; the token rides
+                // the BOT reply exactly once and never again.
+                RequireAuthenticated();
+                RequireAdmin();
+                var botReq = SfuBotMint.Parse(control);
+                var (botUser, botToken) = _identity.Bots.Mint(botReq.Name, botReq.Room);
+                await SendLineAsync(SfuLines.Bot(botUser.Id, botUser.Name, botUser.Discriminator, botReq.Room, botToken), ct);
+                break;
+
+            case SfuVerbs.BotList:
+                RequireAuthenticated();
+                RequireAdmin();
+                var bots = _identity.Bots.List();
+                await SendLineAsync(SfuLines.Bots(bots.Count), ct);
+                foreach (var botRow in bots)
+                    await SendLineAsync(SfuLines.BotRow(botRow.Id, botRow.Name, botRow.Room,
+                        botRow.CreatedMs, botRow.IsRevoked), ct);
+                break;
+
+            case SfuVerbs.BotRevoke:
+                RequireAuthenticated();
+                RequireAdmin();
+                var botId = long.Parse(RequireArg(control, "id"));
+                if (!_identity.Bots.Revoke(botId))
+                    throw new ControlLineFormatException("no such live bot");
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
             case SfuVerbs.Publish:
                 RequireAuthenticated();
                 var pubSid = ParseSid(control);
@@ -272,6 +301,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         throw new ControlLineFormatException("v1 simulcast rungs are 1|2");
                 }
                 var kind = control.Args.TryGetValue("kind", out var rawKind) ? rawKind : null;
+                // Bots are voice-only (bot-api_20260924): exactly one live
+                // audio sid, video refused outright — the enforcement lives
+                // server-side in the dispatch, not client convention.
+                if (IsBot)
+                {
+                    if (media == SfuMedia.Video)
+                        throw new ControlLineFormatException("bots are voice-only");
+                    if (Room().HasAudioPublication(this))
+                        throw new ControlLineFormatException("bots are voice-only");
+                }
                 // Voice gate (channel-permissions_20260923): joining voice is
                 // publishing audio — check voice_min before taking the sid.
                 if (media == SfuMedia.Audio)
@@ -287,6 +326,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // attribution (anonymous legacy streams are refused). Grammar
                 // follows CONFIG/KEYFRAME: `RECORD_START sid=<n>`.
                 RequireAuthenticated();
+                RequireNotBot();
                 RequireAdmin();
                 var recStartSid = byte.Parse(RequireArg(control, "sid"));
                 if (!Room().TryGetPublication(recStartSid, out var recPub) || recPub is null)
@@ -590,8 +630,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Per-room full-text search (message-search_20260923).
                 // Gated like chat: an authenticated session searches the
                 // room it joined — anonymous-but-authed guests included
-                // (they can already chat there); other rooms ERR.
-                RequireAuthenticated();                var searchRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                // (they can already chat there); other rooms ERR. Bots are
+                // voice-only (bot-api_20260924) and never search.
+                RequireAuthenticated();
+                RequireNotBot();
+                var searchRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
                 var searchQuery = Uri.UnescapeDataString(RequireArg(control, "q"));
                 var searchLimitRaw = control.Args.TryGetValue("limit", out var limitArg) ? limitArg : null;
                 var searchLimit = searchLimitRaw is null ? 20 : int.Parse(searchLimitRaw);
@@ -673,6 +716,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.Msg:
                 RequireAuthenticated();
+                RequireNotBot();
                 RequireAllowed(post: true);
                 if (!control.Args.TryGetValue("text", out var text) || text.Length == 0)
                     throw new ControlLineFormatException("MSG requires text=<escaped>");
@@ -929,6 +973,21 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         if (User is null || !UserRoles.IsAdmin(User.Role))
             throw new ControlLineFormatException("admin required");
+    }
+
+    /// <summary>True when the session's identity is a bot account
+    /// (bot-api_20260924) — the voice-only enforcement target.</summary>
+    private bool IsBot => User is { Role: UserRoles.Bot };
+
+    /// <summary>Bots are voice-only citizens: they receive room life (chat,
+    /// joins, watch) normally but never send chat, search, record, or publish
+    /// video — and hold at most one live audio sid (checked at PUBLISH).
+    /// Admin verbs are already refused by RequireAdmin: bot is not an admin
+    /// role.</summary>
+    private void RequireNotBot()
+    {
+        if (IsBot)
+            throw new ControlLineFormatException("bots are voice-only");
     }
 
     /// <summary>Fire-and-forget fan-out to room mates; a gone or stalled

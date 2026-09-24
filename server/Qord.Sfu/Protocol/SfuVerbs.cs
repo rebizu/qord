@@ -11,6 +11,9 @@ public static class SfuVerbs
     public const string InviteList = "INVITE_LIST";
     public const string InviteRevoke = "INVITE_REVOKE";
     public const string SessionRevoke = "SESSION_REVOKE";
+    public const string BotMint = "BOT_MINT";
+    public const string BotList = "BOT_LIST";
+    public const string BotRevoke = "BOT_REVOKE";
     public const string Publish = "PUBLISH";
     public const string Unpublish = "UNPUBLISH";
     public const string Subscribe = "SUBSCRIBE";
@@ -49,6 +52,13 @@ public static class SfuVerbs
     public const string IdentReply = "IDENT";
     public const string InvitesReply = "INVITES";
     public const string InviteReply = "INVITE";
+
+    // Bot lines (bot-api_20260924). BOT (mint reply) vs BOT_ROW (listing
+    // entry) are different verbs so a stateless parser can tell them apart —
+    // INVITES/INVITE and RECORDINGS/RECORDING_ROW precedent.
+    public const string BotReply = "BOT";
+    public const string BotsReply = "BOTS";
+    public const string BotRowReply = "BOT_ROW";
 
     // Recording lines (m4-vod-selfhost_20260922).
     public const string RecordingsReply = "RECORDINGS";
@@ -96,6 +106,22 @@ public static class SfuLines
     public static string Ident(long userId, string name, string discriminator, string role)
         => $"IDENT user={userId} name={Uri.EscapeDataString(name)} discrim={discriminator} role={role}";
 
+    /// <summary>Minted bot reply (bot-api_20260924): the bot_ token appears
+    /// here exactly once — only its SHA-256 is stored server-side.
+    /// (Golden-tested mirror of the TS 'bot' event.)</summary>
+    public static string Bot(long id, string name, string discriminator, string room, string token)
+        => $"BOT id={id} name={Uri.EscapeDataString(name)} discrim={discriminator}"
+           + $" room={Uri.EscapeDataString(room)} token={token}";
+
+    /// <summary>BOT_LIST header; the count of BOT_ROW lines that follow.</summary>
+    public static string Bots(int count) => $"BOTS count={count}";
+
+    /// <summary>One bot for the admin list; revoked bots stay listed (flagged)
+    /// — revocation kills the credential, never the account row.</summary>
+    public static string BotRow(long id, string name, string room, long createdMs, bool revoked)
+        => $"BOT_ROW id={id} name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}"
+           + $" created_ms={createdMs} revoked={(revoked ? "true" : "false")}";
+
     /// <summary>Successful account claim: the session token is shown exactly
     /// once; the client stores it and authenticates with AUTH afterwards.</summary>
     public static string Claimed(long userId, string name, string discriminator, string role, string session)
@@ -132,6 +158,13 @@ public static class SfuLines
     public static string InviteRevoke(string token) => $"INVITE_REVOKE token={token}";
 
     public static string SessionRevoke(string token) => $"SESSION_REVOKE token={token}";
+
+    public static string BotMint(string name, string room)
+        => $"BOT_MINT name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}";
+
+    public static string BotList() => "BOT_LIST";
+
+    public static string BotRevoke(long id) => $"BOT_REVOKE id={id}";
 
     public static string Publish(byte sid, SfuMedia media, int? rung = null, string? kind = null)
         => $"PUBLISH {sid} {MediaName(media)}{RungSuffix(rung)}{KindSuffix(kind)}";
@@ -452,6 +485,36 @@ public static class SfuInviteMint
     {
         if (!line.Args.TryGetValue(key, out var value) || value.Length == 0)
             throw new ControlLineFormatException($"INVITE_MINT requires {key}=");
+        return value;
+    }
+}
+
+/// <summary>Parsed BOT_MINT (admin): the bot's display name and its one fixed
+/// room. The name honors CLAIM's 32-char cap so participant lists stay
+/// uniform.</summary>
+public sealed record BotMintRequest(string Name, string Room);
+
+public static class SfuBotMint
+{
+    public static BotMintRequest Parse(ControlLine line)
+    {
+        if (line.Verb != SfuVerbs.BotMint)
+            throw new ControlLineFormatException($"not a BOT_MINT line: '{line.Verb}'");
+
+        var name = Uri.UnescapeDataString(RequireArg(line, "name"));
+        if (name.Length == 0)
+            throw new ControlLineFormatException("BOT_MINT name must not be empty");
+        if (name.Length > SfuClaim.MaxNameLength)
+            throw new ControlLineFormatException($"BOT_MINT name exceeds {SfuClaim.MaxNameLength} chars");
+        var room = Uri.UnescapeDataString(RequireArg(line, "room"));
+
+        return new BotMintRequest(name, room);
+    }
+
+    private static string RequireArg(ControlLine line, string key)
+    {
+        if (!line.Args.TryGetValue(key, out var value) || value.Length == 0)
+            throw new ControlLineFormatException($"BOT_MINT requires {key}=");
         return value;
     }
 }

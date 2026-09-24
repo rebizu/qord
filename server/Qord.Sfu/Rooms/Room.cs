@@ -141,6 +141,14 @@ public sealed class Room
         }
     }
 
+    /// <summary>True when the session already owns a live audio publication
+    /// (bot-api_20260924: a bot may hold exactly one).</summary>
+    public bool HasAudioPublication(ISfuSession session)
+    {
+        lock (_gate)
+            return _publications.Values.Any(p => p.Publisher == session && p.Media == SfuMedia.Audio);
+    }
+
     public void Unpublish(ISfuSession session, byte sid)
     {
         lock (_gate)

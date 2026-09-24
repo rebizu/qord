@@ -50,6 +50,12 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("inviteRevoke").GetString(), SfuLines.InviteRevoke("inv_abc123"));
         Assert.Equal(lines.GetProperty("sessionRevoke").GetString(), SfuLines.SessionRevoke("ses_abc123def456"));
 
+        // Bot admin verbs (bot-api_20260924).
+        Assert.Equal(lines.GetProperty("botMint").GetString(),
+            SfuLines.BotMint("musicbot", "general"));
+        Assert.Equal(lines.GetProperty("botList").GetString(), SfuLines.BotList());
+        Assert.Equal(lines.GetProperty("botRevoke").GetString(), SfuLines.BotRevoke(1));
+
         // Recording client verbs (m4-vod-selfhost_20260922).
         Assert.Equal(lines.GetProperty("recordStart").GetString(), SfuLines.RecordStart(3));
         Assert.Equal(lines.GetProperty("recordStop").GetString(), SfuLines.RecordStop(3));
@@ -89,6 +95,15 @@ public class GoldenTranscriptTests
             SfuLines.Claimed(1, "rene", "1234", UserRoles.Member, "ses_abc123def456"));
         Assert.Equal(serverLines.GetProperty("ident").GetString(),
             SfuLines.Ident(1, "rene", "1234", UserRoles.Member));
+
+        // Bot lines (bot-api_20260924): the mint reply carries the token
+        // exactly once; BOT_ROW is the listing shape (own verb, so a
+        // stateless parser can tell rows from the mint reply).
+        Assert.Equal(serverLines.GetProperty("bot").GetString(),
+            SfuLines.Bot(1, "musicbot", "1234", "general", "bot_abc123def456"));
+        Assert.Equal(serverLines.GetProperty("bots").GetString(), SfuLines.Bots(1));
+        Assert.Equal(serverLines.GetProperty("botRow").GetString(),
+            SfuLines.BotRow(1, "musicbot", "general", 1690000000000, revoked: false));
         Assert.Equal(serverLines.GetProperty("invites").GetString(), SfuLines.Invites(1));
         Assert.Equal(serverLines.GetProperty("invite").GetString(),
             SfuLines.Invite("inv_abc123", "gaming", 2, 0, 9999999999999));
@@ -169,6 +184,31 @@ public class GoldenTranscriptTests
             long.Parse(joinedIdentity.Args["user"]));
         Assert.Equal(events.GetProperty("joinedIdentity").GetProperty("discrim").GetString(),
             joinedIdentity.Args["discrim"]);
+
+        // Bot events (bot-api_20260924) — pinned in the same fixture the TS
+        // golden test executes, per the dual-contract rule.
+        var bot = ControlLine.Parse(serverLines.GetProperty("bot").GetString()!);
+        Assert.Equal("BOT", bot.Verb);
+        Assert.Equal(events.GetProperty("bot").GetProperty("id").GetInt64(), long.Parse(bot.Args["id"]));
+        Assert.Equal(events.GetProperty("bot").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(bot.Args["name"]));
+        Assert.Equal(events.GetProperty("bot").GetProperty("discrim").GetString(), bot.Args["discrim"]);
+        Assert.Equal(events.GetProperty("bot").GetProperty("room").GetString(),
+            Uri.UnescapeDataString(bot.Args["room"]));
+        Assert.Equal(events.GetProperty("bot").GetProperty("token").GetString(), bot.Args["token"]);
+
+        var botsCount = ControlLine.Parse(serverLines.GetProperty("bots").GetString()!);
+        Assert.Equal("BOTS", botsCount.Verb);
+        Assert.Equal(events.GetProperty("bots").GetProperty("count").GetInt64(),
+            long.Parse(botsCount.Args["count"]));
+
+        var botRow = ControlLine.Parse(serverLines.GetProperty("botRow").GetString()!);
+        Assert.Equal("BOT_ROW", botRow.Verb);
+        Assert.Equal(events.GetProperty("botRow").GetProperty("id").GetInt64(), long.Parse(botRow.Args["id"]));
+        Assert.Equal(events.GetProperty("botRow").GetProperty("createdMs").GetInt64(),
+            long.Parse(botRow.Args["created_ms"]));
+        Assert.Equal(events.GetProperty("botRow").GetProperty("revoked").GetBoolean(),
+            botRow.Args["revoked"] == "true");
 
         var msgUser = ControlLine.Parse(serverLines.GetProperty("msgUser").GetString()!);
         Assert.Equal("MSG", msgUser.Verb);

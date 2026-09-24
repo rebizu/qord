@@ -80,6 +80,19 @@ export const Verbs = {
   sessionRevoke(token: string): string {
     return `SESSION_REVOKE token=${token}`;
   },
+  /** Admin: mint a bot account (bot-api_20260924); the BOT reply carries
+   * the bot_ token exactly once. */
+  botMint(name: string, room: string): string {
+    return `BOT_MINT name=${encodeURIComponent(name)} room=${encodeURIComponent(room)}`;
+  },
+  /** Admin: list every bot (BOTS header + BOT_ROW entries). */
+  botList(): string {
+    return 'BOT_LIST';
+  },
+  /** Admin: revoke a bot's token (the account row stays). */
+  botRevoke(id: number): string {
+    return `BOT_REVOKE id=${id}`;
+  },
   publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== undefined) line += ` rung=${rung}`;
@@ -193,8 +206,9 @@ export const Verbs = {
 /** Sharing kind of a publication; null = camera default (M3 screens). */
 export type PubKind = 'screen' | null;
 
-/** Account role on IDENT/CLAIMED lines. */
-export type UserRole = 'owner' | 'admin' | 'member';
+/** Account role on IDENT/CLAIMED lines. `bot` marks an admin-minted
+ * voice-only machine account (bot-api_20260924). */
+export type UserRole = 'owner' | 'admin' | 'member' | 'bot';
 
 /** Server → client event lines, parsed into typed shapes. Identity fields
  * (`user`/`discrim`) are present only for claimed accounts. */
@@ -213,6 +227,9 @@ export type ServerEvent =
   | { kind: 'token'; token: string }
   | { kind: 'claimed'; user: number; name: string; discrim: string; role: UserRole; session: string }
   | { kind: 'ident'; user: number; name: string; discrim: string; role: UserRole }
+  | { kind: 'bot'; id: number; name: string; discrim: string; room: string; token: string }
+  | { kind: 'bots'; count: number }
+  | { kind: 'botRow'; id: number; name: string; room: string; createdMs: number; revoked: boolean }
   | { kind: 'invites'; count: number }
   | { kind: 'invite'; token: string; room: string; maxUses: number; uses: number; expiresMs: number | null; revoked: boolean }
   | { kind: 'viewers'; sid: number; count: number }
@@ -273,6 +290,28 @@ export function parseServerLine(line: string): ServerEvent {
         return { kind: 'claimed', user, name, discrim, role, session: parsed.args['session'] ?? '' };
       return { kind: 'ident', user, name, discrim, role };
     }
+    case 'BOT':
+      // Minted-bot reply (bot-api_20260924): the bot_ token rides this line
+      // exactly once; BOT_ROW below is the listing shape.
+      return {
+        kind: 'bot',
+        id: Number(parsed.args['id'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
+        discrim: parsed.args['discrim'] ?? '',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        token: parsed.args['token'] ?? '',
+      };
+    case 'BOTS':
+      return { kind: 'bots', count: Number(parsed.args['count'] ?? '0') };
+    case 'BOT_ROW':
+      return {
+        kind: 'botRow',
+        id: Number(parsed.args['id'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        createdMs: Number(parsed.args['created_ms'] ?? '0'),
+        revoked: parsed.args['revoked'] === 'true',
+      };
     case 'INVITES':
       return { kind: 'invites', count: Number(parsed.args['count'] ?? '0') };
     case 'INVITE': {

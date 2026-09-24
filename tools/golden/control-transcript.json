@@ -20,6 +20,9 @@
     "inviteList": "INVITE_LIST",
     "inviteRevoke": "INVITE_REVOKE token=inv_abc123",
     "sessionRevoke": "SESSION_REVOKE token=ses_abc123def456",
+    "botMint": "BOT_MINT name=musicbot room=general",
+    "botList": "BOT_LIST",
+    "botRevoke": "BOT_REVOKE id=1",
     "bye": "BYE",
     "recordStart": "RECORD_START sid=3",
     "recordStop": "RECORD_STOP sid=3",
@@ -52,6 +55,9 @@
     "token": "TOKEN token=tok_abc123",
     "claimed": "CLAIMED user=1 name=rene discrim=1234 role=member session=ses_abc123def456",
     "ident": "IDENT user=1 name=rene discrim=1234 role=member",
+    "bot": "BOT id=1 name=musicbot discrim=1234 room=general token=bot_abc123def456",
+    "bots": "BOTS count=1",
+    "botRow": "BOT_ROW id=1 name=musicbot room=general created_ms=1690000000000 revoked=false",
     "invites": "INVITES count=1",
     "invite": "INVITE token=inv_abc123 room=gaming max_uses=2 uses=0 expires_ms=9999999999999",
     "published": "PUBLISHED name=alice sid=3 media=audio",
@@ -184,6 +190,26 @@
       "name": "rene",
       "discrim": "1234",
       "role": "member"
+    },
+    "bot": {
+      "kind": "bot",
+      "id": 1,
+      "name": "musicbot",
+      "discrim": "1234",
+      "room": "general",
+      "token": "bot_abc123def456"
+    },
+    "bots": {
+      "kind": "bots",
+      "count": 1
+    },
+    "botRow": {
+      "kind": "botRow",
+      "id": 1,
+      "name": "musicbot",
+      "room": "general",
+      "createdMs": 1690000000000,
+      "revoked": false
     },
     "invites": {
       "kind": "invites",

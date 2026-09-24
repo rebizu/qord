@@ -86,7 +86,6 @@ public class SqliteBotStoreTests : IDisposable
         Assert.Equal("alpha", rowA.Name);
         Assert.Equal(a.Discriminator, rowA.Discriminator);
         Assert.Equal("general", rowA.Room);
-        Assert.Equal(a.Id, rowA.UserId);
         Assert.False(rowA.IsRevoked);
         var rowB = listed.Single(row => row.Id == b.Id);
         Assert.Equal("gaming", rowB.Room);

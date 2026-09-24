@@ -63,6 +63,20 @@ function main(): number {
   check(Verbs.inviteList() === 'INVITE_LIST', 'inviteList builder');
   check(Verbs.inviteRevoke('inv_x') === 'INVITE_REVOKE token=inv_x', 'inviteRevoke builder');
 
+  // --- bot admin verbs (bot-api_20260924)
+  check(Verbs.botMint('musicbot', 'general') === 'BOT_MINT name=musicbot room=general', 'botMint builder');
+  check(Verbs.botList() === 'BOT_LIST', 'botList builder');
+  check(Verbs.botRevoke(1) === 'BOT_REVOKE id=1', 'botRevoke builder');
+  const botMinted = parseServerLine('BOT id=1 name=musicbot discrim=1234 room=general token=bot_abc123def456');
+  check(botMinted.kind === 'bot' && botMinted.id === 1 && botMinted.name === 'musicbot'
+    && botMinted.discrim === '1234' && botMinted.room === 'general' && botMinted.token === 'bot_abc123def456',
+    'parse BOT mint reply (token carried once)');
+  const botsHeader = parseServerLine('BOTS count=2');
+  check(botsHeader.kind === 'bots' && botsHeader.count === 2, 'parse BOTS header');
+  const botRow = parseServerLine('BOT_ROW id=1 name=musicbot room=general created_ms=1690000000000 revoked=true');
+  check(botRow.kind === 'botRow' && botRow.id === 1 && botRow.createdMs === 1690000000000 && botRow.revoked === true,
+    'parse BOT_ROW listing shape');
+
   // --- identity server events (users-invites_20260922)
   const claimed = parseServerLine('CLAIMED user=1 name=rene discrim=1234 role=member session=ses_x');
   check(claimed.kind === 'claimed' && claimed.user === 1 && claimed.name === 'rene'
@@ -209,6 +223,9 @@ function buildLine(label: string): string {
     case 'inviteMint': return Verbs.inviteMint('gaming', 2, 9999999999999);
     case 'inviteList': return Verbs.inviteList();
     case 'inviteRevoke': return Verbs.inviteRevoke('inv_abc123');
+    case 'botMint': return Verbs.botMint('musicbot', 'general');
+    case 'botList': return Verbs.botList();
+    case 'botRevoke': return Verbs.botRevoke(1);
     case 'sessionRevoke': return Verbs.sessionRevoke('ses_abc123def456');
     case 'recordStart': return Verbs.recordStart(3);
     case 'recordStop': return Verbs.recordStop(3);

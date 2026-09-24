@@ -41,6 +41,7 @@ public static class SfuApp
         app.UseWebSockets();
 
         app.MapOidcAuth(oidc, identity!);
+        app.MapBots(identity!);
         app.MapRecordings(recordings, identity!);
         app.MapClips(clips, recordings, identity!, rooms);
 
