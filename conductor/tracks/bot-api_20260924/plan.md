@@ -13,16 +13,16 @@ checkpoints, git notes). All paths repo-relative.
   path in IdentityStores/WebSocketSession to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Verbs, enforcement, HTTP, protocol (dual contract, one commit) [checkpoint: pending]
+## Phase 2: Verbs, enforcement, HTTP, protocol (dual contract, one commit) [checkpoint: f49fb04]
 
-- [ ] Task: Write failing tests — non-admin BOT_MINT ERR; mint reply
+- [x] Task: Write failing tests — non-admin BOT_MINT ERR; mint reply
   carries the token once; bot AUTH → IDENT role=bot → JOIN; second audio
   PUBLISH / video PUBLISH / MSG ERR (voice-only); chat receive works;
   HTTP POST/GET/DELETE /bots admin-gated (token once, 403 non-admin)
-- [ ] Task: Implement BOT_MINT/LIST/REVOKE verbs + MapBots HTTP +
+- [x] Task: Implement BOT_MINT/LIST/REVOKE verbs + MapBots HTTP +
   voice-only enforcement in the verb dispatch + @qord/protocol verbs/
   parse + golden fixture — TS tests green in the SAME commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Example bot + docs + gate [checkpoint: pending]
 
