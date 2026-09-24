@@ -1,0 +1,10 @@
+Task summary — bot-api Phase 1 (store + identity) [commit 59c7eae]
+
+Files: Storage/SqliteBotStore.cs (new: Mint/Resolve/List/Revoke,
+BotInfo), Storage/SqliteStore.cs (bots table: user_id/room/token_hash
+UNIQUE/revoked), Storage/IdentityStores.cs (UserRoles.Bot; IdentityStores
+gains Bots — 6-arg ctor now), SfuApp.cs (SfuHost.Bots accessor),
+Sessions/WebSocketSession.cs (AUTH bot_ branch before the invite path:
+resolve → attach identity → membership gate → OK + IDENT role=bot),
+BotStoreTests.cs (6 facts), BotAuthLoopbackTests.cs (3 facts: attach,
+revoked refuses, room scoping). Red first (missing API). dotnet 217/217.
