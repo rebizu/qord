@@ -1,0 +1,11 @@
+Task summary — inline-clips Phase 3 (gate) [checkpoint marker]
+
+Gate per spec acceptance criteria: (1) node suites — clip-player 23
+checks (scanner grammar/multiples/dedup, controller states + play/pause/
+seek/end/replay); protocol 120. (2) /c page regression on the refactored
+bundle: meta line, frame-0 paint, play advancing (counter 2/9), no
+errors. (3) Live pass: clip link posted in chat renders the collapsed
+meta card; click loads bytes and paints (160x120, screenshot); history
+replay re-renders; deleted clip shows the dead state immediately. (4)
+Battery: selftest GREEN, dotnet 205/205, protocol 120, clip-player
+GREEN, pnpm -r build clean, clips-player bundle rebuilt.
