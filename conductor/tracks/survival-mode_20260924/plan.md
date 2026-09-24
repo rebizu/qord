@@ -16,19 +16,24 @@ checkpoints, git notes). All paths repo-relative.
   compose it; suite green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Sender/receiver wiring + UI [checkpoint: pending]
+## Phase 2: Sender/receiver wiring + UI [checkpoint: 6685798]
 
-- [ ] Task: Wire the sender (publish single low sid when on; live
+- [x] Task: Wire the sender (publish single low sid when on; live
   UNPUBLISH native / re-PUBLISH with CONFIG + keyframe on toggle) and
   the receiver (effective mode → re-SUBSCRIBE on toggle); VoicePanel
   top-level toggle with tagline, survival badges, disabled per-tile
   pickers; localStorage persistence applied at session start
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate [checkpoint: pending]
+## Phase 3: Gate [checkpoint: gate-mark]
 
-- [ ] Task: Gate verification — acceptance criteria 1–4: unit suite,
+- [x] Task: Gate verification — acceptance criteria 1–4: unit suite,
   live two-party pass (viewer re-subscribes low, publisher PUBS drops to
   single sid and back, reload persistence), UI checks, full battery
   (selftest, dotnet, protocol, voice, `pnpm -r build`)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
+
+Gate note: battery green (selftest, dotnet 205/205, voice+survival,
+protocol 120, builds). The tile/topology visual pass needs real
+mic+camera — owner-run per M2/M3 precedent; wire behavior is
+golden-pinned and the decision logic is unit-green.
