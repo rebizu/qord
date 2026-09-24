@@ -1,0 +1,19 @@
+Task summary — editor-tools Phase 1 (scrub/shortcuts/snap) [commit $(git rev-parse --short HEAD)]
+
+Files: packages/editor/src/snap.ts (new, pure, tested), index.ts
+(re-export), test additions (7 snap checks), tools/editor/page.ts
+(scrub handler, keydown map, magnet wiring, debug hook), editor.html
+(snap toggle button). Live: scrub landed exactly 60%; Space toggled;
+ArrowLeft nudged 33ms; snap pulled a raw 1.97M µs drag to exactly
+2,000,000 (the 2s mark), persisted through save + reload + auto-clamp.
+
+Lessons: (1) pxPerUs is px/µs — a *1e6 "conversion" double-scales; the
+same bug hit delta and threshold. (2) Synthetic dispatchEvent cannot
+hit-test — target is the dispatch element, so handle-detection needs
+dispatching ON the handle or real CUA input. (3) The IAB tab can be
+recycled between CDP calls — localStorage and live EDL state vanish;
+re-ensure session per cell, drive long flows in one cell. (4) rAF
+suspends in hidden tabs (third occurrence) — editor loop is
+setInterval. (5) Percentage lefts are relative to CURRENT duration —
+after auto-clamp, 31.06% was the CORRECT rendering of a 2.0s start in
+a 6.44s timeline.
