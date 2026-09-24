@@ -1,0 +1,22 @@
+Task summary — bot-api Phase 3 (announcements + example bot + gate) [commit 0581fc0]
+
+Files: SfuVerbs.cs (Joined bot= flag — only rides with user=),
+RoomBroadcaster.cs (join broadcast passes bot from e.Member.User.Role),
+WebSocketSession.cs (AnnounceIdentityCorrection extracted; bot AUTH path
+now corrects the anon placeholder like ses_ AUTH — live pass caught the
+missing announcement: rooms never saw bot=1), fixture joinedBot,
+protocol line.ts (joined.bot) + tests, web voiceSession/VoicePanel/Chat
+([bot] tags), web receiver.ts (AUDIO flags branch: opus→WebCodecs,
+0→QoaDecoder→scheduleSamples), tools/bots/example.ts+cjs (synth chord,
+QOA path, --gate listener), README Bots section, AGENTS bot-api notes.
+
+Live gate: scratch SFU 8093; seed via boot CLAIM + INVITE_MINT +
+BOT_MINT; node gate 39/39 envelopes (BOT GATE GREEN); browser DOM
+`musicbot [bot]` in online list + screenshot. QOA symmetry: encode 1600
+samples → decode 1600 @16k, max err 0.0034.
+
+Traps: awaitIdent resolves ResolvedIdentity (no .kind — my check was
+wrong, not the server); fire-and-forget LEFT relay interleaves ahead of
+AUTH replies on fresh sockets (tolerant read loops in tests); pnpm -r
+build DOES typecheck test files (esbuild alone does not — union
+narrowing error only surfaced in the battery). dotnet 224/224.
