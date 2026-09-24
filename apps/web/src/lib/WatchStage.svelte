@@ -161,13 +161,18 @@
     connection.send(Verbs.watchTs(Math.round(cursorMs), playing));
   }
 
-  // Presenter heartbeat: re-announce position at most every 5s while playing.
-  setInterval(() => {
-    if (playing && isPresenter && watch && watchSync.heartbeatDue(Date.now(), lastHeartbeat)) {
-      connection.send(Verbs.watchTs(Math.round(cursorMs), true));
-      lastHeartbeat = Date.now();
-    }
-  }, 1000);
+  // Presenter heartbeat: re-announce position at most every 5s while
+  // playing. Lives in an effect so the interval is cleared on unmount —
+  // a ghost interval would keep announcing after the stage is gone.
+  $effect(() => {
+    const timer = setInterval(() => {
+      if (playing && isPresenter && watch && watchSync.heartbeatDue(Date.now(), lastHeartbeat)) {
+        connection.send(Verbs.watchTs(Math.round(cursorMs), true));
+        lastHeartbeat = Date.now();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  });
 
   function leave(): void {
     if (isPresenter && watch) connection.send(Verbs.watchStop());
