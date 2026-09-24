@@ -1,0 +1,6 @@
+Review fixes for watch-together_20260924 [commit 5add68a]
+
+Review verdict: no Critical/High. Medium fixed: presenter heartbeat
+interval leaked past unmount (ghost WATCH_TS announcer) — moved into an
+effect with cleanup. Recorded not applied: stage has no audio (parity
+with the replay player; future track). Battery re-verified green.
