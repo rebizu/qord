@@ -16,21 +16,26 @@ checkpoints, git notes). All paths repo-relative.
   golden fixture — TS tests green in the SAME commit (drift gate)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Sync math + watch stage UI [checkpoint: pending]
+## Phase 2: Sync math + watch stage UI [checkpoint: c6d5090]
 
-- [ ] Task: Write failing node tests for the sync math (@qord/protocol
+- [x] Task: Write failing node tests for the sync math (@qord/protocol
   watch.ts): expected position under playing/paused, drift threshold
   correction, presenter heartbeat cadence helper
-- [ ] Task: Implement WatchStage.svelte (stage above chat: canvas,
+- [x] Task: Implement WatchStage.svelte (stage above chat: canvas,
   play/pause/seek, follow state "controlled by X", lazy byte load on
   click, drift auto-correct, presenter heartbeat) + "watch together"
   action in the recordings panel + handover picker; wire into Chat.svelte
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate [checkpoint: pending]
+## Phase 3: Gate [checkpoint: gate-mark]
 
-- [ ] Task: Gate verification — acceptance criteria 1–4: loopback matrix,
+- [x] Task: Gate verification — acceptance criteria 1–4: loopback matrix,
   live pass (browser presenter + scripted follower observing WATCH
   relays; handover; fresh-join backfill), sync unit suite, full battery
   (selftest, dotnet, protocol, `pnpm -r build`)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
+
+Gate note: battery green (selftest, dotnet 208/208, protocol 128 incl.
+watch sync, clip-player + voice suites). Live: scripted follower observed
+WATCH_START broadcast, backfill WATCH on fresh join, presenter-disconnect
+WATCH_STOP. Tile visual pass owner-run (real devices)."
