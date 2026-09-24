@@ -1,0 +1,9 @@
+{
+  "trackId": "inline-clips_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.3 track 1/4: inline QOV clip player in chat — auto-embed cards for clip links in messages, click-to-play with public meta until clicked, shared @qord/clip-player core also powering the /c/<id> page; zero server/protocol changes",
+  "dependsOn": "vod-completion_20260923 (clips, share ids, public meta/bytes endpoints)",
+  "gate": "node suites for scanner + controller; /c page regression; live browser pass (post link → card + playback + not-found state + history replay); full battery + bundle rebuild"
+}

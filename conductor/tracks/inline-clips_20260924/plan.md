@@ -1,0 +1,37 @@
+# Plan: Inline QOV Clip Player in Chat
+
+Track: inline-clips_20260924 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Shared player core (TDD, node) [checkpoint: pending]
+
+- [ ] Task: Write failing node tests — `parseClipLinks` (absolute +
+  same-origin paths, 8-char Crockford id grammar, non-clip paths
+  rejected, multiples in order, dedup) and the clip-player controller
+  (meta fetch states loading/playable/not-found, injected fake source,
+  play/pause/seek/end-replay transitions)
+- [ ] Task: Implement `packages/clip-player` (@qord/clip-player,
+  framework-free, injected fetch/source/elements); refactor
+  tools/clips-player + npm run build:clips-player to consume it — /c
+  page endpoints and behavior unchanged; suite green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Chat embed [checkpoint: pending]
+
+- [ ] Task: Chat.svelte message list renders cards under the text line
+  for parsed clip links; collapsed card shows public meta + play;
+  click loads bytes, decodes frame 0, play/pause/seek inline; card
+  errors stay on the card and never block message rendering; live and
+  history replay paths verified
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Gate [checkpoint: pending]
+
+- [ ] Task: Gate verification — acceptance criteria 1–4: node suites
+  (scanner + controller), /c page regression against a live clip,
+  live browser pass (post link as user A → card + playback as user B;
+  deleted link → not-found card; fresh session replays the card),
+  full battery (selftest, dotnet, protocol, `pnpm -r build`) +
+  clips-player bundle rebuild
+- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
