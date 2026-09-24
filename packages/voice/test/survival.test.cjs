@@ -104,7 +104,7 @@ async function main() {
     check(survival.badge("bob", 2, "camera") === "low bw \u2014 160\xD7120", "badge delegates to adaptation when off");
   }
   {
-    const survival = new SurvivalMode();
+    const survival = new SurvivalMode(new RungOverride());
     const sids = [3, 4];
     check(JSON.stringify(survival.publishSids(sids)) === "[3,4]", "off: publish both rungs");
     survival.setActive(true);

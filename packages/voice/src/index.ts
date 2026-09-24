@@ -201,6 +201,12 @@ export class SimulcastRouter {
 
   constructor(private readonly options: { keyframeIntervalMs?: number } = {}) {}
 
+  /** Forces the very next push to be a keyframe on both rungs (survival
+   * mode's re-published native rung needs one to restart cleanly). */
+  forceKeyframe(): void {
+    this.lastKeyframeMs = Number.NEGATIVE_INFINITY;
+  }
+
   push(nowMs: number): void {
     const isKeyframe = nowMs - this.lastKeyframeMs >= (this.options.keyframeIntervalMs ?? 1000);
     if (isKeyframe) this.lastKeyframeMs = nowMs;

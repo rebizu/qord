@@ -7,7 +7,7 @@
  * and REPORTs it every 500 ms so the SFU merges it upstream.
  */
 
-import { KeyframeGate, RungOverride, RungPicker, type RungMode } from '@qord/voice';
+import { KeyframeGate, RungOverride, RungPicker, SurvivalMode, type RungMode } from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovStreamReceiver, QovStreamingDecoder, type StreamDataSource } from '@qord/qov';
@@ -63,6 +63,9 @@ export class VideoReceiver {
   /** Per-tile manual override (honest-adaptation_20260923): pinned tiles
    * suppress the loss-driven adapter until set back to 'auto'. */
   private overrides = new RungOverride();
+  /** Survival mode (survival-mode_20260924): forces the 160×120 floor over
+   * every tile while active — pins and the loss adapter are held down. */
+  private survival = new SurvivalMode(this.overrides);
   /** Viewer-side loss sim rate (fraction), applied to every sid state —
    * including ones created later by rung switches. */
   private lossSimRate = 0;
@@ -108,7 +111,7 @@ export class VideoReceiver {
     this.sids.set(sid, state);
     // The recorded subscription rung honors the tile's override: a pinned
     // tile subscribes with its rung (re-SUBSCRIBE updates server-side).
-    this.connection.send(Verbs.subscribe(sid, this.overrides.mode(this.tileKey(peer))));
+    this.connection.send(Verbs.subscribe(sid, this.survival.effectiveMode(this.tileKey(peer))));
 
     if (this.unsubscribeMedia === null) {
       this.unsubscribeMedia = this.connection.media.add((data) => this.onMedia(data));
@@ -139,6 +142,7 @@ export class VideoReceiver {
    * re-subscribes (server updates in place) and asks for a fast keyframe
    * (the SFU buckets KEYFRAMEREQ to 1/s). */
   setRungMode(peer: PeerVideo, mode: RungMode, canvas: HTMLCanvasElement): void {
+    if (this.survival.active) return; // survival owns every rung while active
     const key = this.tileKey(peer);
     this.overrides.set(key, mode);
     if (mode === 'auto') {
@@ -157,15 +161,46 @@ export class VideoReceiver {
     if (sid !== undefined) this.connection.send(Verbs.subscribe(sid, mode));
   }
 
-  /** The tile's current override mode (picker active state). */
+  /** The tile's current override mode (picker active state) — survival
+   * forces the floor over any pin while active. */
   modeFor(peer: PeerVideo): RungMode {
-    return this.overrides.mode(this.tileKey(peer));
+    return this.survival.effectiveMode(this.tileKey(peer));
+  }
+
+  /** Survival toggle (survival-mode_20260924): moves every live tile to
+   * the floor when enabled; on disable, pinned tiles return to their pin
+   * and auto tiles stay low for the loss adapter to climb again. */
+  setSurvival(on: boolean): void {
+    this.survival.setActive(on);
+    const peers = new Set([...this.sids.values()].map((state) => state.peer));
+    for (const peer of peers) {
+      const target = this.survival.effectiveMode(this.tileKey(peer));
+      if (target !== 'auto' && peer.activeRung !== target) {
+        this.switchTo(peer, target);
+      } else if (target === 'auto' && !on && peer.activeRung === 2) {
+        // Pinned 'auto' tile held at the floor: re-record 'auto' so the
+        // loss adapter owns the rung again.
+        const sid = peer.sids[2];
+        if (sid !== undefined) this.connection.send(Verbs.subscribe(sid, 'auto'));
+      }
+    }
+  }
+
+  /** Rung switch driven from inside the receiver (survival): the canvas is
+   * the one already mounted for the tile — grabbed before the swap. */
+  private switchTo(peer: PeerVideo, rung: 1 | 2): void {
+    const oldState = this.sids.get(peer.sids[peer.activeRung] ?? -1);
+    const canvas = oldState?.ctx.canvas;
+    if (!canvas) return;
+    this.switchRung(peer, rung, canvas);
+    const targetSid = peer.sids[rung];
+    if (targetSid !== undefined) this.connection.send(Verbs.keyframeReq(targetSid));
   }
 
   /** Honest tile badge: names the cause ('pinned …' / 'low bw …'), kind-
    * aware so screen tiles never wear camera numbers. */
   badgeFor(peer: PeerVideo): string {
-    return this.overrides.badge(this.tileKey(peer), peer.activeRung, peer.kind);
+    return this.survival.badge(this.tileKey(peer), peer.activeRung, peer.kind);
   }
 
   private tileKey(peer: PeerVideo): string {
@@ -357,7 +392,7 @@ export class VideoReceiver {
       // Pinned tiles keep their rung no matter the loss (visible, never
       // hidden — the badge says why the picture looks the way it does).
       if (
-        this.overrides.canAdapt(this.tileKey(state.peer))
+        this.survival.canAdapt(this.tileKey(state.peer))
         && state.rung === state.peer.activeRung
       ) {
         this.adaptRung(state, lossPercent);

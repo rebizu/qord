@@ -47,7 +47,7 @@ async function main(): Promise<number> {
 
   // --- publish topology: single low sid when on, dual when off.
   {
-    const survival = new SurvivalMode();
+    const survival = new SurvivalMode(new RungOverride());
     const sids: [number, number] = [3, 4]; // [rung1 native, rung2 low]
 
     check(JSON.stringify(survival.publishSids(sids)) === '[3,4]', 'off: publish both rungs');

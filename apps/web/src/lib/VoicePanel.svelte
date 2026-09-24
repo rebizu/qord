@@ -177,7 +177,7 @@
             {tile.kind === 'screen' ? '🖥' : '👤'} {tile.name} · rung {tile.rung} · {tile.kbps} kbps · {tile.fps} fps · {tile.lossPercent}% loss
             {#if session.rungBadge(tile.key)}<span class="cause">{session.rungBadge(tile.key)}</span>{/if}
           </span>
-          <div class="rungs" role="group" aria-label="rung override for {tile.name}">
+          <div class="rungs" role="group" aria-label="rung override for {tile.name}" class:held={voice.survival}>
             <button
               type="button"
               class:active={session.rungMode(tile.key) === 'auto'}
@@ -230,7 +230,19 @@
       {voice.participants.find((p) => p.self)?.deafened ? 'undeafen' : 'deafen'}
       <span class="kbd">Ctrl+Shift+D</span>
     </button>
+    <button
+      type="button"
+      class="survival"
+      class:active={voice.survival}
+      aria-pressed={voice.survival}
+      onclick={() => session.setSurvival(!voice.survival)}
+    >
+      survival mode {voice.survival ? 'on' : ''}
+    </button>
   </div>
+  {#if voice.survival}
+    <p class="survival-tag">keeps video alive at 64 kbps where other apps freeze</p>
+  {/if}
 
   <details class="machinery">
     <summary>settings & machinery</summary>
@@ -410,6 +422,23 @@
     display: block;
     width: 100%;
     height: auto;
+  }
+  .survival {
+    border-color: var(--fg-1);
+  }
+  .survival.active {
+    border-color: var(--danger);
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .survival-tag {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--danger);
+  }
+  .rungs.held {
+    opacity: 0.45;
+    pointer-events: none;
   }
   .tile .hud {
     position: absolute;

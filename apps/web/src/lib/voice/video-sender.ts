@@ -48,11 +48,14 @@ const RUNG2_W = 160;
 export class VideoSender {
   private router = new SimulcastRouter({ keyframeIntervalMs: 1000 });
   private ladder = new QovAdaptationController(60, 1000);
-  private rungs: RungPipeline[] = [];
+  private rungs: (RungPipeline | null)[] = [];
   private video: HTMLVideoElement | null = null;
   private stream: MediaStream | null = null;
   private rafId: number | null = null;
   private running = false;
+  /** Survival mode (survival-mode_20260924): the native rung is dropped —
+   * no encode, no announce, no packets; only the 160×120 floor flows. */
+  private survival = false;
 
   readonly stats: VideoSenderStats = { framesEncoded: 0, keyframesSent: 0, currentQuality: 60 };
 
@@ -72,7 +75,7 @@ export class VideoSender {
   }
 
   get rungInfo(): VideoRungInfo[] {
-    return this.rungs.map((r) => ({ sid: r.sid, width: r.width, height: r.height }));
+    return this.rungs.flatMap((r) => (r ? [{ sid: r.sid, width: r.width, height: r.height }] : []));
   }
 
   async start(): Promise<void> {
@@ -109,16 +112,20 @@ export class VideoSender {
       h: Math.round((Math.min(RUNG2_W, w) * h) / w),
     };
 
-    // Rung 1: native capture size; rung 2: the 160×120 floor.
+    // Rung 1: native capture size; rung 2: the 160×120 floor. Survival
+    // skips rung 1 entirely (sid 0 = never published) — the low rung is
+    // the only thing a survival sender emits.
     this.rungs = [
-      await this.openRung(this.options.sids[0], w, h),
+      this.options.sids[0] === 0 ? null : await this.openRung(this.options.sids[0], w, h),
       await this.openRung(this.options.sids[1], rung2.w, rung2.h),
     ];
 
     this.router.onFrame = (rung, _frameId, isKeyframe) => this.encodeFrame(rung, isKeyframe);
     this.router.onKeyframe = (rung, frameId) => {
+      const pipeline = this.rungs[rung - 1];
+      if (!pipeline) return;
+      if (this.survival && rung === 1) return; // sid unpublished — stay quiet
       this.stats.keyframesSent++;
-      const pipeline = this.rungs[rung - 1]!;
       this.sendHeader(pipeline); // header re-sent each keyframe (idempotent)
       this.connection.send(Verbs.keyframe(pipeline.sid, frameId));
     };
@@ -180,7 +187,9 @@ export class VideoSender {
 
   private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
     if (!this.video) return;
-    const pipeline = this.rungs[rung - 1]!;
+    const pipeline = this.rungs[rung - 1];
+    if (!pipeline) return;
+    if (this.survival && rung === 1) return; // survival: floor only
     pipeline.ctx.drawImage(this.video, 0, 0, pipeline.width, pipeline.height);
     const image = pipeline.ctx.getImageData(0, 0, pipeline.width, pipeline.height);
     const ts = Math.round(performance.now() * 1000);
@@ -192,6 +201,30 @@ export class VideoSender {
   /** Merged REPORT relayed by the SFU → adaptation ladder → rung-1 quality. */
   onReport(lossPercent: number, rttMs: number, bufferMs: number): void {
     this.ladder.onReport(lossPercent, rttMs, bufferMs, 33, 1.0);
+  }
+
+  /** Live topology switch: on drops the native rung (the sid is being
+   * unpublished by the session); off accepts the freshly published native
+   * sid, re-announces its CONFIG and forces a keyframe so subscribers
+   * resolve it immediately. */
+  setSurvival(on: boolean): void {
+    const was = this.survival;
+    this.survival = on;
+    if (was && !on) {
+      if (this.rungs[0]) {
+        this.rungs[0].headerSent = false;
+        this.sendHeader(this.rungs[0]);
+      }
+      this.router.forceKeyframe();
+    }
+  }
+
+  /** Points the native rung pipeline at a freshly published sid. */
+  retargetNative(sid: number): void {
+    const pipeline = this.rungs[0];
+    if (!pipeline) return;
+    pipeline.sid = sid;
+    this.sendHeader(pipeline);
   }
 
   async stop(): Promise<void> {

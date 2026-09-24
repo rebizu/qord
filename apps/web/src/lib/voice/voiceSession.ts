@@ -52,6 +52,9 @@ export interface VoiceState {
   videoTiles: VideoTileState[];
   cameraOn: boolean;
   screenOn: boolean;
+  /** Survival mode (survival-mode_20260924): pins subscriptions to the
+   * 160×120 floor and publishes only the low rung. Remembered. */
+  survival: boolean;
   /** Sharer-only: the last VIEWERS count for the screen publication (👁 N). */
   screenViewers: number;
   stats: {
@@ -88,6 +91,7 @@ export class VoiceSession {
     videoTiles: [],
     cameraOn: false,
     screenOn: false,
+    survival: typeof localStorage !== 'undefined' && localStorage.getItem('qord.survival') === '1',
     screenViewers: 0,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
@@ -215,11 +219,13 @@ export class VoiceSession {
     this.update({ status: 'idle', participants: [], screenViewers: 0, stats: { ...this.state.stats } });
   }
 
-  /** Publishes the two video rung sids, then starts capture + encode. */
+  /** Publishes the video rung sids (survival: low rung only — the native
+   * sid is simply not published, honest PUBS), then starts capture+encode. */
   async cameraOn(): Promise<void> {
     if (this.videoSender || !this.voiceConnection) return;
     try {
-      const rung1 = await this.publishMedia('video', 1);
+      const survival = this.state.survival;
+      const rung1 = survival ? 0 : await this.publishMedia('video', 1);
       const rung2 = await this.publishMedia('video', 2);
       this.videoSender = new VideoSender(this.voiceConnection, { sids: [rung1, rung2] });
       await this.videoSender.start();
@@ -252,7 +258,8 @@ export class VoiceSession {
   async screenShareOn(): Promise<void> {
     if (this.screenSender || !this.voiceConnection) return;
     try {
-      const rung1 = await this.publishMedia('video', 1, 'screen');
+      const survival = this.state.survival;
+      const rung1 = survival ? 0 : await this.publishMedia('video', 1, 'screen');
       const rung2 = await this.publishMedia('video', 2, 'screen');
       this.screenSender = new ScreenSender(this.voiceConnection, {
         sids: [rung1, rung2],
@@ -278,6 +285,57 @@ export class VoiceSession {
       this.voiceConnection?.send(Verbs.unpublish(sid));
     }
     this.update({ screenOn: false });
+  }
+
+  /**
+   * Survival mode toggle (survival-mode_20260924): remembered, applied to
+   * the receiver (re-subscribes tiles at the floor) and to any active
+   * publish (live topology switch — the native rung sid is unpublished on
+   * enable and re-published with a fresh CONFIG + forced keyframe on
+   * disable). Enabling mid-publish unpublishes; disabling re-publishes.
+   */
+  setSurvival(on: boolean): void {
+    const previous = this.state.survival;
+    if (previous === on) return;
+    localStorage.setItem('qord.survival', on ? '1' : '0');
+    this.update({ survival: on });
+    this.videoReceiver?.setSurvival(on);
+
+    // Send-side live switch, camera and screen independently.
+    if (this.videoSender) {
+      if (on && this.publishedVideoSids.length > 0) {
+        const native = this.publishedVideoSids[0]; // rung 1 was published first
+        this.voiceConnection?.send(Verbs.unpublish(native));
+        this.publishedVideoSids = this.publishedVideoSids.filter((s) => s !== native);
+      }
+      this.videoSender.setSurvival(on);
+      if (!on) {
+        void this.republishNative(this.videoSender);
+      }
+    }
+    if (this.screenSender) {
+      if (on && this.publishedScreenSids.length > 0) {
+        const native = this.publishedScreenSids[0];
+        this.voiceConnection?.send(Verbs.unpublish(native));
+        this.publishedScreenSids = this.publishedScreenSids.slice(1);
+      }
+      this.screenSender.setSurvival(on);
+      if (!on) {
+        void this.republishNativeScreen(this.screenSender);
+      }
+    }
+  }
+
+  /** Re-publishes a native rung sid for a live sender after survival turns
+   * off: fresh sid, fresh CONFIG, forced keyframe so subscribers resolve. */
+  private async republishNative(sender: VideoSender): Promise<void> {
+    const sid = await this.publishMedia('video', 1);
+    sender.retargetNative(sid);
+  }
+
+  private async republishNativeScreen(sender: ScreenSender): Promise<void> {
+    const sid = await this.publishMedia('video', 1, 'screen');
+    sender.retargetNative(sid);
   }
 
   /** Local screen <video> element for the sharer's own preview tile. */

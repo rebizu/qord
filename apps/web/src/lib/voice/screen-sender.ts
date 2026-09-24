@@ -46,11 +46,13 @@ interface ScreenRungPipeline {
 
 export class ScreenSender {
   private router = new SimulcastRouter({ keyframeIntervalMs: SCREEN_PRESET.keyframeIntervalMs });
-  private rungs: ScreenRungPipeline[] = [];
+  private rungs: (ScreenRungPipeline | null)[] = [];
   private video: HTMLVideoElement | null = null;
   private stream: MediaStream | null = null;
   private timerId: number | null = null;
   private running = false;
+  /** Survival mode: the native rung is dropped — low rung only. */
+  private survival = false;
 
   readonly stats: ScreenSenderStats = { framesEncoded: 0, keyframesSent: 0 };
 
@@ -99,15 +101,18 @@ export class ScreenSender {
     const w = video.videoWidth || 1280;
     const h = video.videoHeight || 720;
     const [spec1, spec2] = screenRungSpecs(w, h);
+    // Survival skips rung 1 entirely (sid 0 = never published).
     this.rungs = [
-      await this.openRung(this.options.sids[0], spec1),
+      this.options.sids[0] === 0 ? null : await this.openRung(this.options.sids[0], spec1),
       await this.openRung(this.options.sids[1], spec2),
     ];
 
     this.router.onFrame = (rung, _frameId, isKeyframe) => this.encodeFrame(rung, isKeyframe);
     this.router.onKeyframe = (rung, frameId) => {
+      const pipeline = this.rungs[rung - 1];
+      if (!pipeline) return;
+      if (this.survival && rung === 1) return; // sid unpublished — stay quiet
       this.stats.keyframesSent++;
-      const pipeline = this.rungs[rung - 1]!;
       this.sendHeader(pipeline); // header re-sent each keyframe (idempotent)
       this.connection.send(Verbs.keyframe(pipeline.sid, frameId));
     };
@@ -165,13 +170,36 @@ export class ScreenSender {
 
   private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
     if (!this.video) return;
-    const pipeline = this.rungs[rung - 1]!;
+    const pipeline = this.rungs[rung - 1];
+    if (!pipeline) return;
+    if (this.survival && rung === 1) return; // survival: low rung only
     pipeline.ctx.drawImage(this.video, 0, 0, pipeline.width, pipeline.height);
     const image = pipeline.ctx.getImageData(0, 0, pipeline.width, pipeline.height);
     const ts = Math.round(performance.now() * 1000);
     if (isKeyframe) pipeline.encoder.encodeKeyframe(image.data, ts);
     else pipeline.encoder.encodePFrame(image.data, ts);
     this.stats.framesEncoded++;
+  }
+
+  /** Live topology switch — mirrors VideoSender.setSurvival. */
+  setSurvival(on: boolean): void {
+    const was = this.survival;
+    this.survival = on;
+    if (was && !on) {
+      if (this.rungs[0]) {
+        this.rungs[0].headerSent = false;
+        this.sendHeader(this.rungs[0]);
+      }
+      this.router.forceKeyframe();
+    }
+  }
+
+  /** Points the native rung pipeline at a freshly published sid. */
+  retargetNative(sid: number): void {
+    const pipeline = this.rungs[0];
+    if (!pipeline) return;
+    pipeline.sid = sid;
+    this.sendHeader(pipeline);
   }
 
   async stop(): Promise<void> {
