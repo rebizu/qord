@@ -2494,6 +2494,35 @@
     }
   };
 
+  // packages/editor/src/snap.ts
+  function snapTo(rawUs, targets, thresholdUs) {
+    let best = rawUs;
+    let bestDist = thresholdUs;
+    for (const target of targets) {
+      const dist = Math.abs(target - rawUs);
+      if (dist < bestDist) {
+        best = target;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+  function snapTargets(segments, dragged, durationUs, playheadUs, secondStepUs = 1e6) {
+    const targets = [playheadUs, 0];
+    for (let t = stepCeil(secondStepUs); t <= durationUs + secondStepUs; t += secondStepUs) targets.push(t);
+    for (const seg of segments) {
+      if (seg === dragged) continue;
+      targets.push(seg.startUs, seg.startUs + (seg.toUs - seg.fromUs));
+    }
+    return targets;
+  }
+  function stepCeil(step) {
+    return step;
+  }
+  function snapThresholdUs(pixels, pxPerUs) {
+    return pxPerUs > 0 ? Math.round(pixels / pxPerUs) : 0;
+  }
+
   // packages/editor/src/index.ts
   function sourceKey(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
@@ -2978,6 +3007,10 @@
     timeline.appendChild(playhead);
   }
   var selectedSegment = null;
+  var snapEnabled = true;
+  function magnet(rawUs, targets, thresholdUs) {
+    return snapEnabled ? snapTo(rawUs, targets, thresholdUs) : rawUs;
+  }
   function segmentBlock(seg, edl, clock, duration, timeline) {
     const block = document.createElement("div");
     block.className = `block${seg.lane.kind === "audio" ? " audio" : ""}${seg === selectedSegment ? " selected" : ""}`;
@@ -3018,18 +3051,22 @@
       const startX = ev.clientX;
       const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
       const pxPerUs = timeline.clientWidth / duration;
+      const thresholdUs = snapEnabled ? snapThresholdUs(12, pxPerUs) : 0;
+      const targets = snapTargets(edl.segments, seg, timelineDurationUs(edl), editorClock ? editorClock.position : 0);
+      const sourceDur = () => durationsOf(editorCatalog ?? [])[seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.shareId}`];
       const move = (e) => {
-        const deltaUs = Math.round((e.clientX - startX) / pxPerUs * 1e6);
+        const deltaUs = Math.round((e.clientX - startX) / pxPerUs);
         if (mode === "move") {
-          seg.startUs = Math.max(0, before.startUs + deltaUs);
+          seg.startUs = Math.max(0, magnet(before.startUs + deltaUs, targets, thresholdUs));
         } else if (mode === "left") {
-          const next = Math.max(0, Math.min(before.fromUs + deltaUs, seg.toUs - 1));
+          const next = Math.max(0, magnet(before.fromUs + deltaUs, targets, thresholdUs));
           seg.startUs = Math.max(0, before.startUs + (next - before.fromUs));
-          seg.fromUs = next;
+          seg.fromUs = Math.min(next, seg.toUs - 1);
         } else {
-          const sourceDur = durationsOf(editorCatalog ?? [])[seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.shareId}`];
-          seg.toUs = Math.min(before.toUs + deltaUs, sourceDur ?? before.toUs);
-          if (seg.toUs <= seg.fromUs) seg.toUs = seg.fromUs + 1;
+          seg.toUs = Math.min(
+            Math.max(magnet(before.toUs + deltaUs, targets, thresholdUs), seg.fromUs + 1),
+            sourceDur() ?? before.toUs + deltaUs
+          );
         }
         apply();
       };
@@ -3157,7 +3194,66 @@
     };
     $("btn-split").onclick = () => splitSelected();
     $("btn-delete").onclick = () => deleteSelected();
+    const snapBtn = $("btn-snap");
+    snapBtn.onclick = () => {
+      snapEnabled = !snapEnabled;
+      snapBtn.classList.toggle("active", snapEnabled);
+    };
     syncToolButtons(editorClock);
+    const timelineEl = $("timeline");
+    const scrubTo = (ev) => {
+      if (!editorClock) return;
+      const rect = timelineEl.getBoundingClientRect();
+      const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+      editorClock.seek(Math.round(frac * editorClock.duration));
+    };
+    timelineEl.onpointerdown = (ev) => {
+      if (ev.target.closest(".block")) return;
+      ev.preventDefault();
+      try {
+        timelineEl.setPointerCapture(ev.pointerId);
+      } catch {
+      }
+      scrubTo(ev);
+      const move = (e) => scrubTo(e);
+      const up = () => {
+        timelineEl.removeEventListener("pointermove", move);
+        timelineEl.removeEventListener("pointerup", up);
+      };
+      timelineEl.addEventListener("pointermove", move);
+      timelineEl.addEventListener("pointerup", up);
+    };
+    window.addEventListener("keydown", (ev) => {
+      const t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (!editorClock) return;
+      switch (ev.key) {
+        case " ":
+          ev.preventDefault();
+          if (editorClock.playing) editorClock.pause();
+          else editorClock.play();
+          break;
+        case "s":
+        case "S":
+          splitSelected();
+          break;
+        case "Delete":
+        case "Backspace":
+          deleteSelected();
+          break;
+        case "ArrowLeft":
+          ev.preventDefault();
+          editorClock.seek(editorClock.position - 33e3);
+          break;
+        case "ArrowRight":
+          ev.preventDefault();
+          editorClock.seek(editorClock.position + 33e3);
+          break;
+        case "Home":
+          editorClock.seek(0);
+          break;
+      }
+    });
   }
   function wireSave(edl, token, editId) {
     $("btn-save").onclick = async () => {
@@ -3188,6 +3284,24 @@
       }, 50);
     });
   }
+  window.__qordEditor = {
+    get edl() {
+      return editorEdl;
+    },
+    get clock() {
+      return editorClock;
+    },
+    get snapEnabled() {
+      return snapEnabled;
+    },
+    get selected() {
+      return selectedSegment;
+    },
+    select(seg) {
+      selectedSegment = seg;
+      syncToolButtons(editorClock);
+    }
+  };
   main().catch((e) => {
     const box = document.createElement("div");
     box.className = "error";

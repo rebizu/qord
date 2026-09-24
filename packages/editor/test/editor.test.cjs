@@ -1,5 +1,34 @@
 "use strict";
 
+// src/snap.ts
+function snapTo(rawUs, targets, thresholdUs) {
+  let best = rawUs;
+  let bestDist = thresholdUs;
+  for (const target of targets) {
+    const dist = Math.abs(target - rawUs);
+    if (dist < bestDist) {
+      best = target;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+function snapTargets(segments, dragged, durationUs, playheadUs, secondStepUs = 1e6) {
+  const targets = [playheadUs, 0];
+  for (let t = stepCeil(secondStepUs); t <= durationUs + secondStepUs; t += secondStepUs) targets.push(t);
+  for (const seg of segments) {
+    if (seg === dragged) continue;
+    targets.push(seg.startUs, seg.startUs + (seg.toUs - seg.fromUs));
+  }
+  return targets;
+}
+function stepCeil(step) {
+  return step;
+}
+function snapThresholdUs(pixels, pxPerUs) {
+  return pxPerUs > 0 ? Math.round(pixels / pxPerUs) : 0;
+}
+
 // src/index.ts
 function sourceKey(source) {
   return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
@@ -146,6 +175,23 @@ function main() {
   const clamped = clampSegmentToSource(valid.segments[0], 4e6);
   check(clamped.toUs === 4e6 && clamped.fromUs === 0, "clamp pulls toUs back to the source length");
   check(clampSegmentToSource(valid.segments[0], 1e7).toUs === 5e6, "in-range trim untouched");
+  const targets = [0, 1e6, 2e6, 5e6];
+  check(snapTo(102e4, targets, 5e4) === 1e6, "within threshold snaps to the second mark");
+  check(snapTo(13e5, targets, 5e4) === 13e5, "outside threshold keeps the raw value");
+  check(snapTo(196e4, [1e6, 2e6], 5e4) === 2e6, "nearest target wins");
+  const segs = [
+    { startUs: 0, toUs: 2e6, fromUs: 0 },
+    { startUs: 3e6, toUs: 4e6, fromUs: 5e5 }
+  ];
+  const dragged = { startUs: 5e5, toUs: 15e5, fromUs: 25e4 };
+  const tset = snapTargets(segs, dragged, 5e6, 25e5);
+  check(tset.includes(25e5) && tset.includes(0), "targets include playhead and zero");
+  check(tset.includes(3e6) && tset.includes(5e6), "targets include neighbour edges");
+  check(
+    tset.includes(1e6) && !tset.includes(5e5) && !tset.includes(15e5),
+    "second marks included, dragged edges excluded"
+  );
+  check(snapThresholdUs(8, 990 / 5e6) === 40404, "threshold converts pixels at the zoom scale");
   console.log(failures === 0 ? "EDITOR TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }

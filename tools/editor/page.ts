@@ -22,6 +22,10 @@ import {
   EditPlaybackClock,
   EditPlaybackDirector,
   paintRects,
+  timelineDurationUs,
+  snapTo,
+  snapTargets,
+  snapThresholdUs,
   validateEdl,
   type EditDecisions,
   type EditSegment,
@@ -510,6 +514,12 @@ function renderTimeline(
 }
 
 let selectedSegment: EditSegment | null = null;
+let snapEnabled = true;
+
+/** Snap with the magnet toggle applied (raw passthrough when off). */
+function magnet(rawUs: number, targets: number[], thresholdUs: number): number {
+  return snapEnabled ? snapTo(rawUs, targets, thresholdUs) : rawUs;
+}
 
 function segmentBlock(
   seg: EditSegment,
@@ -561,19 +571,22 @@ function segmentBlock(
     const startX = ev.clientX;
     const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
     const pxPerUs = timeline.clientWidth / duration;
+    const thresholdUs = snapEnabled ? snapThresholdUs(12, pxPerUs) : 0;
+    const targets = snapTargets(edl.segments, seg, timelineDurationUs(edl), editorClock ? editorClock.position : 0);
+    const sourceDur = () => durationsOf(editorCatalog ?? [])[seg.source.kind === 'recording'
+      ? `recording:${seg.source.id}` : `clip:${(seg.source as { shareId: string }).shareId}`];
     const move = (e: PointerEvent): void => {
-      const deltaUs = Math.round(((e.clientX - startX) / pxPerUs) * 1_000_000);
+      const deltaUs = Math.round((e.clientX - startX) / pxPerUs);
       if (mode === 'move') {
-        seg.startUs = Math.max(0, before.startUs + deltaUs);
+        seg.startUs = Math.max(0, magnet(before.startUs + deltaUs, targets, thresholdUs));
       } else if (mode === 'left') {
-        const next = Math.max(0, Math.min(before.fromUs + deltaUs, seg.toUs - 1));
+        const next = Math.max(0, magnet(before.fromUs + deltaUs, targets, thresholdUs));
         seg.startUs = Math.max(0, before.startUs + (next - before.fromUs));
-        seg.fromUs = next;
+        seg.fromUs = Math.min(next, seg.toUs - 1);
       } else {
-        const sourceDur = durationsOf(editorCatalog ?? [])[seg.source.kind === 'recording'
-          ? `recording:${seg.source.id}` : `clip:${(seg.source as { shareId: string }).shareId}`];
-        seg.toUs = Math.min(before.toUs + deltaUs, sourceDur ?? before.toUs);
-        if (seg.toUs <= seg.fromUs) seg.toUs = seg.fromUs + 1;
+        seg.toUs = Math.min(
+          Math.max(magnet(before.toUs + deltaUs, targets, thresholdUs), seg.fromUs + 1),
+          sourceDur() ?? before.toUs + deltaUs);
       }
       apply();
     };
@@ -712,7 +725,53 @@ function wireTransport(): void {
   $('btn-stop').onclick = () => { editorClock?.pause(); editorClock?.seek(editorClock.position); };
   $('btn-split').onclick = () => splitSelected();
   $('btn-delete').onclick = () => deleteSelected();
+  const snapBtn = $('btn-snap');
+  snapBtn.onclick = () => {
+    snapEnabled = !snapEnabled;
+    snapBtn.classList.toggle('active', snapEnabled);
+  };
   syncToolButtons(editorClock);
+
+  // Scrub: pointer on the ruler/empty timeline seeks (blocks keep their own
+  // drag handlers).
+  const timelineEl = $('timeline');
+  const scrubTo = (ev: PointerEvent): void => {
+    if (!editorClock) return;
+    const rect = timelineEl.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+    editorClock.seek(Math.round(frac * editorClock.duration));
+  };
+  timelineEl.onpointerdown = (ev) => {
+    if ((ev.target as HTMLElement).closest('.block')) return;
+    ev.preventDefault();
+    try { timelineEl.setPointerCapture(ev.pointerId); } catch { /* synthetic/lost pointer */ }
+    scrubTo(ev);
+    const move = (e: PointerEvent): void => scrubTo(e);
+    const up = () => {
+      timelineEl.removeEventListener('pointermove', move);
+      timelineEl.removeEventListener('pointerup', up);
+    };
+    timelineEl.addEventListener('pointermove', move);
+    timelineEl.addEventListener('pointerup', up);
+  };
+
+  // Keyboard shortcuts (ignored while typing in inputs).
+  window.addEventListener('keydown', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (!editorClock) return;
+    switch (ev.key) {
+      case ' ':
+        ev.preventDefault();
+        if (editorClock.playing) editorClock.pause(); else editorClock.play();
+        break;
+      case 's': case 'S': splitSelected(); break;
+      case 'Delete': case 'Backspace': deleteSelected(); break;
+      case 'ArrowLeft': ev.preventDefault(); editorClock.seek(editorClock.position - 33_000); break;
+      case 'ArrowRight': ev.preventDefault(); editorClock.seek(editorClock.position + 33_000); break;
+      case 'Home': editorClock.seek(0); break;
+    }
+  });
 }
 
 function wireSave(edl: EditDecisions, token: string, editId: number): void {
@@ -745,6 +804,19 @@ function waitUntil(cond: () => boolean, ms: number): Promise<void> {
     }, 50);
   });
 }
+
+// Dev/debug hook (voiceSession precedent): lets a console or driver drive
+// the editor deterministically without synthetic pointer gymnastics.
+(window as unknown as { __qordEditor?: unknown }).__qordEditor = {
+  get edl() { return editorEdl; },
+  get clock() { return editorClock; },
+  get snapEnabled() { return snapEnabled; },
+  get selected() { return selectedSegment; },
+  select(seg: EditSegment | null): void {
+    selectedSegment = seg;
+    syncToolButtons(editorClock);
+  },
+};
 
 main().catch((e: unknown) => {
   const box = document.createElement('div');

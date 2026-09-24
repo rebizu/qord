@@ -8,6 +8,9 @@ import {
   segmentAt,
   segmentsActiveAt,
   clampSegmentToSource,
+  snapTo,
+  snapTargets,
+  snapThresholdUs,
   type EditDecisions,
 } from '../src/index';
 
@@ -76,9 +79,29 @@ function main(): number {
   check(clamped.toUs === 4_000_000 && clamped.fromUs === 0, 'clamp pulls toUs back to the source length');
   check(clampSegmentToSource(valid.segments[0]!, 10_000_000).toUs === 5_000_000, 'in-range trim untouched');
 
+  // --- snapping (editor-tools_20260924)
+  const targets = [0, 1_000_000, 2_000_000, 5_000_000];
+  check(snapTo(1_020_000, targets, 50_000) === 1_000_000, 'within threshold snaps to the second mark');
+  check(snapTo(1_300_000, targets, 50_000) === 1_300_000, 'outside threshold keeps the raw value');
+  check(snapTo(1_960_000, [1_000_000, 2_000_000], 50_000) === 2_000_000, 'nearest target wins');
+  const segs = [
+    { startUs: 0, toUs: 2_000_000, fromUs: 0 },
+    { startUs: 3_000_000, toUs: 4_000_000, fromUs: 500_000 },
+  ];
+  // Edges deliberately OFF the second grid so the exclusion is observable.
+  const dragged = { startUs: 500_000, toUs: 1_500_000, fromUs: 250_000 };
+  const tset = snapTargets(segs, dragged, 5_000_000, 2_500_000);
+  check(tset.includes(2_500_000) && tset.includes(0), 'targets include playhead and zero');
+  check(tset.includes(3_000_000) && tset.includes(5_000_000), 'targets include neighbour edges');
+  check(tset.includes(1_000_000) && !tset.includes(500_000) && !tset.includes(1_500_000),
+    'second marks included, dragged edges excluded');
+  check(snapThresholdUs(8, 990 / 5_000_000) === 40_404, 'threshold converts pixels at the zoom scale');
+
   console.log(failures === 0 ? 'EDITOR TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }
 
 declare const process: { exit(code?: number): never };
 process.exit(main());
+
+// --- snapping math (editor-tools_20260924 phase 1)
