@@ -1,0 +1,9 @@
+Task summary — editor-export Phase 1 (render core, TDD) [commit d6f9ac5]
+
+Files: packages/editor/src/export.ts (renderPlan: frames at fps with
+video layers lane-ordered, sourceUs mapping, fades x crossfade alpha;
+audioMixdown placements at the output rate; QOV_END_MARKER = FF 00 x9),
+index re-export, export.test.ts (13 checks). Red first (missing
+exports). Design: frames carry VIDEO layers only — audio rides
+audioMixdown; segmentsActiveAt's crossfade extension keeps the outgoing
+segment's layers alive through the blend window.
