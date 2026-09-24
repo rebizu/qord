@@ -705,9 +705,17 @@
 
   // packages/qov/src/qov-types.ts
   var QOV_FLAG_HAS_ALPHA = 1;
+  var QOV_FLAG_HAS_MOTION = 2;
+  var QOV_FLAG_HAS_INDEX = 4;
+  var QOV_FLAG_EXP_GOLOB = 8;
+  var QOV_FLAG_INTRA_REFRESH = 16;
+  var QOV_FLAG_LOSSY_MODE = 32;
+  var QOV_FLAG_DCT_ENABLED = 64;
+  var QOV_FLAG_INTRA_DCT_KF = 128;
   var QOV_VERSION_LOSSY = 3;
   var QOV_MAX_DIMENSION = 16384;
   var QOV_MAX_PIXELS = 8192 * 8192;
+  var QOV_COLORSPACE_SRGB = 0;
   var QOV_COLORSPACE_YUV420 = 16;
   var QOV_COLORSPACE_YUV422 = 17;
   var QOV_COLORSPACE_YUV444 = 18;
@@ -719,6 +727,7 @@
   var QOV_CHUNK_AUDIO = 16;
   var QOV_CHUNK_INDEX = 240;
   var QOV_CHUNK_END = 255;
+  var QOV_CHUNK_FLAG_YUV = 1;
   var QOV_CHUNK_FLAG_MOTION = 2;
   var QOV_CHUNK_FLAG_STRUCTURED = 4;
   var QOV_CHUNK_FLAG_COMPRESSED = 16;
@@ -726,6 +735,7 @@
   var QOV_CHUNK_FLAG_EXP_GOLOB = 64;
   var QOV_CHUNK_FLAG_REFRESH_BAND = 128;
   var QOV_CHUNK_FLAG_RANGE = 8;
+  var QOV_CHUNK_AUDIO_FLAG_OPUS = 1;
   var QOV_INTRA_REFRESH_BANDS = 12;
   var QOV_OP_DCT_Y = 80;
   var QOV_OP_DCT_UV = 81;
@@ -756,6 +766,14 @@
         return `UNKNOWN(0x${type.toString(16)})`;
     }
   }
+  function deriveLossyParams(quality) {
+    quality = Math.max(0, Math.min(100, quality));
+    const yQuant = Math.max(1, Math.min(64, 1 + Math.floor((100 - quality) / 8)));
+    const uvQuant = Math.max(1, Math.min(64, 2 + Math.floor((100 - quality) / 4)));
+    const temporalThresh = Math.max(0, Math.min(32, Math.floor((100 - quality) / 12)));
+    const dctQp = Math.max(0, Math.min(51, 51 - Math.floor(quality * 51 / 100)));
+    return { yQuant, uvQuant, temporalThresh, dctQp };
+  }
   function chromaPlaneDims(colorspace, width, height) {
     if (colorspace === QOV_COLORSPACE_YUV444) {
       return { w: width, h: height };
@@ -767,6 +785,94 @@
   }
 
   // packages/qov/src/lz4.ts
+  function lz4Compress(input) {
+    const inputSize = input.length;
+    if (inputSize === 0) {
+      return new Uint8Array(0);
+    }
+    const maxOutputSize = inputSize + Math.ceil(inputSize / 255) + 16;
+    const output = new Uint8Array(maxOutputSize);
+    let outPos = 0;
+    const HASH_SIZE = 1 << 16;
+    const hashTable = new Int32Array(HASH_SIZE);
+    hashTable.fill(-1);
+    const MIN_MATCH = 4;
+    const LAST_LITERALS = 5;
+    let anchor = 0;
+    let pos = 0;
+    while (pos < inputSize - LAST_LITERALS) {
+      const h = hash4(input, pos);
+      const ref = hashTable[h];
+      hashTable[h] = pos;
+      if (ref >= 0 && pos - ref < 65535 && match4(input, pos, ref)) {
+        const literalLen = pos - anchor;
+        let matchLen = 4;
+        while (pos + matchLen < inputSize - LAST_LITERALS && input[ref + matchLen] === input[pos + matchLen]) {
+          matchLen++;
+        }
+        const tokenPos = outPos++;
+        let token = 0;
+        if (literalLen >= 15) {
+          token = 15 << 4;
+          let remaining = literalLen - 15;
+          while (remaining >= 255) {
+            output[outPos++] = 255;
+            remaining -= 255;
+          }
+          output[outPos++] = remaining;
+        } else {
+          token = literalLen << 4;
+        }
+        for (let i = 0; i < literalLen; i++) {
+          output[outPos++] = input[anchor + i];
+        }
+        const offset = pos - ref;
+        output[outPos++] = offset & 255;
+        output[outPos++] = offset >> 8 & 255;
+        const matchLenMinus4 = matchLen - MIN_MATCH;
+        if (matchLenMinus4 >= 15) {
+          token |= 15;
+          let remaining = matchLenMinus4 - 15;
+          while (remaining >= 255) {
+            output[outPos++] = 255;
+            remaining -= 255;
+          }
+          output[outPos++] = remaining;
+        } else {
+          token |= matchLenMinus4;
+        }
+        output[tokenPos] = token;
+        pos += matchLen;
+        anchor = pos;
+        if (pos < inputSize - LAST_LITERALS) {
+          hashTable[hash4(input, pos - 2)] = pos - 2;
+        }
+      } else {
+        pos++;
+      }
+    }
+    const lastLiterals = inputSize - anchor;
+    if (lastLiterals > 0) {
+      if (lastLiterals >= 15) {
+        output[outPos++] = 15 << 4;
+        let remaining = lastLiterals - 15;
+        while (remaining >= 255) {
+          output[outPos++] = 255;
+          remaining -= 255;
+        }
+        output[outPos++] = remaining;
+      } else {
+        output[outPos++] = lastLiterals << 4;
+      }
+      for (let i = 0; i < lastLiterals; i++) {
+        output[outPos++] = input[anchor + i];
+      }
+    }
+    if (outPos >= inputSize * 0.8) {
+      return null;
+    }
+    return output.subarray(0, outPos);
+  }
   function lz4Decompress(input, outputSize) {
     if (!Number.isSafeInteger(outputSize) || outputSize < 0) {
       throw new Error(`lz4Decompress: invalid output size ${outputSize}`);
@@ -839,6 +945,13 @@
     }
     return output;
   }
+  function hash4(data, pos) {
+    const v = (data[pos] | data[pos + 1] << 8 | data[pos + 2] << 16 | data[pos + 3] << 24) >>> 0;
+    return v * 2654435769 >>> 16 & 65535;
+  }
+  function match4(data, pos1, pos2) {
+    return data[pos1] === data[pos2] && data[pos1 + 1] === data[pos2 + 1] && data[pos1 + 2] === data[pos2 + 2] && data[pos1 + 3] === data[pos2 + 3];
+  }
 
   // packages/qov/src/range-coder.ts
   var RC_TOP = 1 << 24;
@@ -865,6 +978,40 @@
       for (let i = 0; i < 256; i++) this.cum[i + 1] = this.cum[i] + this.freq[i];
     }
   };
+  function rangeEncode(input) {
+    const model = new RcModel();
+    const out = [];
+    let low = 0;
+    let range = 4294967295;
+    let cache = 0;
+    let cacheSize = 1;
+    const shiftLow = () => {
+      if (low % 4294967296 < 4278190080 || low >= 4294967296) {
+        const carry = Math.floor(low / 4294967296);
+        let temp = cache;
+        do {
+          out.push(temp + carry & 255);
+          temp = 255;
+        } while (--cacheSize !== 0);
+        cache = Math.floor(low / 16777216) & 255;
+      }
+      cacheSize++;
+      low = low % 4294967296 * 256 % 4294967296;
+    };
+    for (let i = 0; i < input.length; i++) {
+      const s = input[i];
+      range = Math.floor(range / model.total);
+      low += model.cum[s] * range;
+      range = range * model.freq[s];
+      while (range < RC_TOP) {
+        shiftLow();
+        range = range * 256;
+      }
+      model.update(s);
+    }
+    for (let i = 0; i < 5; i++) shiftLow();
+    return Uint8Array.from(out);
+  }
   function rangeDecode(input, rawLen) {
     const model = new RcModel();
     const out = new Uint8Array(rawLen);
@@ -893,6 +1040,19 @@
   }
 
   // packages/qov/src/color-utils.ts
+  var KR = 0.299;
+  var KG = 0.587;
+  var KB = 0.114;
+  function rgbToYuv(r, g, b) {
+    const y = Math.round(KR * r + KG * g + KB * b);
+    const u = Math.round(-0.169 * r - 0.331 * g + 0.5 * b + 128);
+    const v = Math.round(0.5 * r - 0.419 * g - 0.081 * b + 128);
+    return {
+      y: Math.max(0, Math.min(255, y)),
+      u: Math.max(0, Math.min(255, u)),
+      v: Math.max(0, Math.min(255, v))
+    };
+  }
   function yuvToRgb(y, u, v) {
     const r = Math.round(y + 1.402 * (v - 128));
     const g = Math.round(y - 0.344 * (u - 128) - 0.714 * (v - 128));
@@ -902,6 +1062,61 @@
       g: Math.max(0, Math.min(255, g)),
       b: Math.max(0, Math.min(255, b))
     };
+  }
+  function rgbaToYuv420Planes(pixels, width, height, hasAlpha) {
+    const yPlane = new Uint8Array(width * height);
+    const uvWidth = Math.ceil(width / 2);
+    const uvHeight = Math.ceil(height / 2);
+    const uPlane = new Uint8Array(uvWidth * uvHeight);
+    const vPlane = new Uint8Array(uvWidth * uvHeight);
+    const aPlane = hasAlpha ? new Uint8Array(width * height) : void 0;
+    for (let py = 0; py < height; py++) {
+      for (let px = 0; px < width; px++) {
+        const idx = (py * width + px) * 4;
+        const r = pixels[idx];
+        const g = pixels[idx + 1];
+        const b = pixels[idx + 2];
+        const a = pixels[idx + 3];
+        const yuv = rgbToYuv(r, g, b);
+        yPlane[py * width + px] = yuv.y;
+        if (aPlane) {
+          aPlane[py * width + px] = a;
+        }
+      }
+    }
+    for (let py = 0; py < uvHeight; py++) {
+      for (let px = 0; px < uvWidth; px++) {
+        let uSum = 0;
+        let vSum = 0;
+        let weightSum = 0;
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const srcX = px * 2 + dx;
+            const srcY = py * 2 + dy;
+            if (srcX < width && srcY < height) {
+              const idx = (srcY * width + srcX) * 4;
+              const r = pixels[idx];
+              const g = pixels[idx + 1];
+              const b = pixels[idx + 2];
+              const yuv = rgbToYuv(r, g, b);
+              const weight = yuv.y + 16;
+              uSum += yuv.u * weight;
+              vSum += yuv.v * weight;
+              weightSum += weight;
+            }
+          }
+        }
+        const uvIdx = py * uvWidth + px;
+        if (weightSum > 0) {
+          uPlane[uvIdx] = Math.round(uSum / weightSum);
+          vPlane[uvIdx] = Math.round(vSum / weightSum);
+        } else {
+          uPlane[uvIdx] = 128;
+          vPlane[uvIdx] = 128;
+        }
+      }
+    }
+    return { yPlane, uPlane, vPlane, aPlane };
   }
   function yuv420PlanesToRgba(yPlane, uPlane, vPlane, aPlane, width, height) {
     const pixels = new Uint8ClampedArray(width * height * 4);
@@ -923,6 +1138,55 @@
     }
     return pixels;
   }
+  function rgbaToYuv422Planes(pixels, width, height, hasAlpha) {
+    const yPlane = new Uint8Array(width * height);
+    const uvWidth = Math.ceil(width / 2);
+    const uPlane = new Uint8Array(uvWidth * height);
+    const vPlane = new Uint8Array(uvWidth * height);
+    const aPlane = hasAlpha ? new Uint8Array(width * height) : void 0;
+    for (let py = 0; py < height; py++) {
+      for (let px = 0; px < width; px++) {
+        const idx = (py * width + px) * 4;
+        const r = pixels[idx];
+        const g = pixels[idx + 1];
+        const b = pixels[idx + 2];
+        const a = pixels[idx + 3];
+        const yuv = rgbToYuv(r, g, b);
+        yPlane[py * width + px] = yuv.y;
+        if (aPlane) {
+          aPlane[py * width + px] = a;
+        }
+      }
+      for (let px = 0; px < uvWidth; px++) {
+        let uSum = 0;
+        let vSum = 0;
+        let weightSum = 0;
+        for (let dx = 0; dx < 2; dx++) {
+          const srcX = px * 2 + dx;
+          if (srcX < width) {
+            const idx = (py * width + srcX) * 4;
+            const r = pixels[idx];
+            const g = pixels[idx + 1];
+            const b = pixels[idx + 2];
+            const yuv = rgbToYuv(r, g, b);
+            const weight = yuv.y + 16;
+            uSum += yuv.u * weight;
+            vSum += yuv.v * weight;
+            weightSum += weight;
+          }
+        }
+        const uvIdx = py * uvWidth + px;
+        if (weightSum > 0) {
+          uPlane[uvIdx] = Math.round(uSum / weightSum);
+          vPlane[uvIdx] = Math.round(vSum / weightSum);
+        } else {
+          uPlane[uvIdx] = 128;
+          vPlane[uvIdx] = 128;
+        }
+      }
+    }
+    return { yPlane, uPlane, vPlane, aPlane };
+  }
   function yuv422PlanesToRgba(yPlane, uPlane, vPlane, aPlane, width, height) {
     const pixels = new Uint8ClampedArray(width * height * 4);
     const uvWidth = Math.ceil(width / 2);
@@ -942,6 +1206,28 @@
       }
     }
     return pixels;
+  }
+  function rgbaToYuv444Planes(pixels, width, height, hasAlpha) {
+    const size = width * height;
+    const yPlane = new Uint8Array(size);
+    const uPlane = new Uint8Array(size);
+    const vPlane = new Uint8Array(size);
+    const aPlane = hasAlpha ? new Uint8Array(size) : void 0;
+    for (let i = 0; i < size; i++) {
+      const idx = i * 4;
+      const r = pixels[idx];
+      const g = pixels[idx + 1];
+      const b = pixels[idx + 2];
+      const a = pixels[idx + 3];
+      const yuv = rgbToYuv(r, g, b);
+      yPlane[i] = yuv.y;
+      uPlane[i] = yuv.u;
+      vPlane[i] = yuv.v;
+      if (aPlane) {
+        aPlane[i] = a;
+      }
+    }
+    return { yPlane, uPlane, vPlane, aPlane };
   }
   function yuv444PlanesToRgba(yPlane, uPlane, vPlane, aPlane, width, height) {
     const size = width * height;
@@ -1168,6 +1454,21 @@
     }
   }
   var C0 = 1 / Math.sqrt(2);
+  function forwardDCT(block, out) {
+    for (let v = 0; v < 8; v++) {
+      const Cv = v === 0 ? C0 : 1;
+      for (let u = 0; u < 8; u++) {
+        const Cu = u === 0 ? C0 : 1;
+        let sum = 0;
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            sum += block[y * 8 + x] * COS_TABLE[x][u] * COS_TABLE[y][v];
+          }
+        }
+        out[v * 8 + u] = 0.25 * Cu * Cv * sum;
+      }
+    }
+  }
   function inverseDCTRaw(coeffs, out) {
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
@@ -1185,6 +1486,36 @@
   }
 
   // packages/qov/src/exp-golomb.ts
+  var BitWriter = class {
+    bytes = [];
+    acc = 0;
+    nbits = 0;
+    bit(b) {
+      this.acc = (this.acc << 1 | b) & 255;
+      if (++this.nbits === 8) {
+        this.bytes.push(this.acc);
+        this.acc = 0;
+        this.nbits = 0;
+      }
+    }
+    put(v, n) {
+      for (let i = n - 1; i >= 0; i--) this.bit(v >>> i & 1);
+    }
+    ue(v) {
+      const x = v + 1;
+      let n = 0;
+      while (Math.floor(x / 2 ** (n + 1)) !== 0) n++;
+      for (let i = 0; i < n; i++) this.bit(0);
+      this.put(x, n + 1);
+    }
+    se(v) {
+      this.ue(v <= 0 ? -2 * v : 2 * v - 1);
+    }
+    flush() {
+      while (this.nbits !== 0) this.bit(0);
+      return this.bytes;
+    }
+  };
   var BitReader = class {
     constructor(readU8) {
       this.readU8 = readU8;
@@ -1435,6 +1766,8 @@
   }
 
   // packages/qov/src/motion.ts
+  var BLOCK_SIZE = 16;
+  var MAX_VECTOR = 127;
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
@@ -1442,6 +1775,165 @@
     if (colorspace === QOV_COLORSPACE_YUV420 || colorspace === QOV_COLORSPACE_YUVA420) return { sx: 2, sy: 2, shx: 1, shy: 1 };
     if (colorspace === QOV_COLORSPACE_YUV422) return { sx: 2, sy: 1, shx: 1, shy: 0 };
     return { sx: 1, sy: 1, shx: 0, shy: 0 };
+  }
+  function sadAt(curr, prev, w, h, bx, by, bw, bh, dx, dy) {
+    const pts = [[0, 0], [bw - 1, 0], [0, bh - 1], [bw - 1, bh - 1], [bw >> 1, bh >> 1]];
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const px = clamp(bx + pts[i][0], 0, w - 1);
+      const py = clamp(by + pts[i][1], 0, h - 1);
+      const sx = clamp(bx + pts[i][0] + dx, 0, w - 1);
+      const sy = clamp(by + pts[i][1] + dy, 0, h - 1);
+      sum += Math.abs(curr[py * w + px] - prev[sy * w + sx]);
+    }
+    return sum;
+  }
+  function blockHash(plane, w, bx, by, bw, bh) {
+    const pts = [[0, 0], [bw - 1, 0], [0, bh - 1], [bw - 1, bh - 1], [bw >> 1, bh >> 1]];
+    let key = 0;
+    for (let i = 0; i < pts.length; i++) {
+      key = key * 31 + plane[(by + pts[i][1]) * w + (bx + pts[i][0])] | 0;
+    }
+    return key;
+  }
+  function sadFullAt(curr, prev, w, h, bx, by, bw, bh, u, v) {
+    const fx = u >> 1, fy = v >> 1;
+    const hx = u & 1, hy = v & 1;
+    let sum = 0;
+    for (let y = 0; y < bh; y++) {
+      const baseY = by + y + fy;
+      const sy0 = clamp(baseY, 0, h - 1);
+      const sy1 = clamp(baseY + 1, 0, h - 1);
+      for (let x = 0; x < bw; x++) {
+        const baseX = bx + x + fx;
+        const sx0 = clamp(baseX, 0, w - 1);
+        const sx1 = clamp(baseX + 1, 0, w - 1);
+        const a = prev[sy0 * w + sx0];
+        let s;
+        if (hx === 0 && hy === 0) {
+          s = a;
+        } else if (hx === 0) {
+          s = a + prev[sy1 * w + sx0] + 1 >> 1;
+        } else if (hy === 0) {
+          s = a + prev[sy0 * w + sx1] + 1 >> 1;
+        } else {
+          s = a + prev[sy0 * w + sx1] + prev[sy1 * w + sx0] + prev[sy1 * w + sx1] + 2 >> 2;
+        }
+        const d = curr[(by + y) * w + (bx + x)] - s;
+        sum += d < 0 ? -d : d;
+      }
+    }
+    return sum;
+  }
+  function estimateMotion(curr, prev, w, h, opts) {
+    const gridW = Math.ceil(w / BLOCK_SIZE);
+    const gridH = Math.ceil(h / BLOCK_SIZE);
+    const vx = new Int8Array(gridW * gridH);
+    const vy = new Int8Array(gridW * gridH);
+    const table = /* @__PURE__ */ new Map();
+    for (let gbY = 0; gbY < gridH; gbY++) {
+      for (let gbX = 0; gbX < gridW; gbX++) {
+        const bw = Math.min(BLOCK_SIZE, w - gbX * BLOCK_SIZE);
+        const bh = Math.min(BLOCK_SIZE, h - gbY * BLOCK_SIZE);
+        const key = blockHash(prev, w, gbX * BLOCK_SIZE, gbY * BLOCK_SIZE, bw, bh);
+        const list = table.get(key);
+        if (list) list.push(gbY * gridW + gbX);
+        else table.set(key, [gbY * gridW + gbX]);
+      }
+    }
+    let moved = 0;
+    for (let gbY = 0; gbY < gridH; gbY++) {
+      for (let gbX = 0; gbX < gridW; gbX++) {
+        const bx = gbX * BLOCK_SIZE, by = gbY * BLOCK_SIZE;
+        const bw = Math.min(BLOCK_SIZE, w - bx);
+        const bh = Math.min(BLOCK_SIZE, h - by);
+        const sad0 = sadAt(curr, prev, w, h, bx, by, bw, bh, 0, 0);
+        if (sad0 <= opts.sadSkipThreshold) continue;
+        let bestVx = 0, bestVy = 0, bestSad = sad0;
+        const key = blockHash(curr, w, bx, by, bw, bh);
+        const candidates = table.get(key);
+        if (candidates) {
+          for (const cand of candidates) {
+            const cx = cand % gridW, cy = Math.floor(cand / gridW);
+            const dx = cx * BLOCK_SIZE - bx, dy = cy * BLOCK_SIZE - by;
+            if (Math.abs(dx) > MAX_VECTOR || Math.abs(dy) > MAX_VECTOR) continue;
+            const s = sadAt(curr, prev, w, h, bx, by, bw, bh, dx, dy);
+            if (s < bestSad) {
+              bestSad = s;
+              bestVx = dx;
+              bestVy = dy;
+            }
+          }
+        }
+        if (opts.useDiamond && bestSad > opts.sadSkipThreshold) {
+          const baseX = bestVx, baseY = bestVy;
+          for (let r = 4; r >= 2; r -= 2) {
+            for (let dy = -r; dy <= r; dy++) {
+              for (let dx = -r; dx <= r; dx++) {
+                if (Math.abs(dx) + Math.abs(dy) > r) continue;
+                const nvx = baseX + dx, nvy = baseY + dy;
+                if (nvx === bestVx && nvy === bestVy) continue;
+                if (Math.abs(nvx) > MAX_VECTOR || Math.abs(nvy) > MAX_VECTOR) continue;
+                const s = sadAt(curr, prev, w, h, bx, by, bw, bh, nvx, nvy);
+                if (s < bestSad) {
+                  bestSad = s;
+                  bestVx = nvx;
+                  bestVy = nvy;
+                }
+              }
+            }
+          }
+        }
+        if (opts.halfPel) {
+          const cu = clamp(bestVx * 2, -127, 127);
+          const cv = clamp(bestVy * 2, -127, 127);
+          let bestU = cu, bestV = cv;
+          let bestFull = sadFullAt(curr, prev, w, h, bx, by, bw, bh, cu, cv);
+          const s00 = sadFullAt(curr, prev, w, h, bx, by, bw, bh, 0, 0);
+          if (s00 < bestFull) {
+            bestFull = s00;
+            bestU = 0;
+            bestV = 0;
+          }
+          for (let hv = -1; hv <= 1; hv++) {
+            for (let hu = -1; hu <= 1; hu++) {
+              if (hu === 0 && hv === 0) continue;
+              const u = cu + hu, v = cv + hv;
+              if (u < -127 || u > 127 || v < -127 || v > 127) continue;
+              const s = sadFullAt(curr, prev, w, h, bx, by, bw, bh, u, v);
+              if (s < bestFull) {
+                bestFull = s;
+                bestU = u;
+                bestV = v;
+              }
+            }
+          }
+          bestVx = bestU;
+          bestVy = bestV;
+        }
+        if (bestVx !== 0 || bestVy !== 0) {
+          vx[gbY * gridW + gbX] = bestVx;
+          vy[gbY * gridW + gbX] = bestVy;
+          moved++;
+        }
+      }
+    }
+    if (moved < opts.minMovedBlocks) return null;
+    return { blockSize: BLOCK_SIZE, gridW, gridH, vx, vy, halfPel: opts.halfPel };
+  }
+  function writeMvBlock(mv, writeU8, writeU16) {
+    const id = mv.blockSize === 8 ? 0 : mv.blockSize === 32 ? 2 : mv.halfPel ? 3 : 1;
+    writeU8(id);
+    let last = 0;
+    for (let i = 0; i < mv.vx.length; i++) {
+      if (mv.vx[i] !== 0 || mv.vy[i] !== 0) last = i;
+    }
+    const count = last + 1;
+    writeU16(count);
+    for (let i = 0; i < count; i++) {
+      writeU8(mv.vx[i] & 255);
+      writeU8(mv.vy[i] & 255);
+    }
   }
   function parseMvBlock(readU8, width, height) {
     const id = readU8();
@@ -1654,6 +2146,116 @@
       return table[quantized];
     }
   };
+  var QoaEncoder = class {
+    constructor(channels, samplerate) {
+      this.channels = channels;
+      this.samplerate = samplerate;
+      this.lms = [];
+      for (let c = 0; c < channels; c++) {
+        this.lms.push(createLms());
+      }
+      for (let c = 0; c < channels; c++) {
+        this.lms[c].weights[0] = 0;
+        this.lms[c].weights[1] = 0;
+        this.lms[c].weights[2] = -(1 << 13);
+        this.lms[c].weights[3] = 1 << 14;
+      }
+    }
+    channels;
+    samplerate;
+    lms;
+    encodeFrame(samples) {
+      const channels = this.channels;
+      const samplesCount = samples.length / channels;
+      const frameSamples = samplesCount;
+      const slicesPerChannel = Math.ceil(samplesCount / QOA_SLICE_LEN);
+      const frameSize = 8 + channels * 16 + slicesPerChannel * 8 * channels;
+      const buffer = new Uint8Array(frameSize);
+      const view = new DataView(buffer.buffer);
+      let p = 0;
+      view.setUint8(p++, channels);
+      view.setUint8(p++, this.samplerate >> 16 & 255);
+      view.setUint16(p, this.samplerate & 65535);
+      p += 2;
+      view.setUint16(p, frameSamples);
+      p += 2;
+      view.setUint16(p, frameSize);
+      p += 2;
+      for (let c = 0; c < channels; c++) {
+        const lms = this.lms[c];
+        for (let i = 0; i < 4; i++) {
+          view.setInt16(p, lms.history[i]);
+          p += 2;
+        }
+        for (let i = 0; i < 4; i++) {
+          view.setInt16(p, lms.weights[i]);
+          p += 2;
+        }
+      }
+      for (let sampleIdx = 0; sampleIdx < samplesCount; sampleIdx += QOA_SLICE_LEN) {
+        for (let c = 0; c < channels; c++) {
+          const sliceStart = sampleIdx;
+          const sliceLen = Math.min(QOA_SLICE_LEN, samplesCount - sliceStart);
+          let bestError = -1n;
+          let bestSlice = 0n;
+          let bestLmsHistory = new Int16Array(4);
+          let bestLmsWeights = new Int16Array(4);
+          const lms = this.lms[c];
+          for (let sf = 0; sf < 16; sf++) {
+            const history2 = new Int16Array(lms.history);
+            const weights = new Int16Array(lms.weights);
+            let currentError = 0n;
+            let currentSlice = BigInt(sf) << 60n;
+            for (let i = 0; i < sliceLen; i++) {
+              const sIdx = (sliceStart + i) * channels + c;
+              const sample = Math.max(-32768, Math.min(32767, Math.round(samples[sIdx] * 32768)));
+              let prediction = 0;
+              for (let k = 0; k < 4; k++) prediction += weights[k] * history2[k];
+              prediction >>= 13;
+              const residual = sample - prediction;
+              let bestDiff = 2147483647;
+              let bestQ = 0;
+              const table = QOA_DEQUANT_TAB[sf];
+              for (let q = 0; q < 8; q++) {
+                const deq = table[q];
+                const diff = Math.abs(residual - deq);
+                if (diff < bestDiff) {
+                  bestDiff = diff;
+                  bestQ = q;
+                }
+              }
+              const quantized = bestQ;
+              const dequantized = table[bestQ];
+              const reconstructed = Math.max(-32768, Math.min(32767, prediction + dequantized));
+              const err = sample - reconstructed;
+              currentError += BigInt(err * err);
+              currentSlice |= BigInt(quantized) << BigInt((19 - i) * 3);
+              const delta = dequantized >> 4;
+              for (let k = 0; k < 4; k++) {
+                weights[k] += history2[k] < 0 ? -delta : delta;
+              }
+              history2[0] = history2[1];
+              history2[1] = history2[2];
+              history2[2] = history2[3];
+              history2[3] = reconstructed;
+            }
+            if (bestError === -1n || currentError < bestError) {
+              bestError = currentError;
+              bestSlice = currentSlice;
+              bestLmsHistory = bestLmsHistory.length === 0 ? new Int16Array(4) : bestLmsHistory;
+              bestLmsHistory = new Int16Array(history2);
+              bestLmsWeights = new Int16Array(weights);
+            }
+          }
+          this.lms[c].history = bestLmsHistory;
+          this.lms[c].weights = bestLmsWeights;
+          view.setBigUint64(p, bestSlice);
+          p += 8;
+        }
+      }
+      return buffer;
+    }
+  };
   var QOA_DEQUANT_TAB = [
     [1, -1, 3, -3, 5, -5, 7, -7],
     [5, -5, 18, -18, 32, -32, 49, -49],
@@ -1672,6 +2274,1313 @@
     [1286, -1286, 4288, -4288, 7718, -7718, 12005, -12005],
     [1536, -1536, 5120, -5120, 9216, -9216, 14336, -14336]
   ];
+
+  // packages/qov/src/qov-encoder.ts
+  var GrowableBuffer = class {
+    chunks = [];
+    currentChunk;
+    currentPos = 0;
+    totalSize = 0;
+    chunkSize;
+    constructor(initialChunkSize = 1024 * 1024) {
+      this.chunkSize = initialChunkSize;
+      this.currentChunk = new Uint8Array(this.chunkSize);
+    }
+    writeByte(v) {
+      if (this.currentPos >= this.currentChunk.length) {
+        this.chunks.push(this.currentChunk);
+        this.currentChunk = new Uint8Array(this.chunkSize);
+        this.currentPos = 0;
+      }
+      this.currentChunk[this.currentPos++] = v & 255;
+      this.totalSize++;
+    }
+    writeU16(v) {
+      this.writeByte(v >> 8 & 255);
+      this.writeByte(v & 255);
+    }
+    writeU32(v) {
+      this.writeByte(v >> 24 & 255);
+      this.writeByte(v >> 16 & 255);
+      this.writeByte(v >> 8 & 255);
+      this.writeByte(v & 255);
+    }
+    getSize() {
+      return this.totalSize;
+    }
+    // Set byte at position (for patching header)
+    setByte(pos, v) {
+      let offset = 0;
+      for (const chunk of this.chunks) {
+        if (pos < offset + chunk.length) {
+          chunk[pos - offset] = v & 255;
+          return;
+        }
+        offset += chunk.length;
+      }
+      if (pos < this.totalSize) {
+        this.currentChunk[pos - offset] = v & 255;
+      }
+    }
+    toUint8Array() {
+      const result = new Uint8Array(this.totalSize);
+      let offset = 0;
+      for (const chunk of this.chunks) {
+        result.set(chunk, offset);
+        offset += chunk.length;
+      }
+      result.set(this.currentChunk.subarray(0, this.currentPos), offset);
+      return result;
+    }
+    // Bytes from pos to the end, copied in O(tail) not O(buffer) (streaming hook)
+    sliceFrom(pos) {
+      const out = new Uint8Array(this.totalSize - pos);
+      let outPos = 0;
+      let offset = 0;
+      const scan = (buf, len) => {
+        const start = Math.max(pos, offset);
+        const end = offset + len;
+        if (end > start) {
+          out.set(buf.subarray(start - offset, end - offset), outPos);
+          outPos += end - start;
+        }
+        offset = end;
+      };
+      for (const chunk of this.chunks) scan(chunk, chunk.length);
+      scan(this.currentChunk, this.currentPos);
+      return out;
+    }
+    // First `len` bytes, copied in O(len) no matter how much the buffer holds
+    copyHead(len) {
+      const out = new Uint8Array(Math.min(len, this.totalSize));
+      let filled = 0;
+      const scan = (buf, avail) => {
+        if (filled >= out.length) return;
+        const take = Math.min(out.length - filled, avail);
+        out.set(buf.subarray(0, take), filled);
+        filled += take;
+      };
+      for (const chunk of this.chunks) scan(chunk, chunk.length);
+      if (filled < out.length) scan(this.currentChunk, this.currentPos);
+      return out;
+    }
+  };
+  var QovEncoder = class {
+    header;
+    buffer;
+    compressionEnabled;
+    // Temporary buffer for frame encoding before compression
+    frameBuffer = null;
+    // RGB mode state
+    rgbIndex = new Array(64);
+    prevPixel = { r: 0, g: 0, b: 0, a: 255 };
+    // Reference frames
+    prevFrame = null;
+    prevYPlane = null;
+    prevUPlane = null;
+    prevVPlane = null;
+    prevAPlane = null;
+    keyframes = [];
+    frameCount = 0;
+    isYuvMode = false;
+    hasAlpha = false;
+    // Lossy mode parameters
+    lossyMode = false;
+    quality = 0;
+    /** header dctQp: the per-block qp_delta is written relative to this */
+    dctQpBase = 0;
+    lossyParams = null;
+    motionEnabled = false;
+    intraDctKeyframes = false;
+    intraRefresh = false;
+    expGolomb = false;
+    structuredPFrames = false;
+    qoaEncoder = null;
+    constructor(width, height, frameRateNum = 30, frameRateDen = 1, flags = QOV_FLAG_HAS_INDEX, colorspace = QOV_COLORSPACE_SRGB, compressionEnabled = true, quality, customParams, audioChannels = 0, audioRate = 0, rangeCoding = false, structuredPFrames = false) {
+      this.rangeCoding = rangeCoding;
+      this.structuredPFrames = structuredPFrames;
+      this.lossyMode = quality !== void 0 && quality < 100 || customParams !== void 0;
+      this.quality = quality ?? 0;
+      this.lossyParams = customParams ?? deriveLossyParams(this.quality);
+      this.dctQpBase = this.lossyParams.dctQp;
+      if (this.lossyMode) {
+        flags |= QOV_FLAG_LOSSY_MODE;
+        flags |= QOV_FLAG_DCT_ENABLED;
+      } else {
+        flags &= ~QOV_FLAG_INTRA_REFRESH;
+      }
+      this.header = {
+        magic: "qovf",
+        // v3.10: version 3 is the only produced version; lossless streams are v3
+        // files with quality 0 and LOSSY_MODE off (v1/v2 are deprecated)
+        version: QOV_VERSION_LOSSY,
+        flags,
+        width,
+        height,
+        frameRateNum,
+        frameRateDen,
+        totalFrames: 0,
+        audioChannels,
+        audioRate,
+        colorspace,
+        quality: this.lossyMode ? this.quality : void 0,
+        yQuantBase: this.lossyParams?.yQuant,
+        uvQuantBase: this.lossyParams?.uvQuant,
+        temporalThresh: this.lossyParams?.temporalThresh,
+        dctQpBase: this.lossyParams?.dctQp
+      };
+      if (audioChannels > 0 && audioRate > 0) {
+        this.qoaEncoder = new QoaEncoder(audioChannels, audioRate);
+      }
+      this.compressionEnabled = compressionEnabled;
+      this.isYuvMode = colorspace >= 16 && colorspace <= 19;
+      this.hasAlpha = (flags & QOV_FLAG_HAS_ALPHA) !== 0 || colorspace === QOV_COLORSPACE_YUVA420;
+      this.motionEnabled = (flags & QOV_FLAG_HAS_MOTION) !== 0;
+      this.intraDctKeyframes = (flags & QOV_FLAG_INTRA_DCT_KF) !== 0;
+      this.intraRefresh = (flags & QOV_FLAG_INTRA_REFRESH) !== 0;
+      this.expGolomb = (flags & QOV_FLAG_EXP_GOLOB) !== 0;
+      console.log(`[Encoder] Created with colorspace: 0x${colorspace.toString(16)}, YUV mode: ${this.isYuvMode}, hasAlpha: ${this.hasAlpha}, compression: ${compressionEnabled}, lossy: ${this.lossyMode}, quality: ${this.quality}`);
+      const pixelsPerFrame = width * height;
+      const estimatedBytesPerFrame = Math.max(pixelsPerFrame / 4, 1e4);
+      this.buffer = new GrowableBuffer(Math.max(estimatedBytesPerFrame * 10, 1024 * 1024));
+      if (compressionEnabled) {
+        this.frameBuffer = new GrowableBuffer(Math.max(estimatedBytesPerFrame * 2, 256 * 1024));
+      }
+      this.resetRgbIndex();
+    }
+    resetRgbIndex() {
+      for (let i = 0; i < 64; i++) {
+        this.rgbIndex[i] = { r: 0, g: 0, b: 0, a: 0 };
+      }
+      this.prevPixel = { r: 0, g: 0, b: 0, a: 255 };
+    }
+    // Current write target (main buffer or frame buffer for compression)
+    activeBuffer = null;
+    getWriteBuffer() {
+      return this.activeBuffer || this.buffer;
+    }
+    writeU8(v) {
+      this.getWriteBuffer().writeByte(v);
+    }
+    writeU16(v) {
+      this.getWriteBuffer().writeU16(v);
+    }
+    writeU32(v) {
+      this.getWriteBuffer().writeU32(v);
+    }
+    // Start encoding frame data to temporary buffer (for compression)
+    startFrameData() {
+      if (this.compressionEnabled && this.frameBuffer) {
+        this.frameBuffer = new GrowableBuffer(256 * 1024);
+        this.activeBuffer = this.frameBuffer;
+      }
+    }
+    // Finish frame data and write compressed/uncompressed chunk to main buffer
+    finishFrameData(chunkType, baseFlags, timestamp) {
+      if (!this.compressionEnabled || !this.frameBuffer) {
+        return;
+      }
+      const chunkStart = this.buffer.getSize();
+      const frameData = this.frameBuffer.toUint8Array();
+      const uncompressedSize = frameData.length;
+      this.activeBuffer = null;
+      if (this.rangeCoding && (baseFlags & QOV_CHUNK_FLAG_DCT_BLOCKS) !== 0) {
+        const rc = rangeEncode(frameData);
+        const chunkFlags = (baseFlags | QOV_CHUNK_FLAG_RANGE) & ~QOV_CHUNK_FLAG_COMPRESSED;
+        const chunkSize = rc.length + 4;
+        this.buffer.writeByte(chunkType);
+        this.buffer.writeByte(chunkFlags);
+        this.buffer.writeU32(chunkSize);
+        this.buffer.writeU32(timestamp);
+        this.buffer.writeU32(uncompressedSize);
+        for (let i = 0; i < rc.length; i++) this.buffer.writeByte(rc[i]);
+        this.emitChunk(chunkStart);
+        return;
+      }
+      const compressed = lz4Compress(frameData);
+      if (compressed) {
+        const chunkFlags = baseFlags | QOV_CHUNK_FLAG_COMPRESSED;
+        const chunkSize = compressed.length + 4;
+        this.buffer.writeByte(chunkType);
+        this.buffer.writeByte(chunkFlags);
+        this.buffer.writeU32(chunkSize);
+        this.buffer.writeU32(timestamp);
+        this.buffer.writeU32(uncompressedSize);
+        for (let i = 0; i < compressed.length; i++) {
+          this.buffer.writeByte(compressed[i]);
+        }
+        this.emitChunk(chunkStart);
+      } else {
+        const chunkFlags = baseFlags;
+        const chunkSize = uncompressedSize;
+        this.buffer.writeByte(chunkType);
+        this.buffer.writeByte(chunkFlags);
+        this.buffer.writeU32(chunkSize);
+        this.buffer.writeU32(timestamp);
+        for (let i = 0; i < frameData.length; i++) {
+          this.buffer.writeByte(frameData[i]);
+        }
+        this.emitChunk(chunkStart);
+      }
+    }
+    colorHash(c) {
+      return (c.r * 3 + c.g * 5 + c.b * 7 + c.a * 11) % 64;
+    }
+    writeHeader() {
+      this.writeU8(113);
+      this.writeU8(111);
+      this.writeU8(118);
+      this.writeU8(102);
+      this.writeU8(this.header.version);
+      this.writeU8(this.header.flags);
+      this.writeU16(this.header.width);
+      this.writeU16(this.header.height);
+      this.writeU16(this.header.frameRateNum);
+      this.writeU16(this.header.frameRateDen);
+      this.writeU32(0);
+      this.writeU8(this.header.audioChannels);
+      this.writeU8(this.header.audioRate >> 16 & 255);
+      this.writeU8(this.header.audioRate >> 8 & 255);
+      this.writeU8(this.header.audioRate & 255);
+      this.writeU8(this.header.colorspace);
+      this.writeU8(this.lossyMode ? this.quality : 0);
+      if (this.header.version === QOV_VERSION_LOSSY) {
+        this.writeU8(this.lossyParams?.yQuant ?? 0);
+        this.writeU8(this.lossyParams?.uvQuant ?? 0);
+        this.writeU8(this.lossyParams?.temporalThresh ?? 0);
+        this.writeU8(this.lossyParams?.dctQp ?? 0);
+        this.writeU32(0);
+      }
+    }
+    // Quantize a plane value for lossy encoding
+    quantizePlaneValue(value, quantStep) {
+      if (quantStep <= 1) return value;
+      return Math.max(0, Math.min(255, Math.round(value / quantStep) * quantStep));
+    }
+    // Quantize a YUV plane for lossy encoding
+    quantizePlane(plane, quantStep) {
+      if (!this.lossyMode || quantStep <= 1) return plane;
+      const result = new Uint8Array(plane.length);
+      for (let i = 0; i < plane.length; i++) {
+        result[i] = this.quantizePlaneValue(plane[i], quantStep);
+      }
+      return result;
+    }
+    // Check if two pixel values are similar within threshold (for lossy temporal encoding)
+    valuesAreSimilar(a, b, threshold) {
+      return Math.abs(a - b) <= threshold;
+    }
+    // Check if two pixels are similar within threshold (for lossy P-frames)
+    pixelsAreSimilar(c, ref, threshold) {
+      return this.valuesAreSimilar(c.r, ref.r, threshold) && this.valuesAreSimilar(c.g, ref.g, threshold) && this.valuesAreSimilar(c.b, ref.b, threshold) && this.valuesAreSimilar(c.a, ref.a, Math.floor(threshold / 2));
+    }
+    // Quantize RGBA pixel for lossy encoding (perceptual quantization via YUV)
+    quantizePixel(c) {
+      if (!this.lossyMode || !this.lossyParams) return c;
+      const yQuant = this.lossyParams.yQuant;
+      const uvQuant = this.lossyParams.uvQuant;
+      let y = Math.floor((66 * c.r + 129 * c.g + 25 * c.b + 128) / 256);
+      let cb = Math.floor((-38 * c.r - 74 * c.g + 112 * c.b + 128) / 256);
+      let cr = Math.floor((112 * c.r - 94 * c.g - 18 * c.b + 128) / 256);
+      y = 16 + y;
+      cb = 128 + cb;
+      cr = 128 + cr;
+      y = Math.round(y / yQuant) * yQuant;
+      cb = Math.round(cb / uvQuant) * uvQuant;
+      cr = Math.round(cr / uvQuant) * uvQuant;
+      const cy = y - 16;
+      const d = cb - 128;
+      const e = cr - 128;
+      return {
+        r: Math.max(0, Math.min(255, Math.floor((298 * cy + 409 * e + 128) / 256))),
+        g: Math.max(0, Math.min(255, Math.floor((298 * cy - 100 * d - 208 * e + 128) / 256))),
+        b: Math.max(0, Math.min(255, Math.floor((298 * cy + 516 * d + 128) / 256))),
+        a: c.a
+        // Alpha unchanged
+      };
+    }
+    writeSync(frameNumber, timestamp) {
+      const start = this.buffer.getSize();
+      this.writeU8(QOV_CHUNK_SYNC);
+      this.writeU8(0);
+      this.writeU32(8);
+      this.writeU32(timestamp);
+      this.writeU8(81);
+      this.writeU8(79);
+      this.writeU8(86);
+      this.writeU8(83);
+      this.writeU32(frameNumber);
+      this.emitChunk(start);
+    }
+    // Streaming hook: complete QOV chunk bytes as they are written to the
+    // main buffer (sync markers and frame-buffer-path chunks — i.e. all video
+    // chunks when compression is enabled). Observers must not modify the array.
+    onChunk;
+    // v3.8: lossy DCT chunk payloads use the adaptive range coder (flag 0x08)
+    rangeCoding;
+    // The QOV file header bytes (24, or 32 in lossy mode) — valid at any
+    // point in the stream, O(header) regardless of how much has been encoded
+    // (QOV-S CONFIG payload, spec section 2.1).
+    headerBytes() {
+      const size = this.header.version === QOV_VERSION_LOSSY ? 32 : 24;
+      return this.buffer.copyHead(size);
+    }
+    emitChunk(start) {
+      if (!this.onChunk) return;
+      const bytes = this.buffer.sliceFrom(start);
+      this.onChunk(bytes, bytes[0]);
+    }
+    writeEndMarker() {
+      for (let i = 0; i < 7; i++) this.writeU8(0);
+      this.writeU8(1);
+    }
+    // Encode keyframe in YUV mode
+    encodeYuvKeyframe(pixels, timestamp) {
+      const frameNumber = this.frameCount++;
+      const { width, height, colorspace } = this.header;
+      if (this.header.flags & QOV_FLAG_HAS_INDEX) {
+        this.keyframes.push({
+          frameNumber,
+          offset: this.buffer.getSize(),
+          timestamp
+        });
+      }
+      this.writeSync(frameNumber, timestamp);
+      let planes;
+      if (colorspace === QOV_COLORSPACE_YUV420 || colorspace === QOV_COLORSPACE_YUVA420) {
+        planes = rgbaToYuv420Planes(pixels, width, height, this.hasAlpha);
+      } else if (colorspace === QOV_COLORSPACE_YUV422) {
+        planes = rgbaToYuv422Planes(pixels, width, height, this.hasAlpha);
+      } else {
+        planes = rgbaToYuv444Planes(pixels, width, height, this.hasAlpha);
+      }
+      if (this.lossyMode && !this.intraDctKeyframes && this.lossyParams) {
+        planes.yPlane = this.quantizePlane(planes.yPlane, this.lossyParams.yQuant);
+        planes.uPlane = this.quantizePlane(planes.uPlane, this.lossyParams.uvQuant);
+        planes.vPlane = this.quantizePlane(planes.vPlane, this.lossyParams.uvQuant);
+        if (planes.aPlane) {
+          planes.aPlane = this.quantizePlane(planes.aPlane, this.lossyParams.yQuant);
+        }
+      }
+      const kfFlags = this.lossyMode && this.intraDctKeyframes ? QOV_CHUNK_FLAG_YUV | QOV_CHUNK_FLAG_DCT_BLOCKS | (this.expGolomb ? QOV_CHUNK_FLAG_EXP_GOLOB : 0) : QOV_CHUNK_FLAG_YUV;
+      if (this.compressionEnabled) {
+        this.startFrameData();
+        if (this.lossyMode && this.intraDctKeyframes) {
+          const { w: uvW, h: uvH } = chromaPlaneDims(colorspace, width, height);
+          this.encodeIntraPlaneDct(planes.yPlane, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, this.expGolomb);
+          this.encodeIntraPlaneDct(planes.uPlane, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, this.expGolomb);
+          this.encodeIntraPlaneDct(planes.vPlane, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, this.expGolomb);
+          if (planes.aPlane) {
+            this.encodeIntraPlaneDct(planes.aPlane, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, this.expGolomb);
+          }
+        } else {
+          this.encodeYuvPlaneKeyframe(planes.yPlane);
+          this.encodeYuvPlaneKeyframe(planes.uPlane);
+          this.encodeYuvPlaneKeyframe(planes.vPlane);
+          if (planes.aPlane) {
+            this.encodeYuvPlaneKeyframe(planes.aPlane);
+          }
+        }
+        this.writeEndMarker();
+        this.finishFrameData(QOV_CHUNK_KEYFRAME, kfFlags, timestamp);
+      } else {
+        const headerPos = this.buffer.getSize();
+        this.writeU8(QOV_CHUNK_KEYFRAME);
+        this.writeU8(kfFlags);
+        this.writeU32(0);
+        this.writeU32(timestamp);
+        const dataStart = this.buffer.getSize();
+        if (this.lossyMode && this.intraDctKeyframes) {
+          const { w: uvW, h: uvH } = chromaPlaneDims(colorspace, width, height);
+          this.encodeIntraPlaneDct(planes.yPlane, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, this.expGolomb);
+          this.encodeIntraPlaneDct(planes.uPlane, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, this.expGolomb);
+          this.encodeIntraPlaneDct(planes.vPlane, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, this.expGolomb);
+          if (planes.aPlane) {
+            this.encodeIntraPlaneDct(planes.aPlane, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, this.expGolomb);
+          }
+        } else {
+          this.encodeYuvPlaneKeyframe(planes.yPlane);
+          this.encodeYuvPlaneKeyframe(planes.uPlane);
+          this.encodeYuvPlaneKeyframe(planes.vPlane);
+          if (planes.aPlane) {
+            this.encodeYuvPlaneKeyframe(planes.aPlane);
+          }
+        }
+        this.writeEndMarker();
+        const chunkSize = this.buffer.getSize() - dataStart;
+        this.buffer.setByte(headerPos + 2, chunkSize >> 24 & 255);
+        this.buffer.setByte(headerPos + 3, chunkSize >> 16 & 255);
+        this.buffer.setByte(headerPos + 4, chunkSize >> 8 & 255);
+        this.buffer.setByte(headerPos + 5, chunkSize & 255);
+      }
+      this.prevYPlane = planes.yPlane;
+      this.prevUPlane = planes.uPlane;
+      this.prevVPlane = planes.vPlane;
+      this.prevAPlane = planes.aPlane || null;
+      this.prevFrame = new Uint8ClampedArray(pixels);
+    }
+    // Encode a single plane for keyframe
+    encodeYuvPlaneKeyframe(plane) {
+      const size = plane.length;
+      let prevVal = 0;
+      let run = 0;
+      const index = new Array(64).fill(-1);
+      for (let i = 0; i < size; i++) {
+        const val = plane[i];
+        if (val === prevVal) {
+          run++;
+          if (run === 62 || i === size - 1) {
+            this.writeU8(192 | run - 1);
+            run = 0;
+          }
+          continue;
+        }
+        if (run > 0) {
+          this.writeU8(192 | run - 1);
+          run = 0;
+        }
+        const idx = val * 3 % 64;
+        if (index[idx] === val && i > 0) {
+          if (index[idx] === -1) {
+            console.error(`[Encoder] YUV keyframe: Emitting INDEX(${idx}) for uninitialized slot! val=${val}, i=${i}`);
+          }
+          this.writeU8(idx);
+        } else {
+          const d = val - prevVal;
+          if (d >= -8 && d <= 7) {
+            this.writeU8(64 | d + 8 & 15);
+          } else if (d >= -32 && d <= 31) {
+            this.writeU8(128 | d + 32);
+          } else {
+            this.writeU8(254);
+            this.writeU8(val);
+          }
+        }
+        index[idx] = val;
+        prevVal = val;
+      }
+    }
+    // Encode a single plane for P-frame (temporal)
+    encodeYuvPlanePFrame(plane, prevPlane, temporalThresh = 0) {
+      const size = plane.length;
+      let skip = 0;
+      const index = new Array(64).fill(-1);
+      for (let i = 0; i < size; i++) {
+        const val = plane[i];
+        const refVal = prevPlane[i];
+        const isSimilar = temporalThresh > 0 ? Math.abs(val - refVal) <= temporalThresh : val === refVal;
+        if (isSimilar) {
+          skip++;
+          if (skip === 62 || i === size - 1) {
+            this.writeU8(192 | skip - 1);
+            skip = 0;
+          }
+          continue;
+        }
+        if (skip > 0) {
+          if (skip <= 62) {
+            this.writeU8(192 | skip - 1);
+          } else {
+            this.writeU8(0);
+            this.writeU16(skip);
+          }
+          skip = 0;
+        }
+        const d = val - refVal;
+        const idx = val * 3 % 64;
+        if (d >= -8 && d <= 7) {
+          this.writeU8(64 | d + 8 & 15);
+          index[idx] = val;
+        } else if (d >= -32 && d <= 31) {
+          this.writeU8(128 | d + 32);
+          index[idx] = val;
+        } else {
+          if (index[idx] === val && idx !== 0) {
+            this.writeU8(idx);
+          } else {
+            this.writeU8(254);
+            this.writeU8(val);
+            index[idx] = val;
+          }
+        }
+      }
+      if (skip > 0) {
+        if (skip <= 62) {
+          this.writeU8(192 | skip - 1);
+        } else {
+          this.writeU8(0);
+          this.writeU16(skip);
+        }
+      }
+    }
+    // Encode P-frame in YUV mode
+    // Intra DCT plane coding (spec §3.4.3): DC-predicted 8x8 blocks. `plane`
+    // doubles as the reconstruction buffer and ends up holding the decoded
+    // values, so the caller can use it directly as the P-frame reference.
+    dctCoeffs = new Float32Array(64);
+    dctRec = new Float32Array(64);
+    dctOut = new Float32Array(64);
+    dctQv = new Int32Array(64);
+    /**
+     * Quantizes one 8x8 residual block from blockBuf, writes the op/delta/DC/AC
+     * stream (spec §3.4.2) and returns the IDCT'd reconstruction. Shared by the
+     * inter, intra-keyframe and refresh-band block coders; mirrors
+     * qov__enc_dct_emit. The returned buffer is reused until the next call.
+     */
+    writeDctBlock(blockBuf, quant, opType, scale, eg = false, bare = false) {
+      const coeffs = this.dctCoeffs;
+      forwardDCT(blockBuf, coeffs);
+      if (!bare) {
+        this.writeU8(opType);
+        this.writeU8(64 + (this.lossyParams.dctQp - this.dctQpBase));
+      }
+      if (eg) {
+        const qv = this.dctQv;
+        qv[0] = Math.round(coeffs[0] * scale / quant[0]);
+        for (let k2 = 1; k2 < 64; k2++) {
+          const prod = coeffs[ZIGZAG[k2]] * scale / quant[ZIGZAG[k2]];
+          qv[k2] = prod > -1 && prod < 1 ? 0 : Math.round(prod);
+        }
+        const w = new BitWriter();
+        w.se(qv[0]);
+        let k = 1;
+        for (; ; ) {
+          let run = 0;
+          while (k + run < 64 && qv[k + run] === 0) run++;
+          if (k + run >= 64) {
+            w.ue(64 - k);
+            break;
+          }
+          w.ue(run);
+          w.se(qv[k + run]);
+          k += run + 1;
+        }
+        for (const b of w.flush()) this.writeU8(b);
+        const recCoeffs2 = this.dctRec;
+        recCoeffs2[0] = qv[0] * quant[0] / scale;
+        for (let k2 = 1; k2 < 64; k2++) recCoeffs2[ZIGZAG[k2]] = qv[k2] * quant[ZIGZAG[k2]] / scale;
+        const rec2 = this.dctOut;
+        inverseDCTRaw(recCoeffs2, rec2);
+        return rec2;
+      }
+      const dcVal = Math.round(coeffs[0] * scale / quant[0]);
+      this.writeU16(dcVal & 65535);
+      let zeroRun = 0;
+      for (let k = 1; k < 64; k++) {
+        const zigzagIdx = ZIGZAG[k];
+        const prod = coeffs[zigzagIdx] * scale / quant[zigzagIdx];
+        const qVal = prod > -1 && prod < 1 ? 0 : Math.round(prod);
+        if (qVal === 0) {
+          zeroRun++;
+        } else {
+          while (zeroRun >= 16) {
+            this.writeU8(240);
+            zeroRun -= 16;
+          }
+          let size = 0;
+          if (qVal >= -128 && qVal <= 127) size = 1;
+          else if (qVal >= -32768 && qVal <= 32767) size = 2;
+          else if (qVal >= -8388608 && qVal <= 8388607) size = 3;
+          else size = 4;
+          this.writeU8(zeroRun << 4 | size);
+          for (let sh = size - 1; sh >= 0; sh--) {
+            this.writeU8(qVal >> 8 * sh & 255);
+          }
+          zeroRun = 0;
+        }
+      }
+      this.writeU8(0);
+      const recCoeffs = this.dctRec;
+      recCoeffs[0] = dcVal * quant[0] / scale;
+      for (let k = 1; k < 64; k++) {
+        const z = ZIGZAG[k];
+        const prod = coeffs[z] * scale / quant[z];
+        const qVal = prod > -1 && prod < 1 ? 0 : Math.round(prod);
+        recCoeffs[z] = qVal * quant[z] / scale;
+      }
+      const rec = this.dctOut;
+      inverseDCTRaw(recCoeffs, rec);
+      return rec;
+    }
+    encodeIntraPlaneDct(plane, w, h, quant, opType, eg = false) {
+      const qpBase = this.lossyParams?.dctQp ?? 20;
+      const scale = 1 / (0.1 + qpBase * 0.1);
+      const blocksX = Math.ceil(w / 8);
+      const blocksY = Math.ceil(h / 8);
+      let skipCount = 0;
+      for (let by = 0; by < blocksY; by++) {
+        for (let bx = 0; bx < blocksX; bx++) {
+          const x0 = bx * 8;
+          const y0 = by * 8;
+          const pred = intraPred(plane, w, h, x0, y0);
+          const blockBuf = new Float32Array(64);
+          let diffSum = 0;
+          for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+              const px = x0 + x;
+              const py = y0 + y;
+              if (px >= w || py >= h) {
+                blockBuf[y * 8 + x] = 0;
+                continue;
+              }
+              const res = plane[py * w + px] - pred;
+              blockBuf[y * 8 + x] = res;
+              diffSum += Math.abs(res);
+            }
+          }
+          if (diffSum < 32 + qpBase * 16) {
+            for (let y = 0; y < 8; y++) {
+              if (y0 + y >= h) break;
+              for (let x = 0; x < 8; x++) {
+                if (x0 + x >= w) break;
+                plane[(y0 + y) * w + x0 + x] = pred;
+              }
+            }
+            skipCount++;
+            continue;
+          }
+          while (skipCount > 0) {
+            this.writeU8(QOV_OP_DCT_SKIP);
+            const count = Math.min(skipCount, 255);
+            this.writeU8(count);
+            skipCount -= count;
+          }
+          const rec = this.writeDctBlock(blockBuf, quant, opType, scale, eg);
+          for (let y = 0; y < 8; y++) {
+            if (y0 + y >= h) break;
+            for (let x = 0; x < 8; x++) {
+              if (x0 + x >= w) break;
+              const idx = (y0 + y) * w + x0 + x;
+              plane[idx] = Math.max(0, Math.min(255, pred + rec[y * 8 + x]));
+            }
+          }
+        }
+      }
+      while (skipCount > 0) {
+        this.writeU8(QOV_OP_DCT_SKIP);
+        const count = Math.min(skipCount, 255);
+        this.writeU8(count);
+        skipCount -= count;
+      }
+    }
+    flushDctSkips(skipCount, structured = false) {
+      if (structured) {
+        while (skipCount >= 255) {
+          this.writeU8(255);
+          skipCount -= 255;
+        }
+        this.writeU8(skipCount);
+        return;
+      }
+      while (skipCount > 0) {
+        this.writeU8(QOV_OP_DCT_SKIP);
+        const count = Math.min(skipCount, 255);
+        this.writeU8(count);
+        skipCount -= count;
+      }
+    }
+    encodePlaneDct(curr, prev, next, w, h, quant, opType, blockBuf, bandR0 = -1, bandR1 = -1, eg = false, structured = false) {
+      const qpBase = this.lossyParams?.dctQp ?? 20;
+      const scale = 1 / (0.1 + qpBase * 0.1);
+      const blocksX = Math.ceil(w / 8);
+      const blocksY = Math.ceil(h / 8);
+      let skipCount = 0;
+      if (structured) {
+        this.writeU8(64 + (this.lossyParams.dctQp - this.dctQpBase));
+      }
+      for (let by = 0; by < blocksY; by++) {
+        const inBand = by >= bandR0 && by < bandR1;
+        for (let bx = 0; bx < blocksX; bx++) {
+          const x0 = bx * 8;
+          const y0 = by * 8;
+          if (inBand) {
+            const pred = intraPred(next, w, h, x0, y0);
+            let diffSum2 = 0;
+            for (let y = 0; y < 8; y++) {
+              const py = y0 + y;
+              for (let x = 0; x < 8; x++) {
+                const px = x0 + x;
+                if (px >= w || py >= h) {
+                  blockBuf[y * 8 + x] = 0;
+                  continue;
+                }
+                const res = curr[py * w + px] - pred;
+                blockBuf[y * 8 + x] = res;
+                diffSum2 += Math.abs(res);
+              }
+            }
+            if (diffSum2 < 32 + qpBase * 16) {
+              for (let y = 0; y < 8; y++) {
+                const py = y0 + y;
+                if (py >= h) continue;
+                for (let x = 0; x < 8; x++) {
+                  const px = x0 + x;
+                  if (px >= w) continue;
+                  next[py * w + px] = pred;
+                }
+              }
+              skipCount++;
+              continue;
+            }
+            this.flushDctSkips(skipCount, structured);
+            skipCount = 0;
+            const rec2 = this.writeDctBlock(blockBuf, quant, opType, scale, eg, structured);
+            for (let y = 0; y < 8; y++) {
+              const py = y0 + y;
+              if (py >= h) continue;
+              for (let x = 0; x < 8; x++) {
+                const px = x0 + x;
+                if (px >= w) continue;
+                const idx = py * w + px;
+                next[idx] = Math.max(0, Math.min(255, pred + rec2[y * 8 + x]));
+              }
+            }
+            continue;
+          }
+          let hasContent = false;
+          let diffSum = 0;
+          for (let y = 0; y < 8; y++) {
+            const py = y0 + y;
+            for (let x = 0; x < 8; x++) {
+              const px = x0 + x;
+              if (px >= w || py >= h) {
+                blockBuf[y * 8 + x] = 0;
+                continue;
+              }
+              const idx = py * w + px;
+              const res = curr[idx] - prev[idx];
+              blockBuf[y * 8 + x] = res;
+              diffSum += Math.abs(res);
+            }
+          }
+          if (diffSum < 32 + qpBase * 16) {
+            hasContent = false;
+          } else {
+            hasContent = true;
+          }
+          if (!hasContent) {
+            skipCount++;
+            for (let y = 0; y < 8; y++) {
+              const py = y0 + y;
+              if (py >= h) continue;
+              for (let x = 0; x < 8; x++) {
+                const px = x0 + x;
+                if (px >= w) continue;
+                const idx = py * w + px;
+                next[idx] = prev[idx];
+              }
+            }
+            continue;
+          }
+          this.flushDctSkips(skipCount, structured);
+          skipCount = 0;
+          const rec = this.writeDctBlock(blockBuf, quant, opType, scale, eg, structured);
+          for (let y = 0; y < 8; y++) {
+            const py = y0 + y;
+            if (py >= h) continue;
+            for (let x = 0; x < 8; x++) {
+              const px = x0 + x;
+              if (px >= w) continue;
+              const idx = py * w + px;
+              const res = rec[y * 8 + x];
+              next[idx] = Math.max(0, Math.min(255, prev[idx] + res));
+            }
+          }
+        }
+      }
+      this.flushDctSkips(skipCount, structured);
+      skipCount = 0;
+    }
+    encodeYuvPFrame(pixels, timestamp) {
+      if (!this.prevYPlane || !this.prevUPlane || !this.prevVPlane) {
+        this.encodeYuvKeyframe(pixels, timestamp);
+        return;
+      }
+      this.frameCount++;
+      const { width, height, colorspace } = this.header;
+      let planes;
+      if (colorspace === QOV_COLORSPACE_YUV420 || colorspace === QOV_COLORSPACE_YUVA420) {
+        planes = rgbaToYuv420Planes(pixels, width, height, this.hasAlpha);
+      } else if (colorspace === QOV_COLORSPACE_YUV422) {
+        planes = rgbaToYuv422Planes(pixels, width, height, this.hasAlpha);
+      } else {
+        planes = rgbaToYuv444Planes(pixels, width, height, this.hasAlpha);
+      }
+      if (this.lossyMode && this.lossyParams) {
+        planes.yPlane = this.quantizePlane(planes.yPlane, this.lossyParams.yQuant);
+        planes.uPlane = this.quantizePlane(planes.uPlane, this.lossyParams.uvQuant);
+        planes.vPlane = this.quantizePlane(planes.vPlane, this.lossyParams.uvQuant);
+        if (planes.aPlane) {
+          planes.aPlane = this.quantizePlane(planes.aPlane, this.lossyParams.yQuant);
+        }
+      }
+      const temporalThresh = this.lossyMode && this.lossyParams ? this.lossyParams.temporalThresh : 0;
+      let mv = null;
+      let refY = this.prevYPlane, refU = this.prevUPlane, refV = this.prevVPlane, refA = this.prevAPlane;
+      if (this.motionEnabled) {
+        mv = estimateMotion(planes.yPlane, this.prevYPlane, width, height, {
+          sadSkipThreshold: temporalThresh > 0 ? temporalThresh * 5 : 0,
+          useDiamond: this.lossyMode,
+          minMovedBlocks: Math.max(4, Math.ceil(5e-3 * Math.ceil(width / 16) * Math.ceil(height / 16))),
+          halfPel: this.lossyMode && this.isYuvMode
+        });
+        if (mv) {
+          const cm = chromaMotionParams(colorspace);
+          const { w: mvUvW, h: mvUvH } = chromaPlaneDims(colorspace, width, height);
+          refY = new Uint8Array(width * height);
+          compensatePlane(this.prevYPlane, width, height, mv, refY, 1, 1, 0, 0);
+          refU = new Uint8Array(mvUvW * mvUvH);
+          compensatePlane(this.prevUPlane, mvUvW, mvUvH, mv, refU, cm.sx, cm.sy, cm.shx, cm.shy);
+          refV = new Uint8Array(mvUvW * mvUvH);
+          compensatePlane(this.prevVPlane, mvUvW, mvUvH, mv, refV, cm.sx, cm.sy, cm.shx, cm.shy);
+          if (planes.aPlane && this.prevAPlane) {
+            refA = new Uint8Array(width * height);
+            compensatePlane(this.prevAPlane, width, height, mv, refA, 1, 1, 0, 0);
+          }
+        }
+      }
+      const motionFlag = mv ? QOV_CHUNK_FLAG_MOTION : 0;
+      const useDct = (this.header.flags & QOV_FLAG_DCT_ENABLED) !== 0;
+      const refresh = useDct && this.intraRefresh;
+      const band = refresh ? this.frameCount % QOV_INTRA_REFRESH_BANDS : -1;
+      const refreshFlag = refresh ? QOV_CHUNK_FLAG_REFRESH_BAND : 0;
+      if (useDct) {
+        let chunkHeaderPos = -1;
+        let chunkDataStart = -1;
+        if (this.compressionEnabled) {
+          this.startFrameData();
+          if (refresh) this.writeU8(band);
+          if (mv) writeMvBlock(mv, (v) => this.writeU8(v), (v) => this.writeU16(v));
+        } else {
+          chunkHeaderPos = this.buffer.getSize();
+          this.writeU8(QOV_CHUNK_PFRAME);
+          this.writeU8(QOV_CHUNK_FLAG_YUV | QOV_CHUNK_FLAG_DCT_BLOCKS | motionFlag | refreshFlag | (this.expGolomb ? QOV_CHUNK_FLAG_EXP_GOLOB : 0) | (this.structuredPFrames ? QOV_CHUNK_FLAG_STRUCTURED : 0));
+          this.writeU32(0);
+          this.writeU32(timestamp);
+          chunkDataStart = this.buffer.getSize();
+          if (refresh) this.writeU8(band);
+          if (mv) writeMvBlock(mv, (v) => this.writeU8(v), (v) => this.writeU16(v));
+        }
+        const blockBuf = new Float32Array(64);
+        const nextY = new Uint8Array(planes.yPlane.length);
+        const nextU = new Uint8Array(planes.uPlane.length);
+        const nextV = new Uint8Array(planes.vPlane.length);
+        const { h: uvHb } = chromaPlaneDims(colorspace, width, height);
+        const rowsY = Math.ceil(height / 8);
+        const rowsC = Math.ceil(uvHb / 8);
+        const yr0 = band < 0 ? -1 : Math.floor(rowsY * band / QOV_INTRA_REFRESH_BANDS);
+        const yr1 = band < 0 ? -1 : Math.floor(rowsY * (band + 1) / QOV_INTRA_REFRESH_BANDS);
+        const cr0 = band < 0 ? -1 : Math.floor(rowsC * band / QOV_INTRA_REFRESH_BANDS);
+        const cr1 = band < 0 ? -1 : Math.floor(rowsC * (band + 1) / QOV_INTRA_REFRESH_BANDS);
+        this.encodePlaneDct(planes.yPlane, refY, nextY, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, blockBuf, yr0, yr1, this.expGolomb, this.structuredPFrames);
+        const { w: uvW, h: uvH } = chromaPlaneDims(colorspace, width, height);
+        this.encodePlaneDct(planes.uPlane, refU, nextU, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, blockBuf, cr0, cr1, this.expGolomb, this.structuredPFrames);
+        this.encodePlaneDct(planes.vPlane, refV, nextV, uvW, uvH, DEFAULT_QUANT_CHROMA, QOV_OP_DCT_UV, blockBuf, cr0, cr1, this.expGolomb, this.structuredPFrames);
+        this.prevYPlane = nextY;
+        this.prevUPlane = nextU;
+        this.prevVPlane = nextV;
+        if (planes.aPlane && refA) {
+          const nextA = new Uint8Array(planes.aPlane.length);
+          this.encodePlaneDct(planes.aPlane, refA, nextA, width, height, DEFAULT_QUANT_LUMA, QOV_OP_DCT_Y, blockBuf, yr0, yr1, this.expGolomb, this.structuredPFrames);
+          this.prevAPlane = nextA;
+        }
+        this.writeEndMarker();
+        if (this.compressionEnabled) {
+          this.finishFrameData(QOV_CHUNK_PFRAME, QOV_CHUNK_FLAG_YUV | QOV_CHUNK_FLAG_DCT_BLOCKS | motionFlag | refreshFlag | (this.expGolomb ? QOV_CHUNK_FLAG_EXP_GOLOB : 0) | (this.structuredPFrames ? QOV_CHUNK_FLAG_STRUCTURED : 0), timestamp);
+        } else {
+          const chunkSize = this.buffer.getSize() - chunkDataStart;
+          this.buffer.setByte(chunkHeaderPos + 2, chunkSize >> 24 & 255);
+          this.buffer.setByte(chunkHeaderPos + 3, chunkSize >> 16 & 255);
+          this.buffer.setByte(chunkHeaderPos + 4, chunkSize >> 8 & 255);
+          this.buffer.setByte(chunkHeaderPos + 5, chunkSize & 255);
+        }
+      } else if (this.compressionEnabled) {
+        this.startFrameData();
+        if (mv) writeMvBlock(mv, (v) => this.writeU8(v), (v) => this.writeU16(v));
+        this.encodeYuvPlanePFrame(planes.yPlane, refY, temporalThresh);
+        this.encodeYuvPlanePFrame(planes.uPlane, refU, temporalThresh);
+        this.encodeYuvPlanePFrame(planes.vPlane, refV, temporalThresh);
+        if (planes.aPlane && refA) {
+          this.encodeYuvPlanePFrame(planes.aPlane, refA, Math.floor(temporalThresh / 2));
+        }
+        this.writeEndMarker();
+        this.finishFrameData(QOV_CHUNK_PFRAME, QOV_CHUNK_FLAG_YUV | motionFlag, timestamp);
+        this.prevYPlane = planes.yPlane;
+        this.prevUPlane = planes.uPlane;
+        this.prevVPlane = planes.vPlane;
+        this.prevAPlane = planes.aPlane || null;
+      } else {
+        const headerPos = this.buffer.getSize();
+        this.writeU8(QOV_CHUNK_PFRAME);
+        this.writeU8(QOV_CHUNK_FLAG_YUV | motionFlag);
+        this.writeU32(0);
+        this.writeU32(timestamp);
+        const dataStart = this.buffer.getSize();
+        if (mv) writeMvBlock(mv, (v) => this.writeU8(v), (v) => this.writeU16(v));
+        this.encodeYuvPlanePFrame(planes.yPlane, refY, temporalThresh);
+        this.encodeYuvPlanePFrame(planes.uPlane, refU, temporalThresh);
+        this.encodeYuvPlanePFrame(planes.vPlane, refV, temporalThresh);
+        if (planes.aPlane && refA) {
+          this.encodeYuvPlanePFrame(planes.aPlane, refA, Math.floor(temporalThresh / 2));
+        }
+        this.writeEndMarker();
+        const chunkSize = this.buffer.getSize() - dataStart;
+        this.buffer.setByte(headerPos + 2, chunkSize >> 24 & 255);
+        this.buffer.setByte(headerPos + 3, chunkSize >> 16 & 255);
+        this.buffer.setByte(headerPos + 4, chunkSize >> 8 & 255);
+        this.buffer.setByte(headerPos + 5, chunkSize & 255);
+        this.prevYPlane = planes.yPlane;
+        this.prevUPlane = planes.uPlane;
+        this.prevVPlane = planes.vPlane;
+        if (planes.aPlane && this.prevAPlane) {
+          this.prevAPlane = planes.aPlane;
+        }
+      }
+      this.prevFrame = new Uint8ClampedArray(pixels);
+    }
+    /**
+     * Adaptive streaming API (spec v3.6 §4.1): change the encoder quality
+     * mid-stream. The file header keeps the start-time quality; the new quality
+     * becomes decoder-visible through the per-block qp_delta of subsequently
+     * coded DCT blocks. Lossy streams only (quality 1-99); switches to the
+     * standard §6.2 quality derivation.
+     */
+    setQuality(quality) {
+      if (!this.lossyMode) throw new Error("setQuality: stream is not lossy");
+      if (!Number.isInteger(quality) || quality < 1 || quality > 99) {
+        throw new Error(`setQuality: quality ${quality} outside lossy range 1-99`);
+      }
+      this.lossyParams = deriveLossyParams(quality);
+      this.quality = quality;
+    }
+    /**
+     * Adaptive streaming API: drop the stored reference frame. The next
+     * encodePFrame call automatically emits a keyframe instead. Use when a
+     * receiver reports unrecoverable loss or before resuming after a pause.
+     */
+    dropReference() {
+      this.prevFrame = null;
+      this.prevYPlane = null;
+      this.prevUPlane = null;
+      this.prevVPlane = null;
+      this.prevAPlane = null;
+    }
+    encodeKeyframe(pixels, timestamp) {
+      if (this.isYuvMode) {
+        this.encodeYuvKeyframe(pixels, timestamp);
+        return;
+      }
+      const frameNumber = this.frameCount++;
+      const pixelCount = this.header.width * this.header.height;
+      if (this.header.flags & QOV_FLAG_HAS_INDEX) {
+        this.keyframes.push({
+          frameNumber,
+          offset: this.buffer.getSize(),
+          timestamp
+        });
+      }
+      this.writeSync(frameNumber, timestamp);
+      this.resetRgbIndex();
+      const quantizedFrame = this.lossyMode ? new Uint8ClampedArray(pixels.length) : null;
+      const encodeRgbKeyframeData = () => {
+        let run = 0;
+        for (let px = 0; px < pixelCount; px++) {
+          const offset = px * 4;
+          const c = this.quantizePixel({
+            r: pixels[offset],
+            g: pixels[offset + 1],
+            b: pixels[offset + 2],
+            a: pixels[offset + 3]
+          });
+          if (quantizedFrame) {
+            quantizedFrame[offset] = c.r;
+            quantizedFrame[offset + 1] = c.g;
+            quantizedFrame[offset + 2] = c.b;
+            quantizedFrame[offset + 3] = c.a;
+          }
+          if (c.r === this.prevPixel.r && c.g === this.prevPixel.g && c.b === this.prevPixel.b && c.a === this.prevPixel.a) {
+            run++;
+            if (run === 62 || px === pixelCount - 1) {
+              this.writeU8(192 | run - 1);
+              run = 0;
+            }
+            continue;
+          }
+          if (run > 0) {
+            this.writeU8(192 | run - 1);
+            run = 0;
+          }
+          const idx = this.colorHash(c);
+          const indexed = this.rgbIndex[idx];
+          if (indexed.r === c.r && indexed.g === c.g && indexed.b === c.b && indexed.a === c.a) {
+            this.writeU8(idx);
+          } else {
+            const dr = c.r - this.prevPixel.r;
+            const dg = c.g - this.prevPixel.g;
+            const db = c.b - this.prevPixel.b;
+            const da = c.a - this.prevPixel.a;
+            if (da === 0) {
+              if (dr >= -2 && dr <= 1 && dg >= -2 && dg <= 1 && db >= -2 && db <= 1) {
+                this.writeU8(64 | dr + 2 << 4 | dg + 2 << 2 | db + 2);
+              } else if (dg >= -32 && dg <= 31) {
+                const dr_dg = dr - dg;
+                const db_dg = db - dg;
+                if (dr_dg >= -8 && dr_dg <= 7 && db_dg >= -8 && db_dg <= 7) {
+                  this.writeU8(128 | dg + 32);
+                  this.writeU8(dr_dg + 8 << 4 | db_dg + 8);
+                } else {
+                  this.writeU8(254);
+                  this.writeU8(c.r);
+                  this.writeU8(c.g);
+                  this.writeU8(c.b);
+                }
+              } else {
+                this.writeU8(254);
+                this.writeU8(c.r);
+                this.writeU8(c.g);
+                this.writeU8(c.b);
+              }
+            } else {
+              this.writeU8(255);
+              this.writeU8(c.r);
+              this.writeU8(c.g);
+              this.writeU8(c.b);
+              this.writeU8(c.a);
+            }
+          }
+          this.rgbIndex[idx] = c;
+          this.prevPixel = c;
+        }
+        this.writeEndMarker();
+      };
+      if (this.compressionEnabled) {
+        this.startFrameData();
+        encodeRgbKeyframeData();
+        this.finishFrameData(QOV_CHUNK_KEYFRAME, 0, timestamp);
+      } else {
+        const headerPos = this.buffer.getSize();
+        this.writeU8(QOV_CHUNK_KEYFRAME);
+        this.writeU8(0);
+        this.writeU32(0);
+        this.writeU32(timestamp);
+        const dataStart = this.buffer.getSize();
+        encodeRgbKeyframeData();
+        const chunkSize = this.buffer.getSize() - dataStart;
+        this.buffer.setByte(headerPos + 2, chunkSize >> 24 & 255);
+        this.buffer.setByte(headerPos + 3, chunkSize >> 16 & 255);
+        this.buffer.setByte(headerPos + 4, chunkSize >> 8 & 255);
+        this.buffer.setByte(headerPos + 5, chunkSize & 255);
+      }
+      this.prevFrame = quantizedFrame || new Uint8ClampedArray(pixels);
+    }
+    encodePFrame(pixels, timestamp) {
+      if (this.isYuvMode) {
+        this.encodeYuvPFrame(pixels, timestamp);
+        return;
+      }
+      if (!this.prevFrame) {
+        this.encodeKeyframe(pixels, timestamp);
+        return;
+      }
+      this.frameCount++;
+      const pixelCount = this.header.width * this.header.height;
+      const temporalThresh = this.lossyMode && this.lossyParams ? this.lossyParams.temporalThresh : 0;
+      let mv = null;
+      let refFrame = this.prevFrame;
+      if (this.motionEnabled && refFrame) {
+        const currLuma = new Uint8Array(pixelCount);
+        const prevLuma = new Uint8Array(pixelCount);
+        for (let i = 0; i < pixelCount; i++) {
+          const o = i * 4;
+          currLuma[i] = (pixels[o] * 299 + pixels[o + 1] * 587 + pixels[o + 2] * 114) / 1e3 | 0;
+          prevLuma[i] = (refFrame[o] * 299 + refFrame[o + 1] * 587 + refFrame[o + 2] * 114) / 1e3 | 0;
+        }
+        mv = estimateMotion(currLuma, prevLuma, this.header.width, this.header.height, {
+          sadSkipThreshold: temporalThresh > 0 ? temporalThresh * 5 : 0,
+          useDiamond: this.lossyMode,
+          minMovedBlocks: Math.max(4, Math.ceil(5e-3 * Math.ceil(this.header.width / 16) * Math.ceil(this.header.height / 16))),
+          halfPel: false
+          // half-pel is YUV-mode only (spec v3.6 §5.2)
+        });
+        if (mv) {
+          const comp = new Uint8ClampedArray(refFrame.length);
+          compensateFrame(refFrame, this.header.width, this.header.height, mv, comp);
+          refFrame = comp;
+        }
+      }
+      const motionFlag = mv ? QOV_CHUNK_FLAG_MOTION : 0;
+      const quantizedFrame = this.lossyMode ? new Uint8ClampedArray(pixels.length) : null;
+      const encodeRgbPFrameData = () => {
+        let skip = 0;
+        if (mv) writeMvBlock(mv, (v) => this.writeU8(v), (v) => this.writeU16(v));
+        for (let px = 0; px < pixelCount; px++) {
+          const offset = px * 4;
+          const c = this.quantizePixel({
+            r: pixels[offset],
+            g: pixels[offset + 1],
+            b: pixels[offset + 2],
+            a: pixels[offset + 3]
+          });
+          const ref = {
+            r: refFrame[offset],
+            g: refFrame[offset + 1],
+            b: refFrame[offset + 2],
+            a: refFrame[offset + 3]
+          };
+          const isSimilar = temporalThresh > 0 ? this.pixelsAreSimilar(c, ref, temporalThresh) : c.r === ref.r && c.g === ref.g && c.b === ref.b && c.a === ref.a;
+          if (isSimilar) {
+            if (quantizedFrame) {
+              quantizedFrame[offset] = ref.r;
+              quantizedFrame[offset + 1] = ref.g;
+              quantizedFrame[offset + 2] = ref.b;
+              quantizedFrame[offset + 3] = ref.a;
+            }
+            skip++;
+            if (skip === 62 || px === pixelCount - 1) {
+              this.writeU8(192 | skip - 1);
+              skip = 0;
+            }
+            continue;
+          }
+          if (quantizedFrame) {
+            quantizedFrame[offset] = c.r;
+            quantizedFrame[offset + 1] = c.g;
+            quantizedFrame[offset + 2] = c.b;
+            quantizedFrame[offset + 3] = c.a;
+          }
+          if (skip > 0) {
+            if (skip <= 62) {
+              this.writeU8(192 | skip - 1);
+            } else {
+              this.writeU8(0);
+              this.writeU16(skip);
+            }
+            skip = 0;
+          }
+          const dr = c.r - ref.r;
+          const dg = c.g - ref.g;
+          const db = c.b - ref.b;
+          const da = c.a - ref.a;
+          if (da === 0 && dr >= -2 && dr <= 1 && dg >= -2 && dg <= 1 && db >= -2 && db <= 1) {
+            this.writeU8(64 | dr + 2 << 4 | dg + 2 << 2 | db + 2);
+          } else if (da === 0 && dg >= -32 && dg <= 31) {
+            const dr_dg = dr - dg;
+            const db_dg = db - dg;
+            if (dr_dg >= -8 && dr_dg <= 7 && db_dg >= -8 && db_dg <= 7) {
+              this.writeU8(128 | dg + 32);
+              this.writeU8(dr_dg + 8 << 4 | db_dg + 8);
+            } else {
+              this.writeU8(254);
+              this.writeU8(c.r);
+              this.writeU8(c.g);
+              this.writeU8(c.b);
+            }
+          } else if (da === 0) {
+            this.writeU8(254);
+            this.writeU8(c.r);
+            this.writeU8(c.g);
+            this.writeU8(c.b);
+          } else {
+            this.writeU8(255);
+            this.writeU8(c.r);
+            this.writeU8(c.g);
+            this.writeU8(c.b);
+            this.writeU8(c.a);
+          }
+          const idx = this.colorHash(c);
+          this.rgbIndex[idx] = c;
+        }
+        this.writeEndMarker();
+      };
+      if (this.compressionEnabled) {
+        this.startFrameData();
+        encodeRgbPFrameData();
+        this.finishFrameData(QOV_CHUNK_PFRAME, motionFlag, timestamp);
+      } else {
+        const headerPos = this.buffer.getSize();
+        this.writeU8(QOV_CHUNK_PFRAME);
+        this.writeU8(motionFlag);
+        this.writeU32(0);
+        this.writeU32(timestamp);
+        const dataStart = this.buffer.getSize();
+        encodeRgbPFrameData();
+        const chunkSize = this.buffer.getSize() - dataStart;
+        this.buffer.setByte(headerPos + 2, chunkSize >> 24 & 255);
+        this.buffer.setByte(headerPos + 3, chunkSize >> 16 & 255);
+        this.buffer.setByte(headerPos + 4, chunkSize >> 8 & 255);
+        this.buffer.setByte(headerPos + 5, chunkSize & 255);
+      }
+      this.prevFrame = quantizedFrame || new Uint8ClampedArray(pixels);
+    }
+    writeIndex() {
+      if (!(this.header.flags & QOV_FLAG_HAS_INDEX) || this.keyframes.length === 0) {
+        return;
+      }
+      this.writeU8(QOV_CHUNK_INDEX);
+      this.writeU8(0);
+      const size = 4 + this.keyframes.length * 16;
+      this.writeU32(size);
+      this.writeU32(0);
+      this.writeU32(this.keyframes.length);
+      for (const kf of this.keyframes) {
+        this.writeU32(kf.frameNumber);
+        this.writeU32(0);
+        this.writeU32(kf.offset);
+        this.writeU32(kf.timestamp);
+      }
+    }
+    writeEnd() {
+      this.writeU8(QOV_CHUNK_END);
+      this.writeU8(0);
+      this.writeU32(0);
+      this.writeU32(0);
+      this.writeEndMarker();
+    }
+    finish() {
+      this.writeIndex();
+      this.writeEnd();
+      this.buffer.setByte(14, this.frameCount >> 24 & 255);
+      this.buffer.setByte(15, this.frameCount >> 16 & 255);
+      this.buffer.setByte(16, this.frameCount >> 8 & 255);
+      this.buffer.setByte(17, this.frameCount & 255);
+      return this.buffer.toUint8Array();
+    }
+    getFrameCount() {
+      return this.frameCount;
+    }
+    // Alternate-codec passthrough (spec §5.3): payload is one Opus packet.
+    // No QOA state involved; usable even when the header has no audio.
+    encodeAudioOpus(packet, timestamp) {
+      const start = this.buffer.getSize();
+      this.buffer.writeByte(QOV_CHUNK_AUDIO);
+      this.buffer.writeByte(QOV_CHUNK_AUDIO_FLAG_OPUS);
+      this.buffer.writeU32(packet.length);
+      this.buffer.writeU32(timestamp);
+      for (let i = 0; i < packet.length; i++) {
+        this.buffer.writeByte(packet[i]);
+      }
+      this.emitChunk(start);
+    }
+    encodeAudio(samples, timestamp) {
+      if (!this.qoaEncoder) {
+        console.warn("Audio encoding requested but not initialized (channels/rate=0)");
+        return;
+      }
+      const encodedData = this.qoaEncoder.encodeFrame(samples);
+      const chunkStart = this.buffer.getSize();
+      const chunkType = QOV_CHUNK_AUDIO;
+      const chunkSize = encodedData.length;
+      const chunkFlags = 0;
+      this.buffer.writeByte(chunkType);
+      this.buffer.writeByte(chunkFlags);
+      this.buffer.writeU32(chunkSize);
+      this.buffer.writeU32(timestamp);
+      for (let i = 0; i < encodedData.length; i++) {
+        this.buffer.writeByte(encodedData[i]);
+      }
+      this.emitChunk(chunkStart);
+    }
+  };
 
   // packages/qov/src/qov-streaming.ts
   var QOVP_HEADER_SIZE = 20;
@@ -2601,6 +4510,56 @@
       return this.stack[this.index];
     }
   };
+
+  // packages/editor/src/export.ts
+  function renderPlan(edl, fps) {
+    const durationUs = maxEndUs(edl);
+    const frameCount = Math.max(0, Math.ceil(durationUs / 1e6 * fps));
+    const frames = [];
+    for (let i = 0; i < frameCount; i++) {
+      const us = Math.round(i * 1e6 / fps);
+      const layers = segmentsActiveAt(edl, us).filter((seg) => seg.lane.kind === "video").slice().sort((a, b) => a.lane.index - b.lane.index).map((segment) => ({
+        segment,
+        sourceUs: segment.fromUs + (us - segment.startUs),
+        alpha: layerAlpha(segment, us)
+      }));
+      frames.push({ us, layers });
+    }
+    return frames;
+  }
+  function layerAlpha(seg, us) {
+    let alpha = 1;
+    const span = seg.toUs - seg.fromUs;
+    const rel = us - seg.startUs;
+    if (seg.fadeInUs !== void 0 && seg.fadeInUs > 0) {
+      alpha *= Math.max(0, Math.min(1, rel / seg.fadeInUs));
+    }
+    if (seg.fadeOutUs !== void 0 && seg.fadeOutUs > 0) {
+      alpha *= Math.max(0, Math.min(1, (span - rel) / seg.fadeOutUs));
+    }
+    if (seg.transition?.kind === "crossfade" && seg.transition.us > 0) {
+      alpha *= Math.max(0, Math.min(1, (us - seg.startUs) / seg.transition.us));
+    }
+    return alpha;
+  }
+  function maxEndUs(edl) {
+    return edl.segments.reduce(
+      (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
+      0
+    );
+  }
+  var QOV_END_MARKER = new Uint8Array([
+    255,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ]);
 
   // packages/editor/src/index.ts
   function crossfadeAlpha(seg, us) {
@@ -3547,6 +5506,7 @@
     $("btn-zoom-out").onclick = () => setZoom(zoomIndex - 1);
     $("btn-zoom-fit").onclick = () => setZoom(0);
     syncHistoryButtons();
+    $("btn-export").onclick = () => void runExport();
   }
   function wireSave(edl, token, editId) {
     $("btn-save").onclick = async () => {
@@ -3562,6 +5522,145 @@
         status(`save failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     };
+  }
+  async function runExport() {
+    if (!editorEdl || !editorCatalog) return;
+    const btn = document.getElementById("btn-export");
+    if (btn) btn.disabled = true;
+    const fps = 30;
+    const width = 640;
+    const height = 360;
+    try {
+      const plan = renderPlan(editorEdl, fps);
+      const mediaOf = (source) => {
+        const entry = editorCatalog.find((c) => sameSource(c.source, source));
+        return entry ? entry.media : null;
+      };
+      const decodeCache = /* @__PURE__ */ new Map();
+      const layer = async (source, sourceUs) => {
+        const media = mediaOf(source);
+        if (!media) return false;
+        let cache = decodeCache.get(sourceKeyOf(source));
+        if (!cache) {
+          const header2 = media.decoder.getHeader();
+          const off = new OffscreenCanvas(header2?.width ?? 160, header2?.height ?? 120);
+          cache = {
+            off,
+            octx: off.getContext("2d"),
+            media,
+            decodedIndex: -1
+          };
+          decodeCache.set(sourceKeyOf(source), cache);
+        }
+        const stats = media.decoder.getFileStats();
+        if (!stats) return false;
+        let lo = 0;
+        let hi = stats.chunks.length - 1;
+        let best = 0;
+        while (lo <= hi) {
+          const mid = lo + hi >> 1;
+          if (stats.chunks[mid].timestamp <= sourceUs) {
+            best = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+        if (cache.decodedIndex === best) return true;
+        const frame = await media.decoder.decodeFrame(best);
+        if (!frame) return false;
+        cache.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), cache.off.width, cache.off.height), 0, 0);
+        cache.decodedIndex = best;
+        return true;
+      };
+      const rects = paintRects(editorEdl, width, height);
+      const comp = new OffscreenCanvas(width, height);
+      const cctx = comp.getContext("2d");
+      const enc = new QovEncoder(width, height, fps, 1, 4, 16, true, 60, void 0, 1, 48e3, false, false);
+      enc.writeHeader();
+      const header = enc.headerBytes();
+      const chunks = [];
+      enc.onChunk = (chunk) => chunks.push(chunk.slice());
+      for (let i = 0; i < plan.length; i++) {
+        const frame = plan[i];
+        cctx.fillStyle = "#000";
+        cctx.fillRect(0, 0, width, height);
+        for (const layerDef of frame.layers) {
+          if (await layer(layerDef.segment.source, layerDef.sourceUs)) {
+            const cache = decodeCache.get(sourceKeyOf(layerDef.segment.source));
+            const rect = rects[layerDef.segment.lane.index];
+            cctx.globalAlpha = layerDef.alpha;
+            cctx.drawImage(cache.off, rect.x, rect.y, rect.width, rect.height);
+            cctx.globalAlpha = 1;
+          }
+        }
+        const pixels = cctx.getImageData(0, 0, width, height).data;
+        const px = new Uint8ClampedArray(pixels);
+        if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);
+        else enc.encodePFrame(px, frame.us);
+        if (i % 15 === 0) {
+          status(`rendering ${i}/${plan.length} frames\u2026`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      const rate = 48e3;
+      const durationUs = editorEdl.segments.reduce(
+        (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
+        0
+      );
+      const totalSamples = Math.ceil(durationUs / 1e6 * rate);
+      if (totalSamples > 0) {
+        const mix = new Float32Array(totalSamples);
+        for (const seg of editorEdl.segments) {
+          if (seg.lane.kind !== "audio") continue;
+          const media = mediaOf(seg.source);
+          if (!media?.audio) continue;
+          const src = media.audio;
+          for (let out = Math.round(seg.startUs / 1e6 * rate); out < Math.round((seg.startUs + (seg.toUs - seg.fromUs)) / 1e6 * rate); out++) {
+            const us = seg.startUs + (out - Math.round(seg.startUs / 1e6 * rate)) / rate * 1e6;
+            const srcRel = (us - seg.startUs + seg.fromUs) / 1e6 * src.rate;
+            const idx = Math.floor(srcRel);
+            if (idx < 0 || idx + 1 >= src.samples.length) continue;
+            const frac = srcRel - idx;
+            const sample = src.samples[idx] * (1 - frac) + src.samples[idx + 1] * frac;
+            if (out >= 0 && out < mix.length) {
+              mix[out] += sample * fadeAlpha(seg, us) * crossfadeAlpha(seg, us);
+            }
+          }
+        }
+        const windowSamples = 8192;
+        for (let off = 0; off < mix.length; off += windowSamples) {
+          enc.encodeAudio(mix.subarray(off, Math.min(off + windowSamples, mix.length)), Math.round(off / rate * 1e6));
+        }
+      }
+      const total = header.length + chunks.reduce((n, c) => n + c.length, 0) + QOV_END_MARKER.length;
+      const file = new Uint8Array(total);
+      file.set(header, 0);
+      let at = header.length;
+      for (const chunk of chunks) {
+        file.set(chunk, at);
+        at += chunk.length;
+      }
+      file.set(QOV_END_MARKER, at);
+      const blob = new Blob([file], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `edit-${editIdVal()}.qov`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2e3);
+      status(`exported ${(total / 1024).toFixed(0)} kB (${plan.length} frames)`);
+    } catch (e) {
+      status(`export failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  function editIdVal() {
+    return Number(window.location.pathname.split("/")[2]);
+  }
+  function sourceKeyOf(source) {
+    return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
   }
   function waitUntil(cond, ms) {
     return new Promise((resolve, reject) => {
@@ -3590,6 +5689,7 @@
     get selected() {
       return selectedSegment;
     },
+    QovStreamingDecoder,
     select(seg) {
       selectedSegment = seg;
       syncToolButtons(editorClock);
