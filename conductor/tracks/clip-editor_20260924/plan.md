@@ -27,19 +27,19 @@ checkpoints, git notes). All paths repo-relative.
   verbs, golden fixture untouched
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Playback engine + editor page + gate [checkpoint: pending]
+## Phase 3: Playback engine + editor page + gate [checkpoint: a6235fc]
 
-- [ ] Task: EditPlayback core (injectable source/decoder factories,
+- [x] Task: EditPlayback core (injectable source/decoder factories,
   ClipPlayerController seam): timeline clock, per-segment decoder
   lifecycle, video composite (top lane full-frame, lower PiP), audio mix
   (WebCodecs Opus + QoaDecoder branch, per-lane gain) — node-testable
   math, browser glue behind seams
-- [ ] Task: Editor page (/edit/{id}, static shell + @qord/editor bundle,
+- [x] Task: Editor page (/edit/{id}, static shell + @qord/editor bundle,
   clips-player asset precedent) + recordings panel edit/new-edit actions;
   source picker (sessions/recordings/clips)
-- [ ] Task: Gate verification — acceptance criteria: audio recording
+- [x] Task: Gate verification — acceptance criteria: audio recording
   loopback, EDL API suite, editor-core suite, live two-lane playback
   (node video publisher + bot audio → owner records session → editor
   plays lanes in sync), full battery (selftest, dotnet, protocol,
   `pnpm -r build`); owner-run visual pass for PiP/trim handles
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
