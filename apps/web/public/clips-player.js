@@ -1805,6 +1805,7 @@
     ticker = null;
     cursor = 0;
     playerState = "idle";
+    painting = false;
     loadedMeta = null;
     constructor(options) {
       this.options = options;
@@ -1872,8 +1873,12 @@
           this.pause();
           return;
         }
+        if (this.painting) return;
         this.cursor++;
-        void this.paint(this.cursor);
+        this.painting = true;
+        void this.paint(this.cursor).finally(() => {
+          this.painting = false;
+        });
       };
       this.ticker = setInterval(tick, this.options.tickMs ?? 33);
     }

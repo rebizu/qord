@@ -116,6 +116,7 @@ export class ClipPlayerController {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private cursor = 0;
   private playerState: ClipPlayerState = 'idle';
+  private painting = false;
   private loadedMeta: ClipMeta | null = null;
 
   constructor(options: ClipPlayerOptions) {
@@ -195,8 +196,14 @@ export class ClipPlayerController {
         this.pause();
         return;
       }
+      // Skip a tick while the previous decode is still in flight — a slow
+      // decode must never paint frames out of order.
+      if (this.painting) return;
       this.cursor++;
-      void this.paint(this.cursor);
+      this.painting = true;
+      void this.paint(this.cursor).finally(() => {
+        this.painting = false;
+      });
     };
     this.ticker = setInterval(tick, this.options.tickMs ?? 33);
   }

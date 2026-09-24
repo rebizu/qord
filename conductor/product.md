@@ -54,8 +54,8 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   stream recording + replay + clips + the docker-compose self-host kit
   (m4-vod-selfhost_20260922).
 - **v0.3** — planned as **four tracks, in owner-approved order** (2026-09-24):
-  ① inline QOV clip player in chat (the /c/<id> share player embedded where
-  clips are posted); ② "survival mode" as a first-class toggle (160×120 @
+  ① inline QOV clip player in chat (`inline-clips_20260924`, **shipped** —
+  shared @qord/clip-player core, cards in chat); ② "survival mode" as a first-class toggle (160×120 @
   64 kbps floor, honest adaptation copy); ③ watch-together rooms
   (synchronized QOV playback via the SFU — builds on sessions/live-tail);
   ④ bot API (bot accounts emitting Opus chunks over the WS). E2EE DMs

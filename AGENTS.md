@@ -388,3 +388,19 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   plan per audio track is built from the indexed chunk timestamps
   (DTX gaps honored); it is not rebuilt during one playback — reopen the
   player to pick up tracks landed after play started.
+
+## Inline clip notes (added after inline-clips implementation)
+
+- Clip links in chat auto-embed: `parseClipLinks` (in @qord/clip-player)
+  scans message text for `/c/<id>` paths + absolute URLs — 8-char
+  Crockford grammar, occurrence order, dedup; cards render under the raw
+  text. Collapsed cards fetch ONLY public /meta; bytes load on play.
+- `@qord/clip-player` is the ONE player core: ClipPlayerController owns
+  the meta fetch, ranged bytes, decode cursor and the 33ms timer loop
+  (never rAF); surfaces (chat card, /c page) only wire DOM. The /c page
+  bundle (npm run build:clips-player) aliases this package — rebuild the
+  bundle after touching it. Serialize paints (the ticker skips while a
+  decode is in flight) so slow decodes can't paint out of order.
+- Clip file paths are stored ABSOLUTE (ClipManager GetFullPath at
+  insert) — Results.File cannot resolve CWD-relative paths (500). Dev
+  rows written before this fix may still 500 until retention sweeps them.

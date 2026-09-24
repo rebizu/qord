@@ -39,3 +39,9 @@ checkpoints, git notes). All paths repo-relative.
 Note: the live pass surfaced a latent clip-serving bug (relative clip
 file paths 500'd under Results.File); fixed with absolute paths at
 insert — see 9a59181.
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (23f0be9)
+  - Medium: ClipCard double-click race — starting guard (live-tested)
+  - Low: core ticker could paint out of order under slow decode —
+    serialize via in-flight skip
+  - Low: end-of-stream button label — onState sync

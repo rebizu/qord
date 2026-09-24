@@ -20,6 +20,7 @@
   let canvas: HTMLCanvasElement | undefined = $state();
   let controller: ClipPlayerController | null = null;
   let started = false;
+  let starting = false;
 
   $effect(() => {
     let cancelled = false;
@@ -39,6 +40,7 @@
   });
 
   function toggle(): void {
+    if (starting) return; // a load is already in flight — no second controller
     if (playing) {
       controller?.pause();
       playing = false;
@@ -46,8 +48,14 @@
     }
     void (async () => {
       if (!controller) {
+        starting = true;
         controller = new ClipPlayerController({
           shareId,
+          // Keep the button label honest when the core pauses itself at the
+          // end of the stream.
+          onState: (state) => {
+            if (state !== 'playing') playing = false;
+          },
           onFrame: (frame, header, index) => {
             if (!canvas) return;
             if (canvas.width !== header.width) canvas.width = header.width;
@@ -60,10 +68,12 @@
         if (!(await controller.load())) {
           failed = true;
           expanded = false;
+          starting = false;
           return;
         }
         frameCount = controller.frameCount;
       }
+      starting = false;
       started = true;
       controller.play();
       playing = true;
