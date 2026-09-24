@@ -55,8 +55,8 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   (m4-vod-selfhost_20260922).
 - **v0.3** — planned as **four tracks, in owner-approved order** (2026-09-24):
   ① inline QOV clip player in chat (`inline-clips_20260924`, **shipped** —
-  shared @qord/clip-player core, cards in chat); ② "survival mode" as a first-class toggle (160×120 @
-  64 kbps floor, honest adaptation copy); ③ watch-together rooms
+  shared @qord/clip-player core, cards in chat); ② "survival mode" as a first-class toggle
+  (`survival-mode_20260924`, **shipped**; device visual pass owner-run); ③ watch-together rooms
   (synchronized QOV playback via the SFU — builds on sessions/live-tail);
   ④ bot API (bot accounts emitting Opus chunks over the WS). E2EE DMs
   (MLS) and SFU federation stay deferred, per handoff §v0.3 "explicitly
