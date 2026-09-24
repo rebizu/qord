@@ -1,0 +1,9 @@
+{
+  "trackId": "survival-mode_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.3 track 2/4: survival mode — top-level toggle pinning every subscription to the 160×120 floor and publishing only the low rung (live topology switch), honest tagline + survival badges, localStorage persistence; zero server changes",
+  "dependsOn": "honest-adaptation_20260923 (RungOverride, badges, re-SUBSCRIBE upsert), m2-video_20260921 (dual-rung sender)",
+  "gate": "unit suite for override + publish-topology decisions; live two-party pass (re-subscribe low, PUBS single-sid and back, reload persistence); UI toggle/tagline/badges; full battery"
+}
