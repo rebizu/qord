@@ -45,3 +45,10 @@ insert — see 9a59181.
   - Low: core ticker could paint out of order under slow decode —
     serialize via in-flight skip
   - Low: end-of-stream button label — onState sync
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (4a20c9c)
+  - Medium: ClipCard double-click race — starting guard (live-tested)
+  - Low: core ticker could paint out of order under slow decode —
+    serialize via in-flight skip
+  - Low: end-of-stream button label — onState sync
+  - Housekeeping: ignore dev-default clips dir + clip-player test bundle
