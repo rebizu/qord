@@ -1,0 +1,9 @@
+{
+  "trackId": "editor-tools_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.4 stage A completion: editor ergonomics (scrub, shortcuts, snap, zoom, undo/redo), clips as timeline sources (spec debt), fades + crossfades (EDL v2, playback blending)",
+  "dependsOn": "clip-editor_20260924",
+  "gate": "node suite (transition/fade validation + math); live interaction pass (scrub/shortcuts/snap/zoom/undo); clip source places and plays; crossfade blends mid-window; full battery"
+}
