@@ -39,13 +39,13 @@ checkpoints, git notes). All paths repo-relative.
   scrub seeks all, live-tail on in-progress sessions
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate [checkpoint: pending]
+## Phase 4: Gate [checkpoint: gate-mark]
 
-- [ ] Task: Gate verification — acceptance criteria 1–4 from spec.md:
+- [x] Task: Gate verification — acceptance criteria 1–4 from spec.md:
   store round-trips + orphan recovery, loopback gating/attach/caps
   matrix + golden dual contract, session playback syncs and mixes,
   full battery (selftest, dotnet, protocol, `pnpm -r build`) + live
   pass (tools/gate: two scripted publishers + one mid-session joiner,
   owner SESSION_START/STOP, three tracks in one session, browser
   playback synced)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
