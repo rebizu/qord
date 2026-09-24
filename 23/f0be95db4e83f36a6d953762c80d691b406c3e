@@ -1,0 +1,8 @@
+Review fixes for inline-clips_20260924 [commit 23f0be9]
+
+Review verdict: no Critical/High. Fixed: ClipCard double-click race
+(starting guard; triple-click live-tested → one controller), core
+out-of-order paints under slow decode (ticker skips while painting),
+end-of-stream button label (onState sync). AGENTS notes added. Suites
+re-verified: clip-player GREEN, web build clean, live triple-click +
+playback pass.
