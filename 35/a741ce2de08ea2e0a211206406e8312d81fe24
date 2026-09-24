@@ -1,0 +1,10 @@
+Task summary — inline-clips Phase 1 (shared core) [commit 35a741c]
+
+Files: packages/clip-player (new package: src/index.ts, test, tsconfig,
+package.json), tools/clips-player/player.ts (rewritten as DOM wiring),
+root package.json (esbuild root devDep + clip-player alias in the
+bundle script), pnpm-lock. Red first: tests failed to resolve the
+module, then three test-harness bugs of my own (array passed where a
+string was expected, fake decoder missing buildIndex, real network
+source used instead of a stub) — the controller seam design held.
+23 checks green; tsc clean; bundle rebuilt (66.5K IIFE).
