@@ -57,7 +57,8 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   ① inline QOV clip player in chat (`inline-clips_20260924`, **shipped** —
   shared @qord/clip-player core, cards in chat); ② "survival mode" as a first-class toggle
   (`survival-mode_20260924`, **shipped**; device visual pass owner-run); ③ watch-together rooms
-  (synchronized QOV playback via the SFU — builds on sessions/live-tail);
+  (`watch-together_20260924`, **shipped** — presenter-locked WATCH control
+  lines, backfill, stage above chat);
   ④ bot API (bot accounts emitting Opus chunks over the WS). E2EE DMs
   (MLS) and SFU federation stay deferred, per handoff §v0.3 "explicitly
   later".
