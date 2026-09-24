@@ -39,3 +39,9 @@ Gate note: battery green (selftest, dotnet 208/208, protocol 128 incl.
 watch sync, clip-player + voice suites). Live: scripted follower observed
 WATCH_START broadcast, backfill WATCH on fresh join, presenter-disconnect
 WATCH_STOP. Tile visual pass owner-run (real devices)."
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (5add68a)
+  - Medium: presenter heartbeat interval leaked past unmount — effect with
+    cleanup
+  - Recorded not applied: stage has no audio playback (parity with the
+    replay player); in-progress recordings watch with duration = on-disk
