@@ -8,6 +8,7 @@
   // overlays a recording in progress via ~1s re-probe + extendIndex().
   import {
     RecordingListCollector,
+    SessionListCollector,
     HttpRangeDataSource,
     clipByteRange,
     clipShareUrl,
@@ -18,9 +19,11 @@
     type SfuConnection,
     type Identity,
     type RecordingRowView,
+    type SessionRowView,
     type ClipView,
   } from '@qord/protocol';
   import { QovStreamingDecoder } from '@qord/qov';
+  import SessionPlayer from './SessionPlayer.svelte';
 
   let {
     connection,
@@ -37,6 +40,7 @@
   const isAdmin = identity !== null && (identity.role === 'owner' || identity.role === 'admin');
 
   let rows = $state<RecordingRowView[]>([]);
+  let sessionRows = $state<SessionRowView[]>([]);
   let error = $state('');
   let recordSid = $state(3);
 
@@ -62,6 +66,20 @@
         liveStatus = 'recording finalized — full replay available';
         setTimeout(() => void refreshLiveIndex(finished), 250);
       }
+      } else if (ev.kind === 'sessionRow' || ev.kind === 'sessions') {
+      sessionCollector.push(ev);
+      if (sessionCollector.done()) sessionRows = sessionCollector.rows();
+    } else if (ev.kind === 'session' || ev.kind === 'sessionStarted' || ev.kind === 'sessionStopped') {
+      // Session lifecycle changed (broadcast or own reply): refresh both
+      // listings once things settle — tracks gained/lost a session too.
+      pendingRefresh = true;
+      pendingSessionRefresh = true;
+      setTimeout(() => {
+        pendingRefresh = false;
+        pendingSessionRefresh = false;
+        refresh();
+        refreshSessions();
+      }, 250);
     } else if (ev.kind === 'clip') {
       // Minted/deleted (HTTP-side): refresh the open clip listing.
       const target = openRow?.rec === ev.rec ? openRow : liveRow?.rec === ev.rec ? liveRow : null;
@@ -83,10 +101,43 @@
     connection.send(Verbs.recordings(room));
   }
 
+  // --- sessions (recording-mixing_20260924): listing + admin controls.
+  let sessionCollector = new SessionListCollector();
+  let pendingSessionRefresh = false;
+
+  function refreshSessions() {
+    if (disposed) return;
+    sessionCollector = new SessionListCollector();
+    sessionRows = [];
+    connection.send(Verbs.sessions(room));
+  }
+
+  function startSession() {
+    if (!disposed) connection.send(Verbs.sessionStart(room));
+  }
+  function stopSession() {
+    if (!disposed) connection.send(Verbs.sessionStop(room));
+  }
+
+  let openSessionRow = $state<SessionRowView | null>(null);
+  let sessionTracks = $state<RecordingRowView[]>([]);
+
+  function openSession(sess: SessionRowView) {
+    openSessionRow = sess;
+    sessionTracks = rows.filter((r) => r.sess === sess.sess);
+  }
+  function closeSession() {
+    openSessionRow = null;
+    sessionTracks = [];
+  }
+
   $effect(() => {
     // Re-request when the room changes; the collector fills on the replies.
     void room;
-    if (!disposed) connection.send(Verbs.recordings(room));
+    if (!disposed) {
+      connection.send(Verbs.recordings(room));
+      connection.send(Verbs.sessions(room));
+    }
   });
 
   // --- admin controls: record a published sid (start/stop).
@@ -434,6 +485,9 @@
       <input type="number" min="1" max="255" bind:value={recordSid} aria-label="sid to record" />
       <button type="button" onclick={startRecording}>rec</button>
       <button type="button" onclick={stopRecording}>stop</button>
+      <span class="divider"></span>
+      <button type="button" class="sessionbtn" onclick={startSession}>rec session</button>
+      <button type="button" class="sessionbtn" onclick={stopSession}>stop session</button>
     </div>
   {/if}
 
@@ -441,8 +495,29 @@
     <p class="error">{error}</p>
   {/if}
 
+  {#each sessionRows as sessRow (sessRow.sess)}
+    <div class="sessiongroup">
+      <button type="button" class="row session" onclick={() => openSession(sessRow)}>
+        <span class="who">
+          session #{sessRow.sess}
+          {#if sessRow.state === 'recording'}<span class="rec-dot">● REC</span>{/if}
+        </span>
+        <span class="meta">{fmtDate(sessRow.startedMs)} · {sessRow.recordings} track{sessRow.recordings === 1 ? '' : 's'} · {sessRow.state}</span>
+      </button>
+      {#each rows.filter((r) => r.sess === sessRow.sess) as row (row.rec)}
+        <div class="trackrow">
+          <span class="who">{row.publisher}</span>
+          <span class="meta">{fmtDuration(row)} · {Math.round(row.sizeBytes / 1024)} kB</span>
+          {#if row.state === 'recording'}
+            <button type="button" class="watch" onclick={() => watchLive(row)}>watch live</button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/each}
+
   <ul>
-    {#each rows as row (row.rec)}
+    {#each rows.filter((r) => r.sess === 0) as row (row.rec)}
       <li>
         <button type="button" class="row" onclick={() => open(row)}>
           <span class="who">
@@ -456,9 +531,16 @@
         {/if}
       </li>
     {:else}
-      <li class="empty">no recordings yet</li>
+      {#if sessionRows.length === 0}
+        <li class="empty">no recordings yet</li>
+      {/if}
     {/each}
   </ul>
+
+  {#if openSessionRow}
+    <SessionPlayer session={openSessionRow} tracks={sessionTracks} />
+    <button type="button" class="close" onclick={closeSession}>close session panel</button>
+  {/if}
 
   {#if openRow}
     <div class="player">
@@ -544,6 +626,43 @@
   }
   .record-controls input {
     width: 52px;
+  }
+  .divider {
+    width: 1px;
+    height: 18px;
+    background: var(--line);
+    margin: 0 2px;
+  }
+  .sessionbtn {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sessiongroup {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px;
+    margin-bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sessiongroup .row.session {
+    border: none;
+    padding: 4px 6px;
+  }
+  .trackrow {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+  .trackrow .who {
+    font-weight: 600;
+  }
+  .trackrow .meta {
+    color: var(--fg-1);
+    flex: 1;
   }
   ul {
     list-style: none;

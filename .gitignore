@@ -37,3 +37,6 @@ deploy/data/
 
 # native connect gate bundle
 native_connect.cjs
+
+# sessions gate bundle
+sessions_live.cjs

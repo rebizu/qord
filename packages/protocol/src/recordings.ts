@@ -182,3 +182,45 @@ export function clipByteRange(chunks: ClipChunk[], startUs: number, endUs: numbe
   if (to <= from) return null;
   return { from, to, headerSize };
 }
+
+/** One recordings-session row (already parsed from a SESSION_ROW line,
+ * recording-mixing_20260924). endedMs 0 while the session is live. */
+export interface SessionRowView {
+  sess: number;
+  room: string;
+  startedMs: number;
+  endedMs: number;
+  recordings: number;
+  state: 'recording' | 'completed';
+}
+
+/** Folds the SESSIONS listing (SESSIONS count=N + SESSION_ROW rows) into
+ * one array — RecordingListCollector precedent. */
+export class SessionListCollector {
+  private expected: number | null = null;
+  private readonly collected: SessionRowView[] = [];
+
+  push(event: unknown): void {
+    const ev = event as { kind?: string; count?: number } & Partial<SessionRowView>;
+    if (ev.kind === 'sessions' && typeof ev.count === 'number') {
+      this.expected = ev.count;
+    } else if (ev.kind === 'sessionRow') {
+      this.collected.push({
+        sess: ev.sess!,
+        room: ev.room!,
+        startedMs: ev.startedMs!,
+        endedMs: ev.endedMs!,
+        recordings: ev.recordings!,
+        state: ev.state!,
+      });
+    }
+  }
+
+  done(): boolean {
+    return this.expected !== null && this.collected.length >= this.expected;
+  }
+
+  rows(): SessionRowView[] {
+    return this.collected;
+  }
+}

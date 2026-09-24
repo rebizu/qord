@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "m3": "esbuild m3_screen.ts --bundle --platform=node --format=cjs --outfile=m3_screen.cjs --log-level=warning && node m3_screen.cjs",
-    "native": "esbuild native_connect.ts --bundle --platform=node --format=cjs --outfile=native_connect.cjs --log-level=warning && node native_connect.cjs"
+    "native": "esbuild native_connect.ts --bundle --platform=node --format=cjs --outfile=native_connect.cjs --log-level=warning && node native_connect.cjs",
+    "sessions": "esbuild sessions_live.ts --bundle --platform=node --format=cjs --outfile=sessions_live.cjs --log-level=warning && node sessions_live.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",

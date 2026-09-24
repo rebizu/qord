@@ -5,7 +5,7 @@
 // fetch injected.
 import {
   HttpRangeDataSource,
-  RecordingListCollector,
+  RecordingListCollector, SessionListCollector,
   clipByteRange,
   type ClipChunk,
 } from '../src/index';
@@ -105,6 +105,27 @@ async function main(): Promise<number> {
     } as never);
     check(collector.done() && collector.rows().length === 2, 'collector completes after count rows');
     check(collector.rows()[0]!.rec === 2, 'rows keep wire order');
+    check(collector.rows()[0]!.sess === 0, 'rows default to standalone (sess 0)');
+  }
+
+  // --- SessionListCollector (recording-mixing_20260924): SESSIONS count=N
+  // followed by N session rows, same fold.
+  {
+    const collector = new SessionListCollector();
+    collector.push({ kind: 'sessions', count: 2 } as never);
+    check(!collector.done(), 'session collector not done before the rows arrive');
+    collector.push({
+      kind: 'sessionRow', sess: 9, room: 'general',
+      startedMs: 100, endedMs: 0, recordings: 2, state: 'recording',
+    } as never);
+    collector.push({
+      kind: 'sessionRow', sess: 4, room: 'general',
+      startedMs: 50, endedMs: 90, recordings: 1, state: 'completed',
+    } as never);
+    check(collector.done() && collector.rows().length === 2, 'session collector completes after count rows');
+    check(collector.rows()[0]!.sess === 9 && collector.rows()[0]!.state === 'recording',
+      'session rows keep wire order and state');
+    check(collector.rows()[1]!.recordings === 1, 'session rows carry the track count');
   }
   {
     const collector = new RecordingListCollector();
