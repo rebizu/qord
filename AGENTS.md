@@ -362,3 +362,29 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   dead-server fallback, env-override precedence. Same suite covers the
   dev tree and the packaged artifact. Note: `req.destroy()` after a WS
   upgrade kills the socket — don't "clean up" that driver's handshake.
+
+## Recording session notes (added after recording-mixing implementation)
+
+- "Mixing" is playback-only: the SFU still writes one envelope-only file
+  per publisher sid; `recording_sessions` rows + `recordings.session_id`
+  (0 = standalone) group them, and SessionPlayer.svelte sums decoded QOA
+  in the browser via WebAudio. Never add server-side decode/mix.
+- Wire: `SESSION_START/STOP room=` (admin-gated like RECORD_START, one
+  active session per room), `SESSIONS room=` (member-visible);
+  replies `SESSION_STARTED sess= room= recorded=` / `SESSION_STOPPED
+  sess= room=` are DIRECT and precede the fire-and-forget relays
+  (RECORDING per track, then the whole-room `SESSION sess= room= state=`
+  broadcast) — remote members' copies arrive in any order. RECORDING_ROW
+  gained ` sess=` at the END (additive; golden fixture both sides).
+- Attach points: SESSION_START snapshots the live PUBS set; CONFIG is
+  the attach moment for mid-session joiners (header just became
+  recordable). Unslotted/anonymous/headerless sids are silently skipped
+  — `recorded=` stays honest, and the default `Recording:MaxConcurrent`
+  caps session tracks exactly like explicit ones.
+- Recovery: RecoverOrphans also completes crash-stuck session rows at
+  MAX(track ended_ms) — the count it returns still means tracks healed.
+- Live gate: `tools/gate` → `pnpm run sessions` (needs
+  `Recording__MaxConcurrent>=3` and a fresh bootstrap token). WebAudio
+  plan per audio track is built from the indexed chunk timestamps
+  (DTX gaps honored); it is not rebuilt during one playback — reopen the
+  player to pick up tracks landed after play started.

@@ -20,6 +20,7 @@
     offsetMs: number;
     canvas: HTMLCanvasElement | undefined;
     frameIndex: number;
+    lastPainted: number;
   }
   interface AudioChunk {
     startSec: number;
@@ -103,10 +104,16 @@
               offsetMs,
               canvas: undefined,
               frameIndex: 0,
+              lastPainted: -1,
             },
           ];
         }
-        const end = offsetMs + (row.endedMs > 0 ? row.endedMs - row.startedMs : 0);
+        // Live tracks (endedMs 0) estimate their end from wall clock so an
+        // in-progress session plays the tracks that exist so far; the
+        // ticker keeps growing the duration until the session is stopped.
+        const end =
+          offsetMs +
+          (row.endedMs > 0 ? row.endedMs - row.startedMs : Math.max(0, Date.now() - row.startedMs));
         durationMs = Math.max(durationMs, end);
       }
       if (videoTracks.length === 0 && audioTracks.length === 0) {
@@ -198,11 +205,12 @@
     while (index + 1 < track.frameCount && track.decoder.frameTimestamp(index + 1) <= localMs * 1000) {
       index++;
     }
-    if (index === track.frameIndex && track.frameIndex !== 0) return; // already current
     if (index < 0 || index >= track.frameCount) return;
+    if (index === track.lastPainted) return; // already on screen — no re-decode
     track.frameIndex = index;
     const frame = await track.decoder.decodeFrame(index);
     if (!frame || !track.canvas) return;
+    track.lastPainted = index;
     if (track.canvas.width !== track.width) track.canvas.width = track.width;
     if (track.canvas.height !== track.height) track.canvas.height = track.height;
     track.canvas.getContext('2d')!.putImageData(new ImageData(frame.pixels, track.width, track.height), 0, 0);
@@ -222,7 +230,8 @@
       void scheduleAudio(positionMs / 1000);
       playTicker = setInterval(() => {
         positionMs = posAtStart + (Date.now() - wallStart);
-        if (durationMs > 0 && positionMs >= durationMs) {
+        if (positionMs > durationMs) durationMs = positionMs; // live session grows
+        if (positionMs >= durationMs) {
           positionMs = durationMs;
           pause();
           return;
@@ -248,7 +257,10 @@
       posAtStart = positionMs;
       await scheduleAudio(positionMs / 1000);
     }
-    for (const track of videoTracks) track.frameIndex = 0;
+    for (const track of videoTracks) {
+      track.frameIndex = 0;
+      track.lastPainted = -1;
+    }
     await paintAll();
   }
 
