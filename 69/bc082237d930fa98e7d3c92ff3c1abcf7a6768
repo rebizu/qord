@@ -1,0 +1,9 @@
+Task summary — watch-together Phase 1 (wire) [commit 69bc082]
+
+Files: Rooms/WatchRegistry.cs (new), SfuVerbs.cs (4 verbs, 6 builders),
+WebSocketSession.cs (4 cases + backfill WATCH line + disconnect
+ForceStopIfController), SfuApp.cs (per-process registry), protocol
+line.ts + golden fixture + protocol.test.ts buildLine cases,
+WatchLoopbackTests.cs (3 facts). Red first (unknown verbs). Fixture
+loopback trap hit again: the test host needs recordings: composed or
+the watch validation errs on _recordings being null.
