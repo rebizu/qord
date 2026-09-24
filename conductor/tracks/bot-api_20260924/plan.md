@@ -24,13 +24,13 @@ checkpoints, git notes). All paths repo-relative.
   parse + golden fixture — TS tests green in the SAME commit
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Example bot + docs + gate [checkpoint: pending]
+## Phase 3: Example bot + docs + gate [checkpoint: 0581fc0]
 
-- [ ] Task: Example node bot (tools/bots: bot_ AUTH → JOIN → one audio
+- [x] Task: Example node bot (tools/bots: bot_ AUTH → JOIN → one audio
   sid → synthesized audio via the voice-path encoder) + README/AGENTS
   docs
-- [ ] Task: Gate verification — acceptance criteria 1–4: store unit
+- [x] Task: Gate verification — acceptance criteria 1–4: store unit
   suite, wire/HTTP tests, live pass (example bot streams; browser shows
   `name [bot]` participant with audio arriving), full battery (selftest,
   dotnet, protocol, `pnpm -r build`)
-- [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+- [x] Task: Phase Verification & Checkpoint — gate, stop for review
