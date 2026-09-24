@@ -15,17 +15,17 @@ checkpoints, git notes). All paths repo-relative.
   handler and recorder treat audio sids like any sid
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: EDL API + editor core (C# + TS, TDD) [checkpoint: pending]
+## Phase 2: EDL API + editor core (C# + TS, TDD) [checkpoint: b5d769b]
 
-- [ ] Task: Write failing tests — xUnit: POST/GET/PUT/DELETE /edits
+- [x] Task: Write failing tests — xUnit: POST/GET/PUT/DELETE /edits
   (membership-gated create/list/read; owner-or-admin save/delete; EDL size
   cap; malformed JSON refused; unknown 404); node tests (@qord/editor):
   EDL validation (lanes/segments structural rules, from<to, bounds) and
   timeline math (segmentsAt, ordering, trim normalization)
-- [ ] Task: Implement edits table + store/manager + MapEdits HTTP
+- [x] Task: Implement edits table + store/manager + MapEdits HTTP
   (metadata only, envelope-only) + @qord/editor core package; no wire
   verbs, golden fixture untouched
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Playback engine + editor page + gate [checkpoint: pending]
 

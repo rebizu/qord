@@ -83,6 +83,18 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  packages/editor:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.2
+      esbuild:
+        specifier: ^0.24.0
+        version: 0.24.2
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   packages/protocol:
     devDependencies:
       '@types/node':
