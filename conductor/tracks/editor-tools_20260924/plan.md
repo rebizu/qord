@@ -22,13 +22,13 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Live verification (undo across split/delete, zoomed precision)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Clips as sources (spec debt) [checkpoint: pending]
+## Phase 3: Clips as sources (spec debt) [checkpoint: 9069693]
 
-- [ ] Task: Picker lists each recording's clips (listClips over the
+- [x] Task: Picker lists each recording's clips (listClips over the
   existing endpoint); clip sources probe/decode through the sessionless
   share-bytes endpoint and place/trim/play like recordings
-- [ ] Task: Live verification: a cut clip places and plays from the picker
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Live verification: a cut clip places and plays from the picker
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Fades + crossfade (EDL v2, TDD) [checkpoint: pending]
 
