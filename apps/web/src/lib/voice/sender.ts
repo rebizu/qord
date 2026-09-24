@@ -14,6 +14,7 @@ import { DtxGate, LossSim, MULTIRATE, SpeakingAnnouncer, computeRms } from '@qor
 import { Verbs, writeMediaEnvelope } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovEncoder, QovStreamSender } from '@qord/qov';
+import { toBase64 } from './media-utils';
 import type { MicCapture } from './capture';
 
 const AUDIO_MEDIA_TYPE = 1; // envelope mediaType byte: 0 video, 1 audio
@@ -75,6 +76,12 @@ export class VoiceSender {
       this.streamSender.sendChunk(chunk, true);
       this.stats.chunksSent++;
     };
+
+    // The file header rides CONFIG (QOV-S §2.1) exactly like the video path
+    // (clip-editor_20260924): the recorder refuses headerless sids, so this
+    // announcement is what makes voice/music sids recordable at all.
+    this.qov.writeHeader();
+    this.connection.send(Verbs.config(this.options.sid, toBase64(this.qov.headerBytes())));
 
     this.audioEncoder = new AudioEncoder({
       output: (chunk) => this.handleEncodedChunk(chunk),

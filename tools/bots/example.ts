@@ -79,6 +79,10 @@ async function main(): Promise<number> {
   // Same encoder shape as the browser voice sender (sender.ts), QOA audio
   // instead of WebCodecs opus: channels=1, rate=16 kHz.
   const qov = new QovEncoder(160, 120, 30, 1, 0, 0x10, false, undefined, undefined, 1, MULTIRATE.sampleRate, false, false);
+  // CONFIG announcement (clip-editor_20260924): the file header is what
+  // makes the audio sid recordable — the recorder refuses headerless sids.
+  qov.writeHeader();
+  bot.send(Verbs.config(BOT_SID, Buffer.from(qov.headerBytes()).toString('base64')));
   const sender = new QovStreamSender((packet) => bot.sendMedia(writeMediaEnvelope(BOT_SID, AUDIO_MEDIA_TYPE, packet)));
   qov.onChunk = (chunk) => sender.sendChunk(chunk, true);
 

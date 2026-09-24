@@ -3207,6 +3207,8 @@ async function main() {
   );
   bot.send(Verbs.publish(BOT_SID, "audio"));
   const qov = new QovEncoder(160, 120, 30, 1, 0, 16, false, void 0, void 0, 1, MULTIRATE.sampleRate, false, false);
+  qov.writeHeader();
+  bot.send(Verbs.config(BOT_SID, Buffer.from(qov.headerBytes()).toString("base64")));
   const sender = new QovStreamSender((packet) => bot.sendMedia(writeMediaEnvelope(BOT_SID, AUDIO_MEDIA_TYPE, packet)));
   qov.onChunk = (chunk) => sender.sendChunk(chunk, true);
   const announcer = new SpeakingAnnouncer();
