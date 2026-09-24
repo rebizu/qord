@@ -1,0 +1,15 @@
+Task summary — recording-mixing Phase 3 (client) [commit a1f7e34]
+
+Files: apps/web/src/lib/SessionPlayer.svelte (new), Recordings.svelte
+(sessions listing/grouping/admin buttons/player mount),
+packages/protocol recordings.ts (SessionRowView + SessionListCollector)
++ recordings.test.ts (+3 checks), tools/gate/sessions_live.ts (new
+multi-publisher session gate; the factory socket exposes onLine(), not
+raw onmessage — search_live precedent). Verified: web build green;
+protocol 120 checks; live gate SESSIONS GATE GREEN (17 checks incl.
+recorded=2 honesty, auto-attach, 3-track finalize + decode); browser
+pass — session group + admin buttons render, player opens with 3 PAINTED
+tiles (painted:true x3, 160x120), play/timeline/close work. The SFU cap
+honestly refused the 3rd track under the default MaxConcurrent=2 — the
+gate runs with Recording__MaxConcurrent=4, exactly the caps story the
+spec calls for.
