@@ -2603,6 +2603,25 @@
   };
 
   // packages/editor/src/index.ts
+  function crossfadeAlpha(seg, us) {
+    if (!seg.transition || seg.transition.us <= 0) return 1;
+    return clamp01((us - seg.startUs) / seg.transition.us);
+  }
+  function fadeAlpha(seg, us) {
+    const span = seg.toUs - seg.fromUs;
+    const rel = us - seg.startUs;
+    let alpha = 1;
+    if (seg.fadeInUs !== void 0 && seg.fadeInUs > 0) {
+      alpha *= clamp01(rel / seg.fadeInUs);
+    }
+    if (seg.fadeOutUs !== void 0 && seg.fadeOutUs > 0) {
+      alpha *= clamp01((span - rel) / seg.fadeOutUs);
+    }
+    return alpha;
+  }
+  function clamp01(n) {
+    return Math.max(0, Math.min(1, n));
+  }
   function sourceKey(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
   }
@@ -2655,17 +2674,37 @@
         problems.push("empty or reversed trim (fromUs >= toUs)");
         continue;
       }
+      const span = seg.toUs - seg.fromUs;
+      for (const [field, value2] of [["fadeInUs", seg.fadeInUs], ["fadeOutUs", seg.fadeOutUs]]) {
+        if (value2 === void 0) continue;
+        if (!isFiniteNonNegative(value2) || value2 > span) {
+          problems.push(`${field} must be within the segment span`);
+        } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
+          problems.push("fadeIn + fadeOut exceed the segment span");
+        }
+      }
       const duration = sourceDurationsUs[sourceKey(seg.source)];
       if (duration !== void 0 && seg.toUs > duration) {
         problems.push(`trim beyond source duration (${seg.source.kind})`);
         continue;
       }
       const laneKey = `${laneKind}:${seg.lane.index}`;
+      let overlapUs = 0;
       for (const other of occupied.get(laneKey) ?? []) {
-        if (seg.startUs < other.startUs + (other.toUs - other.fromUs) && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
-          problems.push(`segments overlap on ${laneKey}`);
-          break;
+        const otherEnd = other.startUs + (other.toUs - other.fromUs);
+        if (seg.startUs < otherEnd && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
+          overlapUs = Math.max(overlapUs, otherEnd - seg.startUs);
         }
+      }
+      const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative(seg.transition.us) ? seg.transition.us : 0;
+      if (seg.transition !== void 0 && (seg.transition.kind !== "crossfade" || declared <= 0)) {
+        problems.push("unknown transition kind");
+      }
+      if (overlapUs > declared) {
+        problems.push(`segments overlap on ${laneKey} (declared crossfade ${declared} \xB5s < overlap ${overlapUs} \xB5s)`);
+      }
+      if (declared > 0 && declared > seg.toUs - seg.fromUs) {
+        problems.push("crossfade longer than the incoming segment");
       }
       occupied.set(laneKey, [...occupied.get(laneKey) ?? [], seg]);
     }
@@ -2678,9 +2717,17 @@
     );
   }
   function segmentsActiveAt(edl, us) {
-    return edl.segments.filter(
-      (seg) => us >= seg.startUs && us < seg.startUs + (seg.toUs - seg.fromUs)
-    );
+    return edl.segments.filter((seg) => {
+      let endUs = seg.startUs + (seg.toUs - seg.fromUs);
+      for (const follower of edl.segments) {
+        if (follower === seg || follower.lane.kind !== seg.lane.kind || follower.lane.index !== seg.lane.index) continue;
+        if (follower.transition?.kind !== "crossfade") continue;
+        const followerOverlap = follower.startUs < endUs ? endUs - follower.startUs : 0;
+        if (followerOverlap <= 0 || followerOverlap > follower.transition.us) continue;
+        endUs = Math.max(endUs, follower.startUs + follower.transition.us);
+      }
+      return us >= seg.startUs && us < endUs;
+    });
   }
 
   // tools/editor/page.ts
@@ -2862,8 +2909,9 @@
         this.decoding = false;
       }
     }
-    paint(ctx, rect) {
+    paint(ctx, rect, alpha = 1) {
       if (!this.latest) return;
+      ctx.globalAlpha = alpha;
       ctx.drawImage(
         this.offscreen,
         rect.x,
@@ -2871,6 +2919,7 @@
         rect.width,
         rect.height
       );
+      ctx.globalAlpha = 1;
     }
     dispose() {
     }
@@ -2902,12 +2951,31 @@
       const { buffer, trimFromUs } = this.slice();
       const offsetSec = Math.max(0, (us - this.segment.fromUs) / 1e6);
       if (offsetSec * this.track.rate >= buffer.length) return;
+      const seg = this.segment;
       const source = this.ctx.createBufferSource();
       source.buffer = buffer;
-      source.connect(this.destination);
-      source.start(this.ctx.currentTime + 0.03, offsetSec);
+      const gain = this.ctx.createGain();
+      const t0 = this.ctx.currentTime + 0.03;
+      const endSec = buffer.duration;
+      const at = (us2) => t0 + us2 / 1e6;
+      const g = gain.gain;
+      const fadeIn = seg.fadeInUs ?? 0;
+      const fadeOut = seg.fadeOutUs ?? 0;
+      const xfade = seg.transition?.kind === "crossfade" ? seg.transition.us : 0;
+      let startLevel = 1;
+      if (fadeIn > 0 || xfade > 0) startLevel = 0;
+      g.setValueAtTime(startLevel, t0);
+      if (fadeIn > 0) g.linearRampToValueAtTime(1, at(fadeIn));
+      if (xfade > 0) g.linearRampToValueAtTime(1, at(xfade));
+      if (fadeOut > 0) {
+        g.setValueAtTime(1, Math.max(t0, at(endSec * 1e6 - fadeOut)));
+        g.linearRampToValueAtTime(0, at(endSec * 1e6));
+      }
+      source.connect(gain);
+      gain.connect(this.destination);
+      source.start(t0, offsetSec);
       this.source = source;
-      this.startedAtCtxTime = this.ctx.currentTime + 0.03;
+      this.startedAtCtxTime = t0;
     }
     paint() {
     }
@@ -3330,7 +3398,9 @@
         const rects = paintRects(editorEdl, 640, 360);
         for (const player of editorDirector.tick(us)) {
           const laneIndex = player.segment.lane.kind === "video" ? player.segment.lane.index : -1;
-          if (laneIndex >= 0 && rects[laneIndex]) player.paint(editorCtx, rects[laneIndex]);
+          if (laneIndex >= 0 && rects[laneIndex]) {
+            player.paint(editorCtx, rects[laneIndex], fadeAlpha(player.segment, us) * crossfadeAlpha(player.segment, us));
+          }
         }
         $("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editorClock.duration / 1e6).toFixed(1)} s`;
         const playhead = document.getElementById("playhead");
@@ -3431,6 +3501,46 @@
           break;
       }
     });
+    const insIn = document.getElementById("ins-fadein");
+    const insOut = document.getElementById("ins-fadeout");
+    const insX = document.getElementById("ins-xfade");
+    const populate = () => {
+      const sel = selectedSegment;
+      const set = (el, us) => {
+        if (el) el.value = us === void 0 ? "" : String(Math.round(us / 1e3));
+      };
+      set(insIn, sel?.fadeInUs);
+      set(insOut, sel?.fadeOutUs);
+      set(insX, sel?.transition?.us);
+    };
+    const bind = (el, apply) => {
+      if (!el) return;
+      el.addEventListener("change", () => {
+        if (!selectedSegment) {
+          el.value = "";
+          return;
+        }
+        const ms = Number(el.value);
+        if (!Number.isFinite(ms) || ms <= 0) {
+          apply(0);
+        } else {
+          apply(Math.round(ms * 1e3));
+        }
+        rebuildPlayback(true);
+        commitHistory();
+      });
+    };
+    bind(insIn, (us) => {
+      if (selectedSegment) selectedSegment.fadeInUs = us || void 0;
+    });
+    bind(insOut, (us) => {
+      if (selectedSegment) selectedSegment.fadeOutUs = us || void 0;
+    });
+    bind(insX, (us) => {
+      if (!selectedSegment) return;
+      selectedSegment.transition = us > 0 ? { kind: "crossfade", us } : void 0;
+    });
+    const inspectorTick = setInterval(populate, 250);
     $("btn-undo").onclick = () => undo();
     $("btn-redo").onclick = () => redo();
     $("btn-zoom-in").onclick = () => setZoom(zoomIndex + 1);

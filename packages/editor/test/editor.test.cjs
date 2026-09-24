@@ -30,6 +30,25 @@ function snapThresholdUs(pixels, pxPerUs) {
 }
 
 // src/index.ts
+function crossfadeAlpha(seg, us) {
+  if (!seg.transition || seg.transition.us <= 0) return 1;
+  return clamp01((us - seg.startUs) / seg.transition.us);
+}
+function fadeAlpha(seg, us) {
+  const span = seg.toUs - seg.fromUs;
+  const rel = us - seg.startUs;
+  let alpha = 1;
+  if (seg.fadeInUs !== void 0 && seg.fadeInUs > 0) {
+    alpha *= clamp01(rel / seg.fadeInUs);
+  }
+  if (seg.fadeOutUs !== void 0 && seg.fadeOutUs > 0) {
+    alpha *= clamp01((span - rel) / seg.fadeOutUs);
+  }
+  return alpha;
+}
+function clamp01(n) {
+  return Math.max(0, Math.min(1, n));
+}
 function sourceKey(source) {
   return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
 }
@@ -82,17 +101,37 @@ function validateEdl(value, sourceDurationsUs) {
       problems.push("empty or reversed trim (fromUs >= toUs)");
       continue;
     }
+    const span = seg.toUs - seg.fromUs;
+    for (const [field, value2] of [["fadeInUs", seg.fadeInUs], ["fadeOutUs", seg.fadeOutUs]]) {
+      if (value2 === void 0) continue;
+      if (!isFiniteNonNegative(value2) || value2 > span) {
+        problems.push(`${field} must be within the segment span`);
+      } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
+        problems.push("fadeIn + fadeOut exceed the segment span");
+      }
+    }
     const duration = sourceDurationsUs[sourceKey(seg.source)];
     if (duration !== void 0 && seg.toUs > duration) {
       problems.push(`trim beyond source duration (${seg.source.kind})`);
       continue;
     }
     const laneKey = `${laneKind}:${seg.lane.index}`;
+    let overlapUs = 0;
     for (const other of occupied.get(laneKey) ?? []) {
-      if (seg.startUs < other.startUs + (other.toUs - other.fromUs) && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
-        problems.push(`segments overlap on ${laneKey}`);
-        break;
+      const otherEnd = other.startUs + (other.toUs - other.fromUs);
+      if (seg.startUs < otherEnd && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
+        overlapUs = Math.max(overlapUs, otherEnd - seg.startUs);
       }
+    }
+    const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative(seg.transition.us) ? seg.transition.us : 0;
+    if (seg.transition !== void 0 && (seg.transition.kind !== "crossfade" || declared <= 0)) {
+      problems.push("unknown transition kind");
+    }
+    if (overlapUs > declared) {
+      problems.push(`segments overlap on ${laneKey} (declared crossfade ${declared} \xB5s < overlap ${overlapUs} \xB5s)`);
+    }
+    if (declared > 0 && declared > seg.toUs - seg.fromUs) {
+      problems.push("crossfade longer than the incoming segment");
     }
     occupied.set(laneKey, [...occupied.get(laneKey) ?? [], seg]);
   }
@@ -105,9 +144,17 @@ function timelineDurationUs(edl) {
   );
 }
 function segmentsActiveAt(edl, us) {
-  return edl.segments.filter(
-    (seg) => us >= seg.startUs && us < seg.startUs + (seg.toUs - seg.fromUs)
-  );
+  return edl.segments.filter((seg) => {
+    let endUs = seg.startUs + (seg.toUs - seg.fromUs);
+    for (const follower of edl.segments) {
+      if (follower === seg || follower.lane.kind !== seg.lane.kind || follower.lane.index !== seg.lane.index) continue;
+      if (follower.transition?.kind !== "crossfade") continue;
+      const followerOverlap = follower.startUs < endUs ? endUs - follower.startUs : 0;
+      if (followerOverlap <= 0 || followerOverlap > follower.transition.us) continue;
+      endUs = Math.max(endUs, follower.startUs + follower.transition.us);
+    }
+    return us >= seg.startUs && us < endUs;
+  });
 }
 function segmentAt(edl, lane, us) {
   return segmentsActiveAt(edl, us).find(
@@ -192,6 +239,61 @@ function main() {
     "second marks included, dragged edges excluded"
   );
   check(snapThresholdUs(8, 990 / 5e6) === 40404, "threshold converts pixels at the zoom scale");
+  const xfBase = {
+    lanes: { video: 1, audio: 0 },
+    segments: [
+      { lane: { kind: "video", index: 0 }, source: { kind: "recording", id: 1 }, fromUs: 0, toUs: 3e6, startUs: 0 },
+      {
+        lane: { kind: "video", index: 0 },
+        source: { kind: "recording", id: 2 },
+        fromUs: 0,
+        toUs: 3e6,
+        startUs: 25e5,
+        transition: { kind: "crossfade", us: 5e5 }
+      }
+    ]
+  };
+  check(validateEdl(xfBase, {}).length === 0, "declared crossfade overlap accepted");
+  const undeclared = {
+    lanes: { video: 1, audio: 0 },
+    segments: [xfBase.segments[0], { ...xfBase.segments[1], transition: void 0 }]
+  };
+  check(validateEdl(undeclared, {}).some((e) => e.includes("overlap")), "undeclared overlap still rejected");
+  const overDeclared = {
+    lanes: { video: 1, audio: 0 },
+    segments: [xfBase.segments[0], { ...xfBase.segments[1], transition: { kind: "crossfade", us: 4e5 } }]
+  };
+  check(validateEdl(overDeclared, {}).some((e) => e.includes("overlap")), "overlap beyond the declared crossfade rejected");
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [
+    xfBase.segments[0],
+    { ...xfBase.segments[1], startUs: 2e6, transition: { kind: "crossfade", us: 35e5 } }
+  ] }, {}).some((e) => e.includes("crossfade")), "crossfade longer than the incoming segment rejected");
+  const both = segmentsActiveAt(xfBase, 275e4);
+  check(both.length === 2, "both segments active mid-crossfade");
+  check(segmentsActiveAt(xfBase, 32e5).length === 1, "outgoing segment gone after the window");
+  check(crossfadeAlpha(xfBase.segments[1], 25e5) === 0, "crossfade alpha 0 at window start");
+  check(Math.abs(crossfadeAlpha(xfBase.segments[1], 275e4) - 0.5) < 0.01, "crossfade alpha 0.5 mid-window");
+  check(crossfadeAlpha(xfBase.segments[1], 3e6) === 1, "crossfade alpha 1 at window end");
+  check(crossfadeAlpha(xfBase.segments[0], 1e6) === 1, "segment without transition is opaque");
+  const faded = {
+    lane: { kind: "video", index: 0 },
+    source: { kind: "recording", id: 1 },
+    fromUs: 0,
+    toUs: 3e6,
+    startUs: 0,
+    fadeInUs: 5e5,
+    fadeOutUs: 1e6
+  };
+  check(fadeAlpha(faded, 0) === 0, "fade-in starts at black");
+  check(fadeAlpha(faded, 25e4) === 0.5, "fade-in ramps to half");
+  check(fadeAlpha(faded, 1e6) === 1, "fully opaque between fades");
+  check(Math.abs(fadeAlpha(faded, 275e4) - 0.25) < 0.01, "fade-out ramps down");
+  check(fadeAlpha(faded, 3e6) === 0, "fade-out ends at black");
+  const noFades = { ...faded, fadeInUs: void 0, fadeOutUs: void 0 };
+  check(fadeAlpha(noFades, 0) === 1, "no fades means fully opaque");
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [{ ...faded, fadeInUs: 4e6 }] }, {}).some((e) => e.includes("fade")), "fade longer than the segment rejected");
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [{ ...faded, fadeInUs: 2e6, fadeOutUs: 2e6 }] }, {}).some((e) => e.includes("fade")), "fadeIn + fadeOut beyond the segment rejected");
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [faded] }, {}).length === 0, "valid fades accepted");
   console.log(failures === 0 ? "EDITOR TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }

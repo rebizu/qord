@@ -11,7 +11,10 @@ import {
   snapTo,
   snapTargets,
   snapThresholdUs,
+  crossfadeAlpha,
+  fadeAlpha,
   type EditDecisions,
+  type EditSegment,
 } from '../src/index';
 
 let failures = 0;
@@ -97,6 +100,57 @@ function main(): number {
     'second marks included, dragged edges excluded');
   check(snapThresholdUs(8, 990 / 5_000_000) === 40_404, 'threshold converts pixels at the zoom scale');
 
+  // --- crossfade (EDL v2)
+  const xfBase: EditDecisions = {
+    lanes: { video: 1, audio: 0 },
+    segments: [
+      { lane: { kind: 'video', index: 0 }, source: { kind: 'recording', id: 1 }, fromUs: 0, toUs: 3_000_000, startUs: 0 },
+      { lane: { kind: 'video', index: 0 }, source: { kind: 'recording', id: 2 }, fromUs: 0, toUs: 3_000_000, startUs: 2_500_000,
+        transition: { kind: 'crossfade', us: 500_000 } },
+    ],
+  };
+  check(validateEdl(xfBase, {}).length === 0, 'declared crossfade overlap accepted');
+  const undeclared: EditDecisions = {
+    lanes: { video: 1, audio: 0 },
+    segments: [xfBase.segments[0]!, { ...xfBase.segments[1]!, transition: undefined }],
+  };
+  check(validateEdl(undeclared, {}).some((e) => e.includes('overlap')), 'undeclared overlap still rejected');
+  const overDeclared: EditDecisions = {
+    lanes: { video: 1, audio: 0 },
+    segments: [xfBase.segments[0]!, { ...xfBase.segments[1]!, transition: { kind: 'crossfade', us: 400_000 } }],
+  };
+  check(validateEdl(overDeclared, {}).some((e) => e.includes('overlap')), 'overlap beyond the declared crossfade rejected');
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [
+    xfBase.segments[0]!,
+    { ...xfBase.segments[1]!, startUs: 2_000_000, transition: { kind: 'crossfade', us: 3_500_000 } },
+  ] }, {}).some((e) => e.includes('crossfade')), 'crossfade longer than the incoming segment rejected');
+
+  // During the window BOTH segments are active; the outgoing lives past its
+  // old end for exactly the transition duration.
+  const both = segmentsActiveAt(xfBase, 2_750_000);
+  check(both.length === 2, 'both segments active mid-crossfade');
+  check(segmentsActiveAt(xfBase, 3_200_000).length === 1, 'outgoing segment gone after the window');
+  check(crossfadeAlpha(xfBase.segments[1]!, 2_500_000) === 0, 'crossfade alpha 0 at window start');
+  check(Math.abs(crossfadeAlpha(xfBase.segments[1]!, 2_750_000) - 0.5) < 0.01, 'crossfade alpha 0.5 mid-window');
+  check(crossfadeAlpha(xfBase.segments[1]!, 3_000_000) === 1, 'crossfade alpha 1 at window end');
+  check(crossfadeAlpha(xfBase.segments[0]!, 1_000_000) === 1, 'segment without transition is opaque');
+
+  // --- fades (EDL v2)
+  const faded: EditSegment = { lane: { kind: 'video', index: 0 }, source: { kind: 'recording', id: 1 },
+    fromUs: 0, toUs: 3_000_000, startUs: 0, fadeInUs: 500_000, fadeOutUs: 1_000_000 };
+  check(fadeAlpha(faded, 0) === 0, 'fade-in starts at black');
+  check(fadeAlpha(faded, 250_000) === 0.5, 'fade-in ramps to half');
+  check(fadeAlpha(faded, 1_000_000) === 1, 'fully opaque between fades');
+  check(Math.abs(fadeAlpha(faded, 2_750_000) - 0.25) < 0.01, 'fade-out ramps down');
+  check(fadeAlpha(faded, 3_000_000) === 0, 'fade-out ends at black');
+  const noFades: EditSegment = { ...faded, fadeInUs: undefined, fadeOutUs: undefined };
+  check(fadeAlpha(noFades, 0) === 1, 'no fades means fully opaque');
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [{ ...faded, fadeInUs: 4_000_000 }] }, {})
+    .some((e) => e.includes('fade')), 'fade longer than the segment rejected');
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [{ ...faded, fadeInUs: 2_000_000, fadeOutUs: 2_000_000 }] }, {})
+    .some((e) => e.includes('fade')), 'fadeIn + fadeOut beyond the segment rejected');
+  check(validateEdl({ lanes: { video: 1, audio: 0 }, segments: [faded] }, {}).length === 0, 'valid fades accepted');
+
   console.log(failures === 0 ? 'EDITOR TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }
@@ -105,3 +159,5 @@ declare const process: { exit(code?: number): never };
 process.exit(main());
 
 // --- snapping math (editor-tools_20260924 phase 1)
+
+// --- fades + crossfade (editor-tools_20260924 phase 4)

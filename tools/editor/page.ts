@@ -20,6 +20,8 @@ import {
 } from '@qord/protocol';
 import { QovStreamingDecoder, QoaDecoder } from '@qord/qov';
 import {
+  crossfadeAlpha,
+  fadeAlpha,
   EditPlaybackClock,
   EditPlaybackDirector,
   paintRects,
@@ -28,6 +30,8 @@ import {
   snapTargets,
   snapThresholdUs,
   HistoryStack,
+  crossfadeAlpha,
+  fadeAlpha,
   validateEdl,
   type EditDecisions,
   type EditSegment,
@@ -251,12 +255,14 @@ class SegmentVideoPlayer implements SegmentPlayer {
     }
   }
 
-  paint(ctx: CanvasRenderingContext2D, rect: PaintRect): void {
+  paint(ctx: CanvasRenderingContext2D, rect: PaintRect, alpha = 1): void {
     if (!this.latest) return;
+    ctx.globalAlpha = alpha;
     ctx.drawImage(
       this.offscreen as unknown as CanvasImageSource,
       rect.x, rect.y, rect.width, rect.height,
     );
+    ctx.globalAlpha = 1;
   }
 
   dispose(): void {}
@@ -294,12 +300,34 @@ class SegmentAudioPlayer implements SegmentPlayer {
     const { buffer, trimFromUs } = this.slice();
     const offsetSec = Math.max(0, (us - this.segment.fromUs) / 1e6);
     if (offsetSec * this.track.rate >= buffer.length) return; // past the trim
+
+    // Gain envelope: fades relative to the trim, crossfade ramp relative to
+    // the segment's timeline start (both in µs).
+    const seg = this.segment;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.destination);
-    source.start(this.ctx.currentTime + 0.03, offsetSec);
+    const gain = this.ctx.createGain();
+    const t0 = this.ctx.currentTime + 0.03;
+    const endSec = buffer.duration;
+    const at = (us: number) => t0 + us / 1e6;
+    const g = gain.gain;
+    const fadeIn = seg.fadeInUs ?? 0;
+    const fadeOut = seg.fadeOutUs ?? 0;
+    const xfade = seg.transition?.kind === 'crossfade' ? seg.transition.us : 0;
+    let startLevel = 1;
+    if (fadeIn > 0 || xfade > 0) startLevel = 0;
+    g.setValueAtTime(startLevel, t0);
+    if (fadeIn > 0) g.linearRampToValueAtTime(1, at(fadeIn));
+    if (xfade > 0) g.linearRampToValueAtTime(1, at(xfade));
+    if (fadeOut > 0) {
+      g.setValueAtTime(1, Math.max(t0, at(endSec * 1e6 - fadeOut)));
+      g.linearRampToValueAtTime(0, at(endSec * 1e6));
+    }
+    source.connect(gain);
+    gain.connect(this.destination);
+    source.start(t0, offsetSec);
     this.source = source;
-    this.startedAtCtxTime = this.ctx.currentTime + 0.03;
+    this.startedAtCtxTime = t0;
   }
 
   paint(): void {}
@@ -805,7 +833,9 @@ function wireTransport(): void {
       const rects = paintRects(editorEdl, 640, 360);
       for (const player of editorDirector.tick(us)) {
         const laneIndex = player.segment.lane.kind === 'video' ? player.segment.lane.index : -1;
-        if (laneIndex >= 0 && rects[laneIndex]) player.paint(editorCtx, rects[laneIndex]!);
+        if (laneIndex >= 0 && rects[laneIndex]) {
+          player.paint(editorCtx, rects[laneIndex]!, fadeAlpha(player.segment, us) * crossfadeAlpha(player.segment, us));
+        }
       }
       $('pos').textContent = `${(us / 1e6).toFixed(1)} / ${(editorClock.duration / 1e6).toFixed(1)} s`;
       const playhead = document.getElementById('playhead');
@@ -879,6 +909,38 @@ function wireTransport(): void {
         break;
     }
   });
+
+
+  // Inspector: bind the selected segment's fade/crossfade fields (ms).
+  const insIn = document.getElementById('ins-fadein') as HTMLInputElement | null;
+  const insOut = document.getElementById('ins-fadeout') as HTMLInputElement | null;
+  const insX = document.getElementById('ins-xfade') as HTMLInputElement | null;
+  const populate = (): void => {
+    const sel = selectedSegment;
+    const set = (el: HTMLInputElement | null, us: number | undefined) => {
+      if (el) el.value = us === undefined ? '' : String(Math.round(us / 1000));
+    };
+    set(insIn, sel?.fadeInUs);
+    set(insOut, sel?.fadeOutUs);
+    set(insX, sel?.transition?.us);
+  };
+  const bind = (el: HTMLInputElement | null, apply: (us: number) => void): void => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      if (!selectedSegment) { el.value = ''; return; }
+      const ms = Number(el.value);
+      if (!Number.isFinite(ms) || ms <= 0) { apply(0); } else { apply(Math.round(ms * 1000)); }
+      rebuildPlayback(true);
+      commitHistory();
+    });
+  };
+  bind(insIn, (us) => { if (selectedSegment) selectedSegment.fadeInUs = us || undefined; });
+  bind(insOut, (us) => { if (selectedSegment) selectedSegment.fadeOutUs = us || undefined; });
+  bind(insX, (us) => {
+    if (!selectedSegment) return;
+    selectedSegment.transition = us > 0 ? { kind: 'crossfade', us } : undefined;
+  });
+  const inspectorTick = setInterval(populate, 250);
 
   $('btn-undo').onclick = () => undo();
   $('btn-redo').onclick = () => redo();

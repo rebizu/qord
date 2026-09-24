@@ -51,9 +51,17 @@ function timelineDurationUs(edl2) {
   );
 }
 function segmentsActiveAt(edl2, us) {
-  return edl2.segments.filter(
-    (seg) => us >= seg.startUs && us < seg.startUs + (seg.toUs - seg.fromUs)
-  );
+  return edl2.segments.filter((seg) => {
+    let endUs = seg.startUs + (seg.toUs - seg.fromUs);
+    for (const follower of edl2.segments) {
+      if (follower === seg || follower.lane.kind !== seg.lane.kind || follower.lane.index !== seg.lane.index) continue;
+      if (follower.transition?.kind !== "crossfade") continue;
+      const followerOverlap = follower.startUs < endUs ? endUs - follower.startUs : 0;
+      if (followerOverlap <= 0 || followerOverlap > follower.transition.us) continue;
+      endUs = Math.max(endUs, follower.startUs + follower.transition.us);
+    }
+    return us >= seg.startUs && us < endUs;
+  });
 }
 
 // src/playback.ts

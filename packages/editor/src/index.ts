@@ -32,6 +32,39 @@ export interface EditSegment {
   fromUs: number;
   toUs: number;
   startUs: number;
+  /** Fade from black (video) / silence (audio) over the first N µs. */
+  fadeInUs?: number;
+  /** Fade to black / silence over the last N µs. */
+  fadeOutUs?: number;
+  /** Crossfade with the PREVIOUS segment on the same lane: the incoming
+   * segment overlaps the outgoing by exactly this much and blends in. */
+  transition?: { kind: 'crossfade'; us: number };
+}
+
+/** Blend fraction for an incoming crossfade segment at timeline position
+ * `us`: 0 at window start, 1 at window end (undefined transition → 1). */
+export function crossfadeAlpha(seg: EditSegment, us: number): number {
+  if (!seg.transition || seg.transition.us <= 0) return 1;
+  return clamp01((us - seg.startUs) / seg.transition.us);
+}
+
+/** Brightness/gain fraction from the segment's fades at timeline position
+ * `us` (fades are relative to the segment's own timeline span). */
+export function fadeAlpha(seg: EditSegment, us: number): number {
+  const span = seg.toUs - seg.fromUs;
+  const rel = us - seg.startUs;
+  let alpha = 1;
+  if (seg.fadeInUs !== undefined && seg.fadeInUs > 0) {
+    alpha *= clamp01(rel / seg.fadeInUs);
+  }
+  if (seg.fadeOutUs !== undefined && seg.fadeOutUs > 0) {
+    alpha *= clamp01((span - rel) / seg.fadeOutUs);
+  }
+  return alpha;
+}
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
 }
 
 export interface EditDecisions {
@@ -101,20 +134,43 @@ export function validateEdl(
       problems.push('empty or reversed trim (fromUs >= toUs)');
       continue;
     }
+    // Fades live inside the segment's own span.
+    const span = seg.toUs - seg.fromUs;
+    for (const [field, value] of [['fadeInUs', seg.fadeInUs], ['fadeOutUs', seg.fadeOutUs]] as const) {
+      if (value === undefined) continue;
+      if (!isFiniteNonNegative(value) || value > span) {
+        problems.push(`${field} must be within the segment span`);
+      } else if (seg.fadeInUs !== undefined && seg.fadeOutUs !== undefined
+        && seg.fadeInUs + seg.fadeOutUs > span) {
+        problems.push('fadeIn + fadeOut exceed the segment span');
+      }
+    }
     const duration = sourceDurationsUs[sourceKey(seg.source)];
     if (duration !== undefined && seg.toUs > duration) {
       problems.push(`trim beyond source duration (${seg.source.kind})`);
       continue;
     }
-    // One segment per lane at any instant — overlaps are ambiguous to
-    // composite/mix and v1 keeps them out (arrange instead).
+    // Overlap on a lane is allowed ONLY as a declared crossfade: the
+    // incoming segment may overlap the previous segment's tail by up to
+    // its transition.us, and the crossfade must fit the incoming span.
     const laneKey = `${laneKind}:${seg.lane.index}`;
+    let overlapUs = 0;
     for (const other of occupied.get(laneKey) ?? []) {
-      if (seg.startUs < other.startUs + (other.toUs - other.fromUs)
-        && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
-        problems.push(`segments overlap on ${laneKey}`);
-        break;
+      const otherEnd = other.startUs + (other.toUs - other.fromUs);
+      if (seg.startUs < otherEnd && other.startUs < seg.startUs + (seg.toUs - seg.fromUs)) {
+        overlapUs = Math.max(overlapUs, otherEnd - seg.startUs);
       }
+    }
+    const declared = seg.transition?.kind === 'crossfade' && isFiniteNonNegative(seg.transition.us)
+      ? seg.transition.us : 0;
+    if (seg.transition !== undefined && (seg.transition.kind !== 'crossfade' || declared <= 0)) {
+      problems.push('unknown transition kind');
+    }
+    if (overlapUs > declared) {
+      problems.push(`segments overlap on ${laneKey} (declared crossfade ${declared} µs < overlap ${overlapUs} µs)`);
+    }
+    if (declared > 0 && declared > seg.toUs - seg.fromUs) {
+      problems.push('crossfade longer than the incoming segment');
     }
     occupied.set(laneKey, [...(occupied.get(laneKey) ?? []), seg]);
   }
@@ -129,11 +185,21 @@ export function timelineDurationUs(edl: EditDecisions): number {
   );
 }
 
-/** All segments whose timeline span covers `us`. */
+/** All segments whose timeline span covers `us`. A segment extended by a
+ * follower's declared crossfade stays active through the blend window. */
 export function segmentsActiveAt(edl: EditDecisions, us: number): EditSegment[] {
-  return edl.segments.filter(
-    (seg) => us >= seg.startUs && us < seg.startUs + (seg.toUs - seg.fromUs),
-  );
+  return edl.segments.filter((seg) => {
+    let endUs = seg.startUs + (seg.toUs - seg.fromUs);
+    for (const follower of edl.segments) {
+      if (follower === seg || follower.lane.kind !== seg.lane.kind
+        || follower.lane.index !== seg.lane.index) continue;
+      if (follower.transition?.kind !== 'crossfade') continue;
+      const followerOverlap = follower.startUs < endUs ? endUs - follower.startUs : 0;
+      if (followerOverlap <= 0 || followerOverlap > follower.transition.us) continue;
+      endUs = Math.max(endUs, follower.startUs + follower.transition.us);
+    }
+    return us >= seg.startUs && us < endUs;
+  });
 }
 
 /** The active segment on one lane at `us`, or null (nothing placed/started). */
