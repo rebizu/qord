@@ -1,0 +1,9 @@
+{
+  "trackId": "bot-api_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.3 track 4/4: bot API — bot accounts (role bot) with revocable hashed bot_ tokens, admin BOT_MINT/LIST/REVOKE verbs + HTTP /bots endpoints, AUTH bot_ login, voice-only enforcement (one audio sid, no chat/video), example node music bot + docs",
+  "dependsOn": "users-invites_20260922 (identity/token model), m1-voice_20260921 (audio publish path)",
+  "gate": "store unit suite (mint/hash/revoke/membership); wire + HTTP tests (token once, voice-only enforcement, 403 non-admin); golden dual contract one commit; live pass (example bot streams, browser shows name [bot] with audio); full battery"
+}
