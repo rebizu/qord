@@ -1,0 +1,11 @@
+Review fixes for survival-mode_20260924 [commit 23b1154]
+
+Review verdict: one High found and fixed before completion. High: the
+rung envelope closures captured the original sid — retargetNative (the
+survival-off live switch) could not actually move the stream; packets
+kept flowing to the unpublished sid. Envelope writers now read
+pipeline.sid at send time. Medium fixed: viewers now fall back to the
+surviving rung on UNPUBLISHED instead of losing the tile (tile drops
+only when both rungs end). Lows: announce gating on the held rung,
+lookup cleanup, AGENTS survival notes incl. the envelope-sid invariant.
+Battery re-verified green.
