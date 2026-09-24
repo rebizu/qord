@@ -1,0 +1,14 @@
+Task summary — editor-tools Phase 2 (history + zoom) [commit $(git rev-parse --short HEAD)]
+
+Files: packages/editor/src/history.ts (new HistoryStack, 8 node checks),
+index.ts re-export, tools/editor/page.ts (history commit hooks at every
+mutation site, undo/redo loading EDL JSON through rebuildPlayback, zoom
+levels with % positioned inner stage, adaptive ruler), editor.html
+(undo/redo header buttons, zoom dock buttons, #timeline overflow).
+
+Trap: silent no-op python str.replace left editor.html without the zoom
+buttons while editor.js expected them — $ threw 'missing #btn-zoom-in'
+and main() died AFTER renderTimeline (page looked half-alive: timeline
+rendered, transport dead). Assert anchors in patch scripts; also the
+IAB tab recycling made cross-cell CDP reads lie — verify within ONE
+in-page evaluate.
