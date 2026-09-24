@@ -16,6 +16,7 @@ import {
   RecordingListCollector,
   SessionListCollector,
   SfuConnection,
+  listClips,
 } from '@qord/protocol';
 import { QovStreamingDecoder, QoaDecoder } from '@qord/qov';
 import {
@@ -406,6 +407,27 @@ async function main(): Promise<void> {
       });
     } catch {
       status(`skipped rec ${row.rec} (probe failed)`);
+    }
+  }
+  // Clips ride along as sources (spec debt: sources = everything). Decode
+  // goes through the sessionless /clips/<share>/bytes endpoint.
+  for (const row of recordings.rows()) {
+    if (row.state !== 'completed') continue;
+    const listed = await listClips({ baseUrl: '', recordingId: row.rec, token });
+    if (!listed.ok) continue;
+    for (const clip of listed.clips) {
+      try {
+        const media = await SourceMedia.open(`/clips/${clip.shareId}/bytes`, token);
+        catalog.push({
+          source: { kind: 'clip', shareId: clip.shareId },
+          label: `clip · ${clip.uploader ?? 'unknown'}`,
+          media,
+          mediaKind: media.mediaKind,
+          durationUs: media.durationUs,
+        });
+      } catch {
+        status(`skipped clip ${clip.shareId} (probe failed)`);
+      }
     }
   }
   renderSources(catalog);

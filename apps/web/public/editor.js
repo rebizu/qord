@@ -140,8 +140,8 @@
     /** Per-room full-text search (message-search_20260923); limit is
      * optional (server default 20, clamp 50). */
     search(room, q, limit) {
-      const base = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
-      return limit === void 0 ? base : `${base} limit=${limit}`;
+      const base2 = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
+      return limit === void 0 ? base2 : `${base2} limit=${limit}`;
     },
     /** Per-channel permissions (channel-permissions_20260923): read a
      * room's action thresholds (member-visible). */
@@ -667,6 +667,41 @@
       return this.collected;
     }
   };
+
+  // packages/protocol/src/clips.ts
+  function boundFetch(options) {
+    return options.fetch ?? ((...args) => fetch(...args));
+  }
+  function base(options) {
+    return stripSlash(options.baseUrl);
+  }
+  function stripSlash(url) {
+    return url.replace(/\/+$/, "");
+  }
+  async function listClips(options) {
+    const fetchFn = boundFetch(options);
+    try {
+      const response = await fetchFn(
+        `${base(options)}/recordings/${options.recordingId}/clips?token=${options.token}`
+      );
+      if (!response.ok)
+        return { ok: false, status: response.status };
+      const rows = await response.json();
+      return {
+        ok: true,
+        clips: rows.map((row) => ({
+          id: Number(row["id"] ?? 0),
+          uploader: typeof row["uploader"] === "string" ? row["uploader"] : null,
+          shareId: String(row["shareId"] ?? ""),
+          sizeBytes: Number(row["sizeBytes"] ?? 0),
+          durationMs: Number(row["durationMs"] ?? 0),
+          createdMs: Number(row["createdMs"] ?? 0)
+        }))
+      };
+    } catch {
+      return { ok: false, status: 0 };
+    }
+  }
 
   // packages/qov/src/qov-types.ts
   var QOV_FLAG_HAS_ALPHA = 1;
@@ -1305,8 +1340,8 @@
             if (bx + x >= w) break;
             const idx = (by + y) * w + (bx + x);
             const res = blockBuf[y * 8 + x];
-            const base = inBand ? pred : plane[idx];
-            plane[idx] = Math.max(0, Math.min(255, base + res));
+            const base2 = inBand ? pred : plane[idx];
+            plane[idx] = Math.max(0, Math.min(255, base2 + res));
           }
         }
         blockIdx++;
@@ -1346,8 +1381,8 @@
             if (bx + x >= w) break;
             const idx = (by + y) * w + (bx + x);
             const res = blockBuf[y * 8 + x];
-            const base = inBand ? pred : plane[idx];
-            plane[idx] = Math.max(0, Math.min(255, base + res));
+            const base2 = inBand ? pred : plane[idx];
+            plane[idx] = Math.max(0, Math.min(255, base2 + res));
           }
         }
         blockIdx++;
@@ -2957,6 +2992,25 @@
         });
       } catch {
         status(`skipped rec ${row.rec} (probe failed)`);
+      }
+    }
+    for (const row of recordings.rows()) {
+      if (row.state !== "completed") continue;
+      const listed = await listClips({ baseUrl: "", recordingId: row.rec, token });
+      if (!listed.ok) continue;
+      for (const clip of listed.clips) {
+        try {
+          const media = await SourceMedia.open(`/clips/${clip.shareId}/bytes`, token);
+          catalog.push({
+            source: { kind: "clip", shareId: clip.shareId },
+            label: `clip \xB7 ${clip.uploader ?? "unknown"}`,
+            media,
+            mediaKind: media.mediaKind,
+            durationUs: media.durationUs
+          });
+        } catch {
+          status(`skipped clip ${clip.shareId} (probe failed)`);
+        }
       }
     }
     renderSources(catalog);
