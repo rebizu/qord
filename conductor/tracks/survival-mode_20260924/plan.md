@@ -4,17 +4,17 @@ Track: survival-mode_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Decision logic (TDD, node) [checkpoint: pending]
+## Phase 1: Decision logic (TDD, node) [checkpoint: de49423]
 
-- [ ] Task: Write failing voice-suite tests — survival global override
+- [x] Task: Write failing voice-suite tests — survival global override
   beats any per-tile pin and restores it when off; effectiveRung mapping
   (camera 160×120, screen low); publish-topology decision: single low
   sid when on, dual-rung when off, plus the live-switch transitions
   (unpublish native on enable, re-publish native on disable)
-- [ ] Task: Implement SurvivalMode in @qord/voice (global flag +
+- [x] Task: Implement SurvivalMode in @qord/voice (global flag +
   effectiveMode(key) + publishTopology()); VideoReceiver/VideoSender
   compose it; suite green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Sender/receiver wiring + UI [checkpoint: pending]
 
