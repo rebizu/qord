@@ -1,0 +1,9 @@
+{
+  "trackId": "watch-together_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.3 track 3/4: watch-together rooms — presenter-locked synchronized QOV playback of room recordings via room-relayed WATCH control lines, handover, backfill for late joiners, stage above chat with lazy member-gated byte load; media never rides the control channel",
+  "dependsOn": "m4-vod-selfhost_20260922 (recordings + range serving), honest-adaptation_20260923 (relay/backfill precedents)",
+  "gate": "loopback presenter/handover/backfill matrix + golden dual contract one commit; live browser presenter + scripted follower; sync math unit suite; full battery"
+}
