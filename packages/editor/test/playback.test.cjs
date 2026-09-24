@@ -43,6 +43,20 @@ var HistoryStack = class {
   }
 };
 
+// src/export.ts
+var QOV_END_MARKER = new Uint8Array([
+  255,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+]);
+
 // src/index.ts
 function timelineDurationUs(edl2) {
   return edl2.segments.reduce(

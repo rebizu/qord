@@ -29,6 +29,20 @@ function snapThresholdUs(pixels, pxPerUs) {
   return pxPerUs > 0 ? Math.round(pixels / pxPerUs) : 0;
 }
 
+// src/export.ts
+var QOV_END_MARKER = new Uint8Array([
+  255,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+]);
+
 // src/index.ts
 function crossfadeAlpha(seg, us) {
   if (!seg.transition || seg.transition.us <= 0) return 1;
