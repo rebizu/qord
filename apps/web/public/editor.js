@@ -1569,25 +1569,25 @@
           let slice = BigInt(b0) << 56n | BigInt(b1) << 48n | BigInt(b2) << 40n | BigInt(b3) << 32n | BigInt(b4) << 24n | BigInt(b5) << 16n | BigInt(b6) << 8n | BigInt(b7);
           const lms = this.lms[c];
           const weights = lms.weights;
-          const history = lms.history;
+          const history2 = lms.history;
           for (let i = 0; i < 20; i++) {
             const ridx = BigInt(19 - i);
             const quantized = Number(slice >> ridx * 3n & 0x7n);
             let prediction = 0;
             for (let k = 0; k < 4; k++) {
-              prediction += weights[k] * history[k];
+              prediction += weights[k] * history2[k];
             }
             prediction >>= 13;
             const dequantized = this.dequantize(quantized, scalefactor);
             const reconstructed = Math.max(-32768, Math.min(32767, prediction + dequantized));
             const delta = dequantized >> 4;
             for (let k = 0; k < 4; k++) {
-              weights[k] += history[k] < 0 ? -delta : delta;
+              weights[k] += history2[k] < 0 ? -delta : delta;
             }
-            history[0] = history[1];
-            history[1] = history[2];
-            history[2] = history[3];
-            history[3] = reconstructed;
+            history2[0] = history2[1];
+            history2[1] = history2[2];
+            history2[2] = history2[3];
+            history2[3] = reconstructed;
             if (sampleIdx < fsamples) {
               const globalSampleIdx = (s * QOA_SLICE_LEN + i) * channels + c;
               if (globalSampleIdx < outputSamples.length) {
@@ -2523,6 +2523,50 @@
     return pxPerUs > 0 ? Math.round(pixels / pxPerUs) : 0;
   }
 
+  // packages/editor/src/history.ts
+  var HistoryStack = class {
+    constructor(initial, cap = 100) {
+      this.cap = cap;
+      if (cap < 1) throw new Error("history cap must be \u2265 1");
+      this.stack = [initial];
+      this.index = 0;
+    }
+    cap;
+    stack;
+    index;
+    get canUndo() {
+      return this.index > 0;
+    }
+    get canRedo() {
+      return this.index < this.stack.length - 1;
+    }
+    get current() {
+      return this.stack[this.index];
+    }
+    /** Call after a completed mutation with the new state. Anything after the
+     * current position (a redo branch) is discarded; the oldest state drops
+     * when the cap is reached. */
+    commit(next) {
+      if (next === this.stack[this.index]) return;
+      this.stack.splice(this.index + 1);
+      this.stack.push(next);
+      while (this.stack.length > this.cap) this.stack.shift();
+      this.index = this.stack.length - 1;
+    }
+    /** Steps back and returns that state, or null at the oldest end. */
+    undo() {
+      if (!this.canUndo) return null;
+      this.index--;
+      return this.stack[this.index];
+    }
+    /** Steps forward and returns that state, or null at the newest end. */
+    redo() {
+      if (!this.canRedo) return null;
+      this.index++;
+      return this.stack[this.index];
+    }
+  };
+
   // packages/editor/src/index.ts
   function sourceKey(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
@@ -2713,13 +2757,17 @@
     }
     async readAudioTrack() {
       const stats = this.decoder.getFileStats();
-      if (!stats) return null;
+      if (!stats || stats.chunks.length === 0) return null;
+      const first = stats.chunks[0];
+      const last = stats.chunks[stats.chunks.length - 1];
+      const bytes = await this.readBytes(first.offset, last.offset + last.size - first.offset);
+      if (bytes === null) return null;
       const chunks = [];
       for (const chunk of stats.chunks) {
-        const bytes = await this.readBytes(chunk.offset, chunk.size);
-        if (bytes === null || bytes[0] !== CHUNK_AUDIO) continue;
-        const length = bytes[2] << 24 | bytes[3] << 16 | bytes[4] << 8 | bytes[5];
-        chunks.push({ flags: bytes[1], payload: bytes.subarray(10, 10 + length) });
+        const at = chunk.offset - first.offset;
+        if (bytes[at] !== CHUNK_AUDIO) continue;
+        const length = bytes[at + 2] << 24 | bytes[at + 3] << 16 | bytes[at + 4] << 8 | bytes[at + 5];
+        chunks.push({ flags: bytes[at + 1], payload: bytes.subarray(at + 10, at + 10 + length) });
       }
       return decodeAudioChunks(chunks);
     }
@@ -2863,32 +2911,20 @@
     connection.send(`RECORDINGS room=${encodeURIComponent(edit.room)}`);
     connection.send(`SESSIONS room=${encodeURIComponent(edit.room)}`);
     await waitUntil(() => recordings.done() && sessions.done(), 5e3);
-    status("probing sources\u2026");
+    history = new HistoryStack(JSON.stringify(edl));
+    syncHistoryButtons();
     const catalog = [];
-    for (const row of recordings.rows()) {
-      if (row.state !== "completed") continue;
-      try {
-        const media = await SourceMedia.open(`/recordings/${row.rec}`, token);
-        catalog.push({
-          source: { kind: "recording", id: row.rec },
-          label: `${row.publisher} \xB7 rec ${row.rec}`,
-          media,
-          mediaKind: media.mediaKind,
-          durationUs: media.durationUs
-        });
-      } catch {
-        status(`skipped rec ${row.rec} (probe failed)`);
+    const clampToProbed = () => {
+      const durations = durationsOf(catalog);
+      for (const seg of edl.segments) {
+        const key = seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.kind === "clip" ? seg.source.shareId : ""}`;
+        const duration = durations[key];
+        if (duration !== void 0 && seg.toUs > duration) seg.toUs = Math.max(1, duration);
       }
-    }
-    renderSources(catalog);
-    const durations = durationsOf(catalog);
-    for (const seg of edl.segments) {
-      const key = seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.kind === "clip" ? seg.source.shareId : ""}`;
-      const duration = durations[key];
-      if (duration !== void 0 && seg.toUs > duration) seg.toUs = Math.max(1, duration);
-    }
-    const problems = validateEdl(edl, durations);
-    if (problems.length > 0) status(`EDL warnings: ${problems.join("; ")}`);
+      const problems = validateEdl(edl, durations);
+      if (problems.length > 0) status(`EDL warnings: ${problems.join("; ")}`);
+    };
+    clampToProbed();
     const clock = new EditPlaybackClock(edl);
     const stage = $("stage");
     const ctx = stage.getContext("2d");
@@ -2907,6 +2943,25 @@
     renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
     wireTransport();
     wireSave(edl, token, editId);
+    status("probing sources\u2026");
+    for (const row of recordings.rows()) {
+      if (row.state !== "completed") continue;
+      try {
+        const media = await SourceMedia.open(`/recordings/${row.rec}`, token);
+        catalog.push({
+          source: { kind: "recording", id: row.rec },
+          label: `${row.publisher} \xB7 rec ${row.rec}`,
+          media,
+          mediaKind: media.mediaKind,
+          durationUs: media.durationUs
+        });
+      } catch {
+        status(`skipped rec ${row.rec} (probe failed)`);
+      }
+    }
+    renderSources(catalog);
+    clampToProbed();
+    rebuildPlayback(true);
     status(catalog.length === 0 ? "no completed sources in this room yet" : "ready");
   }
   function durationsOf(catalog) {
@@ -2972,19 +3027,28 @@
     timeline.textContent = "";
     const duration = Math.max(1, clock.duration);
     $("dock-dur").textContent = `${(clock.duration / 1e6).toFixed(1)} s`;
+    const inner = document.createElement("div");
+    inner.id = "tracks-inner";
+    inner.style.position = "relative";
+    inner.style.height = "100%";
+    inner.style.width = `${ZOOMS[zoomIndex] * 100}%`;
+    timeline.appendChild(inner);
+    tracksInner = inner;
     const ruler = document.createElement("div");
     ruler.className = "ruler";
-    const tickStepUs = clock.duration <= 1e7 ? 1e6 : clock.duration <= 6e7 ? 5e6 : 3e7;
+    const pxTotal = timeline.clientWidth * ZOOMS[zoomIndex];
+    const steps = [5e5, 1e6, 2e6, 5e6, 1e7, 3e7, 6e7];
+    const tickStepUs = steps.find((step) => step / duration * pxTotal >= 60) ?? steps[steps.length - 1];
     for (let t = 0; t <= clock.duration; t += tickStepUs) {
       const tick = document.createElement("div");
       tick.className = `tick${t % (tickStepUs * 5) === 0 ? " major" : ""}`;
       tick.style.left = `${t / duration * 100}%`;
       const label = document.createElement("span");
-      label.textContent = `${Math.round(t / 1e6)}s`;
+      label.textContent = t % 6e7 === 0 ? `${Math.round(t / 6e7)}m` : `${(t / 1e6).toFixed(t % 1e6 === 0 ? 0 : 1)}s`;
       tick.appendChild(label);
       ruler.appendChild(tick);
     }
-    timeline.appendChild(ruler);
+    inner.appendChild(ruler);
     const laneDefs = [];
     for (let i = edl.lanes.video - 1; i >= 0; i--) laneDefs.push({ kind: "video", index: i });
     for (let i = 0; i < edl.lanes.audio; i++) laneDefs.push({ kind: "audio", index: i });
@@ -2997,17 +3061,57 @@
       row.appendChild(label);
       for (const seg of edl.segments) {
         if (seg.lane.kind !== lane.kind || seg.lane.index !== lane.index) continue;
-        row.appendChild(segmentBlock(seg, edl, clock, duration, timeline));
+        row.appendChild(segmentBlock(seg, edl, clock, duration, inner));
       }
-      timeline.appendChild(row);
+      inner.appendChild(row);
     }
     const playhead = document.createElement("div");
     playhead.className = "playhead";
     playhead.id = "playhead";
-    timeline.appendChild(playhead);
+    inner.appendChild(playhead);
   }
   var selectedSegment = null;
   var snapEnabled = true;
+  var history = null;
+  var tracksInner = null;
+  var ZOOMS = [1, 2, 4, 8, 16];
+  var zoomIndex = 0;
+  function commitHistory() {
+    if (history && editorEdl) history.commit(JSON.stringify(editorEdl));
+    syncHistoryButtons();
+  }
+  function undo() {
+    if (!history || !editorEdl) return;
+    const prev = history.undo();
+    if (prev === null) return;
+    editorEdl = JSON.parse(prev);
+    selectedSegment = null;
+    rebuildPlayback(true);
+    syncHistoryButtons();
+  }
+  function redo() {
+    if (!history || !editorEdl) return;
+    const next = history.redo();
+    if (next === null) return;
+    editorEdl = JSON.parse(next);
+    selectedSegment = null;
+    rebuildPlayback(true);
+    syncHistoryButtons();
+  }
+  function syncHistoryButtons() {
+    const undoBtn = document.getElementById("btn-undo");
+    const redoBtn = document.getElementById("btn-redo");
+    if (undoBtn) undoBtn.disabled = !history?.canUndo;
+    if (redoBtn) redoBtn.disabled = !history?.canRedo;
+  }
+  function setZoom(index) {
+    const next = Math.max(0, Math.min(index, ZOOMS.length - 1));
+    if (next === zoomIndex) return;
+    zoomIndex = next;
+    if (editorEdl && editorClock && editorDirector && editorCtx && editorAudio) {
+      renderTimeline(editorEdl, editorCatalog ?? [], editorClock, editorDirector, editorCtx, editorAudio);
+    }
+  }
   function magnet(rawUs, targets, thresholdUs) {
     return snapEnabled ? snapTo(rawUs, targets, thresholdUs) : rawUs;
   }
@@ -3038,6 +3142,7 @@
       if (index >= 0) edl.segments.splice(index, 1);
       if (selectedSegment === seg) selectedSegment = null;
       rebuildPlayback(true);
+      commitHistory();
     };
     block.appendChild(remove);
     const apply = () => {
@@ -3050,7 +3155,7 @@
       const mode = handle.classList.contains("left") ? "left" : handle.classList.contains("right") ? "right" : "move";
       const startX = ev.clientX;
       const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
-      const pxPerUs = timeline.clientWidth / duration;
+      const pxPerUs = (tracksInner?.clientWidth ?? timeline.clientWidth) / duration;
       const thresholdUs = snapEnabled ? snapThresholdUs(12, pxPerUs) : 0;
       const targets = snapTargets(edl.segments, seg, timelineDurationUs(edl), editorClock ? editorClock.position : 0);
       const sourceDur = () => durationsOf(editorCatalog ?? [])[seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.shareId}`];
@@ -3105,6 +3210,7 @@
       startUs: editorClock.position
     });
     rebuildPlayback(true);
+    commitHistory();
   });
   function rebuildPlayback(redrawOnly = false) {
     if (!editorEdl || !editorCatalog || !editorCtx || !editorAudio || !editorClock) return;
@@ -3153,6 +3259,7 @@
     editorEdl.segments.splice(index, 1, head, tail);
     selectedSegment = null;
     rebuildPlayback(true);
+    commitHistory();
   }
   function deleteSelected() {
     if (!editorEdl || !selectedSegment) return;
@@ -3160,6 +3267,7 @@
     if (index >= 0) editorEdl.segments.splice(index, 1);
     selectedSegment = null;
     rebuildPlayback(true);
+    commitHistory();
   }
   function wireTransport() {
     const frame = () => {
@@ -3202,8 +3310,8 @@
     syncToolButtons(editorClock);
     const timelineEl = $("timeline");
     const scrubTo = (ev) => {
-      if (!editorClock) return;
-      const rect = timelineEl.getBoundingClientRect();
+      if (!editorClock || !tracksInner) return;
+      const rect = tracksInner.getBoundingClientRect();
       const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
       editorClock.seek(Math.round(frac * editorClock.duration));
     };
@@ -3252,8 +3360,29 @@
         case "Home":
           editorClock.seek(0);
           break;
+        case "z":
+        case "Z":
+          if (ev.ctrlKey || ev.metaKey) {
+            ev.preventDefault();
+            if (ev.shiftKey) redo();
+            else undo();
+          }
+          break;
+        case "y":
+        case "Y":
+          if (ev.ctrlKey || ev.metaKey) {
+            ev.preventDefault();
+            redo();
+          }
+          break;
       }
     });
+    $("btn-undo").onclick = () => undo();
+    $("btn-redo").onclick = () => redo();
+    $("btn-zoom-in").onclick = () => setZoom(zoomIndex + 1);
+    $("btn-zoom-out").onclick = () => setZoom(zoomIndex - 1);
+    $("btn-zoom-fit").onclick = () => setZoom(0);
+    syncHistoryButtons();
   }
   function wireSave(edl, token, editId) {
     $("btn-save").onclick = async () => {

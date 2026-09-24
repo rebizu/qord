@@ -1,5 +1,48 @@
 "use strict";
 
+// src/history.ts
+var HistoryStack = class {
+  constructor(initial, cap = 100) {
+    this.cap = cap;
+    if (cap < 1) throw new Error("history cap must be \u2265 1");
+    this.stack = [initial];
+    this.index = 0;
+  }
+  stack;
+  index;
+  get canUndo() {
+    return this.index > 0;
+  }
+  get canRedo() {
+    return this.index < this.stack.length - 1;
+  }
+  get current() {
+    return this.stack[this.index];
+  }
+  /** Call after a completed mutation with the new state. Anything after the
+   * current position (a redo branch) is discarded; the oldest state drops
+   * when the cap is reached. */
+  commit(next) {
+    if (next === this.stack[this.index]) return;
+    this.stack.splice(this.index + 1);
+    this.stack.push(next);
+    while (this.stack.length > this.cap) this.stack.shift();
+    this.index = this.stack.length - 1;
+  }
+  /** Steps back and returns that state, or null at the oldest end. */
+  undo() {
+    if (!this.canUndo) return null;
+    this.index--;
+    return this.stack[this.index];
+  }
+  /** Steps forward and returns that state, or null at the newest end. */
+  redo() {
+    if (!this.canRedo) return null;
+    this.index++;
+    return this.stack[this.index];
+  }
+};
+
 // src/index.ts
 function timelineDurationUs(edl2) {
   return edl2.segments.reduce(
@@ -211,6 +254,36 @@ function main() {
   check(rects[1].width === 160 && rects[1].x + rects[1].width === 640 - 8, "lane 1 is a right-anchored inset");
   const single = paintRects({ lanes: { video: 1, audio: 1 }, segments: [] }, 640, 480);
   check(single.length === 1 && single[0].height === 480, "single video lane fills the canvas");
+  const hist = new HistoryStack("v0");
+  check(hist.canUndo === false && hist.canRedo === false, "fresh history cannot step");
+  hist.commit("v1");
+  hist.commit("v2");
+  check(hist.current === "v2" && hist.canUndo, "commit advances to the newest state");
+  check(hist.undo() === "v1" && hist.current === "v1", "undo steps back");
+  check(hist.redo() === "v2" && hist.current === "v2", "redo steps forward");
+  hist.undo();
+  hist.commit("v1b");
+  check(
+    hist.current === "v1b" && !hist.canRedo,
+    "commit after undo discards the redo branch"
+  );
+  check(
+    hist.undo() === "v1" && hist.undo() === "v0" && hist.undo() === null,
+    "undo stops at the oldest state"
+  );
+  const capped = new HistoryStack("s0", 3);
+  capped.commit("s1");
+  capped.commit("s2");
+  capped.commit("s3");
+  capped.commit("s4");
+  check(
+    capped.undo() === "s3" && capped.undo() === "s2" && capped.undo() === null,
+    "history cap drops the oldest states"
+  );
+  check(
+    new HistoryStack("a").commit("a") === void 0 && !new HistoryStack("a").canRedo,
+    "committing an identical state is a no-op (no redo branch noise)"
+  );
   console.log(failures === 0 ? "PLAYBACK TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }

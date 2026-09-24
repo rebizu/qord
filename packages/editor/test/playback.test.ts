@@ -3,6 +3,7 @@
 // stop, PiP layout — driven with fake players (the browser page injects real
 // decoders).
 import { EditPlaybackClock, EditPlaybackDirector, paintRects, type SegmentPlayer } from '../src/playback';
+import { HistoryStack } from '../src/history';
 import type { EditDecisions } from '../src/index';
 
 let failures = 0;
@@ -102,6 +103,30 @@ function main(): number {
   check(rects[1]!.width === 160 && rects[1]!.x + rects[1]!.width === 640 - 8, 'lane 1 is a right-anchored inset');
   const single = paintRects({ lanes: { video: 1, audio: 1 }, segments: [] }, 640, 480);
   check(single.length === 1 && single[0]!.height === 480, 'single video lane fills the canvas');
+
+  // --- history (editor-tools_20260924 phase 2)
+  const hist = new HistoryStack('v0');
+  check(hist.canUndo === false && hist.canRedo === false, 'fresh history cannot step');
+  hist.commit('v1');
+  hist.commit('v2');
+  check(hist.current === 'v2' && hist.canUndo, 'commit advances to the newest state');
+  check(hist.undo() === 'v1' && hist.current === 'v1', 'undo steps back');
+  check(hist.redo() === 'v2' && hist.current === 'v2', 'redo steps forward');
+  hist.undo();
+  hist.commit('v1b');
+  check(hist.current === 'v1b' && !hist.canRedo,
+    'commit after undo discards the redo branch');
+  check(hist.undo() === 'v1' && hist.undo() === 'v0' && hist.undo() === null,
+    'undo stops at the oldest state');
+  const capped = new HistoryStack('s0', 3);
+  capped.commit('s1');
+  capped.commit('s2');
+  capped.commit('s3');
+  capped.commit('s4');
+  check(capped.undo() === 's3' && capped.undo() === 's2' && capped.undo() === null,
+    'history cap drops the oldest states');
+  check(new HistoryStack('a').commit('a') === undefined && !new HistoryStack('a').canRedo,
+    'committing an identical state is a no-op (no redo branch noise)');
 
   console.log(failures === 0 ? 'PLAYBACK TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;

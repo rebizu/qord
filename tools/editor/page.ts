@@ -26,6 +26,7 @@ import {
   snapTo,
   snapTargets,
   snapThresholdUs,
+  HistoryStack,
   validateEdl,
   type EditDecisions,
   type EditSegment,
@@ -166,13 +167,19 @@ class SourceMedia {
 
   private async readAudioTrack(): Promise<AudioTrack | null> {
     const stats = this.decoder.getFileStats();
-    if (!stats) return null;
+    if (!stats || stats.chunks.length === 0) return null;
+    // One bulk range read over the whole chunk span — per-chunk fetches on a
+    // long recording meant a minute of probing before the page was usable.
+    const first = stats.chunks[0]!;
+    const last = stats.chunks[stats.chunks.length - 1]!;
+    const bytes = await this.readBytes(first.offset, last.offset + last.size - first.offset);
+    if (bytes === null) return null;
     const chunks: Array<{ flags: number; payload: Uint8Array }> = [];
     for (const chunk of stats.chunks) {
-      const bytes = await this.readBytes(chunk.offset, chunk.size);
-      if (bytes === null || bytes[0] !== CHUNK_AUDIO) continue;
-      const length = (bytes[2] << 24) | (bytes[3] << 16) | (bytes[4] << 8) | bytes[5];
-      chunks.push({ flags: bytes[1]!, payload: bytes.subarray(10, 10 + length) });
+      const at = chunk.offset - first.offset;
+      if (bytes[at] !== CHUNK_AUDIO) continue;
+      const length = (bytes[at + 2] << 24) | (bytes[at + 3] << 16) | (bytes[at + 4] << 8) | bytes[at + 5];
+      chunks.push({ flags: bytes[at + 1]!, payload: bytes.subarray(at + 10, at + 10 + length) });
     }
     return decodeAudioChunks(chunks);
   }
@@ -342,39 +349,26 @@ async function main(): Promise<void> {
   connection.send(`SESSIONS room=${encodeURIComponent(edit.room)}`);
   await waitUntil(() => recordings.done() && sessions.done(), 5000);
 
-  // Probe: each completed recording becomes a catalog source. Clips of those
-  // recordings ride along (sessionless /clips/<share>/bytes endpoint).
-  status('probing sources…');
-  const catalog: CatalogSource[] = [];
-  for (const row of recordings.rows()) {
-    if (row.state !== 'completed') continue;
-    try {
-      const media = await SourceMedia.open(`/recordings/${row.rec}`, token);
-      catalog.push({
-        source: { kind: 'recording', id: row.rec },
-        label: `${row.publisher} · rec ${row.rec}`,
-        media,
-        mediaKind: media.mediaKind,
-        durationUs: media.durationUs,
-      });
-    } catch {
-      status(`skipped rec ${row.rec} (probe failed)`);
-    }
-  }
-  renderSources(catalog);
+  history = new HistoryStack(JSON.stringify(edl));
+  syncHistoryButtons();
 
   // Timeline state. Seeded trims (the panel's per-row "edit" writes a 10-min
   // upper bound) auto-heal to the probed source duration.
-  const durations = durationsOf(catalog);
-  for (const seg of edl.segments) {
-    const key = seg.source.kind === 'recording'
-      ? `recording:${seg.source.id}`
-      : `clip:${seg.source.kind === 'clip' ? seg.source.shareId : ''}`;
-    const duration = durations[key];
-    if (duration !== undefined && seg.toUs > duration) seg.toUs = Math.max(1, duration);
-  }
-  const problems = validateEdl(edl, durations);
-  if (problems.length > 0) status(`EDL warnings: ${problems.join('; ')}`);
+  const catalog: CatalogSource[] = [];
+  const clampToProbed = (): void => {
+    const durations = durationsOf(catalog);
+    for (const seg of edl.segments) {
+      const key = seg.source.kind === 'recording'
+        ? `recording:${seg.source.id}`
+        : `clip:${seg.source.kind === 'clip' ? seg.source.shareId : ''}`;
+      const duration = durations[key];
+      if (duration !== undefined && seg.toUs > duration) seg.toUs = Math.max(1, duration);
+    }
+    const problems = validateEdl(edl, durations);
+    if (problems.length > 0) status(`EDL warnings: ${problems.join('; ')}`);
+  };
+  clampToProbed();
+
   const clock = new EditPlaybackClock(edl);
   const stage = $('stage') as HTMLCanvasElement;
   const ctx = stage.getContext('2d')!;
@@ -392,9 +386,31 @@ async function main(): Promise<void> {
     return new SegmentVideoPlayer(segment, catalogSource.media);
   });
 
+  // Transport + timeline render BEFORE probing so the page is immediately
+  // usable; sources and the refreshed timeline land when probes finish.
   renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
   wireTransport();
   wireSave(edl, token, editId);
+
+  status('probing sources…');
+  for (const row of recordings.rows()) {
+    if (row.state !== 'completed') continue;
+    try {
+      const media = await SourceMedia.open(`/recordings/${row.rec}`, token);
+      catalog.push({
+        source: { kind: 'recording', id: row.rec },
+        label: `${row.publisher} · rec ${row.rec}`,
+        media,
+        mediaKind: media.mediaKind,
+        durationUs: media.durationUs,
+      });
+    } catch {
+      status(`skipped rec ${row.rec} (probe failed)`);
+    }
+  }
+  renderSources(catalog);
+  clampToProbed();
+  rebuildPlayback(true);
   status(catalog.length === 0 ? 'no completed sources in this room yet' : 'ready');
 }
 
@@ -475,21 +491,34 @@ function renderTimeline(
   const duration = Math.max(1, clock.duration);
   $('dock-dur').textContent = `${(clock.duration / 1e6).toFixed(1)} s`;
 
-  // Time ruler: ticks every second (or a wider step on long timelines).
+  // Zoomable inner track area: blocks/playhead position in % of the INNER
+  // width, so zoom simply scales the stage (with px-accurate math below).
+  const inner = document.createElement('div');
+  inner.id = 'tracks-inner';
+  inner.style.position = 'relative';
+  inner.style.height = '100%';
+  inner.style.width = `${ZOOMS[zoomIndex] * 100}%`;
+  timeline.appendChild(inner);
+  tracksInner = inner;
+
+  // Time ruler: ticks spaced ≈60 px apart at the current zoom scale.
   const ruler = document.createElement('div');
   ruler.className = 'ruler';
-  const tickStepUs = clock.duration <= 10_000_000 ? 1_000_000
-    : clock.duration <= 60_000_000 ? 5_000_000 : 30_000_000;
+  const pxTotal = timeline.clientWidth * ZOOMS[zoomIndex];
+  const steps = [500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 30_000_000, 60_000_000];
+  const tickStepUs = steps.find((step) => (step / duration) * pxTotal >= 60)
+    ?? steps[steps.length - 1]!;
   for (let t = 0; t <= clock.duration; t += tickStepUs) {
     const tick = document.createElement('div');
     tick.className = `tick${t % (tickStepUs * 5) === 0 ? ' major' : ''}`;
     tick.style.left = `${(t / duration) * 100}%`;
     const label = document.createElement('span');
-    label.textContent = `${Math.round(t / 1e6)}s`;
+    label.textContent = t % 60_000_000 === 0 ? `${Math.round(t / 6e7)}m`
+      : `${(t / 1e6).toFixed(t % 1_000_000 === 0 ? 0 : 1)}s`;
     tick.appendChild(label);
     ruler.appendChild(tick);
   }
-  timeline.appendChild(ruler);
+  inner.appendChild(ruler);
   const laneDefs: Array<{ kind: 'video' | 'audio'; index: number }> = [];
   for (let i = edl.lanes.video - 1; i >= 0; i--) laneDefs.push({ kind: 'video', index: i });
   for (let i = 0; i < edl.lanes.audio; i++) laneDefs.push({ kind: 'audio', index: i });
@@ -503,18 +532,64 @@ function renderTimeline(
     row.appendChild(label);
     for (const seg of edl.segments) {
       if (seg.lane.kind !== lane.kind || seg.lane.index !== lane.index) continue;
-      row.appendChild(segmentBlock(seg, edl, clock, duration, timeline));
+      row.appendChild(segmentBlock(seg, edl, clock, duration, inner));
     }
-    timeline.appendChild(row);
+    inner.appendChild(row);
   }
   const playhead = document.createElement('div');
   playhead.className = 'playhead';
   playhead.id = 'playhead';
-  timeline.appendChild(playhead);
+  inner.appendChild(playhead);
 }
 
 let selectedSegment: EditSegment | null = null;
 let snapEnabled = true;
+let history: HistoryStack | null = null;
+let tracksInner: HTMLElement | null = null;
+const ZOOMS = [1, 2, 4, 8, 16];
+let zoomIndex = 0;
+
+/** Snapshot the current EDL after a completed mutation. */
+function commitHistory(): void {
+  if (history && editorEdl) history.commit(JSON.stringify(editorEdl));
+  syncHistoryButtons();
+}
+
+function undo(): void {
+  if (!history || !editorEdl) return;
+  const prev = history.undo();
+  if (prev === null) return;
+  editorEdl = JSON.parse(prev);
+  selectedSegment = null;
+  rebuildPlayback(true);
+  syncHistoryButtons();
+}
+
+function redo(): void {
+  if (!history || !editorEdl) return;
+  const next = history.redo();
+  if (next === null) return;
+  editorEdl = JSON.parse(next);
+  selectedSegment = null;
+  rebuildPlayback(true);
+  syncHistoryButtons();
+}
+
+function syncHistoryButtons(): void {
+  const undoBtn = document.getElementById('btn-undo') as HTMLButtonElement | null;
+  const redoBtn = document.getElementById('btn-redo') as HTMLButtonElement | null;
+  if (undoBtn) undoBtn.disabled = !history?.canUndo;
+  if (redoBtn) redoBtn.disabled = !history?.canRedo;
+}
+
+function setZoom(index: number): void {
+  const next = Math.max(0, Math.min(index, ZOOMS.length - 1));
+  if (next === zoomIndex) return;
+  zoomIndex = next;
+  if (editorEdl && editorClock && editorDirector && editorCtx && editorAudio) {
+    renderTimeline(editorEdl, editorCatalog ?? [], editorClock, editorDirector, editorCtx, editorAudio);
+  }
+}
 
 /** Snap with the magnet toggle applied (raw passthrough when off). */
 function magnet(rawUs: number, targets: number[], thresholdUs: number): number {
@@ -556,6 +631,7 @@ function segmentBlock(
     if (index >= 0) edl.segments.splice(index, 1);
     if (selectedSegment === seg) selectedSegment = null;
     rebuildPlayback(true);
+    commitHistory();
   };
   block.appendChild(remove);
 
@@ -570,7 +646,7 @@ function segmentBlock(
       : handle.classList.contains('right') ? 'right' : 'move';
     const startX = ev.clientX;
     const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
-    const pxPerUs = timeline.clientWidth / duration;
+    const pxPerUs = (tracksInner?.clientWidth ?? timeline.clientWidth) / duration;
     const thresholdUs = snapEnabled ? snapThresholdUs(12, pxPerUs) : 0;
     const targets = snapTargets(edl.segments, seg, timelineDurationUs(edl), editorClock ? editorClock.position : 0);
     const sourceDur = () => durationsOf(editorCatalog ?? [])[seg.source.kind === 'recording'
@@ -629,6 +705,7 @@ window.addEventListener('editor-add-source', (ev) => {
     startUs: editorClock.position,
   });
   rebuildPlayback(true);
+  commitHistory();
 });
 
 function rebuildPlayback(redrawOnly = false): void {
@@ -684,6 +761,7 @@ function splitSelected(): void {
   editorEdl.segments.splice(index, 1, head, tail);
   selectedSegment = null;
   rebuildPlayback(true);
+  commitHistory();
 }
 
 function deleteSelected(): void {
@@ -692,6 +770,7 @@ function deleteSelected(): void {
   if (index >= 0) editorEdl.segments.splice(index, 1);
   selectedSegment = null;
   rebuildPlayback(true);
+  commitHistory();
 }
 
 function wireTransport(): void {
@@ -736,8 +815,8 @@ function wireTransport(): void {
   // drag handlers).
   const timelineEl = $('timeline');
   const scrubTo = (ev: PointerEvent): void => {
-    if (!editorClock) return;
-    const rect = timelineEl.getBoundingClientRect();
+    if (!editorClock || !tracksInner) return;
+    const rect = tracksInner.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
     editorClock.seek(Math.round(frac * editorClock.duration));
   };
@@ -770,8 +849,21 @@ function wireTransport(): void {
       case 'ArrowLeft': ev.preventDefault(); editorClock.seek(editorClock.position - 33_000); break;
       case 'ArrowRight': ev.preventDefault(); editorClock.seek(editorClock.position + 33_000); break;
       case 'Home': editorClock.seek(0); break;
+      case 'z': case 'Z':
+        if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); }
+        break;
+      case 'y': case 'Y':
+        if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); redo(); }
+        break;
     }
   });
+
+  $('btn-undo').onclick = () => undo();
+  $('btn-redo').onclick = () => redo();
+  $('btn-zoom-in').onclick = () => setZoom(zoomIndex + 1);
+  $('btn-zoom-out').onclick = () => setZoom(zoomIndex - 1);
+  $('btn-zoom-fit').onclick = () => setZoom(0);
+  syncHistoryButtons();
 }
 
 function wireSave(edl: EditDecisions, token: string, editId: number): void {

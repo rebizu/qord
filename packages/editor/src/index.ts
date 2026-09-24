@@ -10,6 +10,7 @@
 
 export * from './playback';
 export * from './snap';
+export * from './history';
 
 /** A timeline source: a recorded sid file (by recording id) or a client-cut
  * clip (by share id). Durations live with the source catalog, not here. */
