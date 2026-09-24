@@ -13,14 +13,14 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Live verification of all three against the scratch server
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: History + zoom [checkpoint: pending]
+## Phase 2: History + zoom [checkpoint: 894aed0]
 
-- [ ] Task: Undo/redo — EDL snapshots around every mutation, Ctrl+Z /
+- [x] Task: Undo/redo — EDL snapshots around every mutation, Ctrl+Z /
   Ctrl+Y + toolbar buttons, capped history, playback rebuilt after steps
-- [ ] Task: Timeline zoom — stepped levels + fit, horizontal scroll,
+- [x] Task: Timeline zoom — stepped levels + fit, horizontal scroll,
   ruler ticks adapt to scale, blocks/playhead position in scaled px
-- [ ] Task: Live verification (undo across split/delete, zoomed precision)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Live verification (undo across split/delete, zoomed precision)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Clips as sources (spec debt) [checkpoint: pending]
 
