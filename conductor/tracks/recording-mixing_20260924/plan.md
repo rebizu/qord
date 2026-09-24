@@ -49,3 +49,11 @@ checkpoints, git notes). All paths repo-relative.
   owner SESSION_START/STOP, three tracks in one session, browser
   playback synced)
 - [x] Task: Phase Verification & Checkpoint — gate, stop for review
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (246f16c)
+  - Medium: live sessions could not play (duration ~0) — wall-clock
+    estimate + ticker growth until SESSION_STOP
+  - Low: per-tick redundant frame decodes — lastPainted cursor
+  - Recorded not applied: swept-track sessions can show recordings=0
+    (cosmetic); audio plan not rebuilt mid-playback (reopen to pick up
+    tracks landed after play started)
