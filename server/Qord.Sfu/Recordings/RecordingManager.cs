@@ -54,6 +54,7 @@ public sealed class RecordingManager
         public required string Room;
         public required byte Sid;
         public required long PublisherUid;
+        public required long SessionId;
         public required string FilePath;
         public required FileStream Stream;
         public required QovChunkReassembler Reassembler;
@@ -133,6 +134,7 @@ public sealed class RecordingManager
                 Room = room,
                 Sid = sid,
                 PublisherUid = publisherUid,
+                SessionId = sessionId,
                 FilePath = filePath,
                 Stream = stream,
                 Reassembler = new QovChunkReassembler(),
@@ -252,6 +254,30 @@ public sealed class RecordingManager
                          .Select(kv => kv.Key).ToList())
             {
                 _headers.Remove(key);
+            }
+        }
+        return finalized;
+    }
+
+    /// <summary>Finalizes every active recording carrying
+    /// <paramref name="sessionId"/> in the room (SESSION_STOP) and returns
+    /// the finalized rows so the caller relays the stopped broadcasts.</summary>
+    public IReadOnlyList<RecordingRow> StopSessionTracks(string room, long sessionId)
+    {
+        var finalized = new List<RecordingRow>();
+        lock (_gate)
+        {
+            foreach (var key in _active
+                         .Where(kv => kv.Key.Room == room && kv.Value.SessionId == sessionId)
+                         .Select(kv => kv.Key).ToList())
+            {
+                if (_active.Remove(key, out var active))
+                {
+                    FinalizeLocked(active);
+                    var row = _store.Find(active.Id);
+                    if (row is not null)
+                        finalized.Add(row);
+                }
             }
         }
         return finalized;

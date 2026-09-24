@@ -54,6 +54,11 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("recordStart").GetString(), SfuLines.RecordStart(3));
         Assert.Equal(lines.GetProperty("recordStop").GetString(), SfuLines.RecordStop(3));
         Assert.Equal(lines.GetProperty("recordings").GetString(), SfuLines.Recordings("general"));
+
+        // Session client verbs (recording-mixing_20260924).
+        Assert.Equal(lines.GetProperty("sessionStart").GetString(), SfuLines.SessionStart("general"));
+        Assert.Equal(lines.GetProperty("sessionStop").GetString(), SfuLines.SessionStop("general"));
+        Assert.Equal(lines.GetProperty("sessions").GetString(), SfuLines.Sessions("general"));
     }
 
     [Fact]
@@ -105,6 +110,17 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("recordingsCount").GetString(), SfuLines.RecordingsCount(1));
         Assert.Equal(serverLines.GetProperty("recordingRow").GetString(),
             SfuLines.RecordingRow(1, "general", "rene%231234", 1690000000000, 1690000060000, 58, "completed"));
+
+        // Session lines (recording-mixing_20260924).
+        Assert.Equal(serverLines.GetProperty("sessionStarted").GetString(),
+            SfuLines.SessionStarted(7, "general", 2));
+        Assert.Equal(serverLines.GetProperty("sessionStopped").GetString(),
+            SfuLines.SessionStopped(7, "general"));
+        Assert.Equal(serverLines.GetProperty("sessionBcast").GetString(),
+            SfuLines.Session(7, "general", "started"));
+        Assert.Equal(serverLines.GetProperty("sessionsCount").GetString(), SfuLines.SessionsCount(1));
+        Assert.Equal(serverLines.GetProperty("sessionRow").GetString(),
+            SfuLines.SessionRow(7, "general", 1690000000000, 1690000060000, 2, "completed"));
     }
 
     [Fact]

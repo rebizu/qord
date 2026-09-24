@@ -313,7 +313,78 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 foreach (var row in rows)
                     await SendLineAsync(SfuLines.RecordingRow(row.Id,
                         Uri.EscapeDataString(row.Room), PublisherLabel(row.Publisher),
-                        row.StartedMs, row.EndedMs ?? 0, row.SizeBytes, row.State), ct);
+                        row.StartedMs, row.EndedMs ?? 0, row.SizeBytes, row.State,
+                        row.SessionId), ct);
+                break;
+
+            case SfuVerbs.SessionStart:
+                // Room recording session (recording-mixing_20260924):
+                // admin-gated like RECORD_START. Opens the session row, then
+                // records every currently publishing attributed sid the
+                // caps admit (recorded= is the honest count).
+                RequireAuthenticated();
+                RequireAdmin();
+                var sessStartRoom = Room();
+                if (_recordings!.ActiveSession(sessStartRoom.Name) is not null)
+                    throw new ControlLineFormatException("session already recording");
+                var startedSession = _recordings.StartSession(sessStartRoom.Name,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                var startedTracks = StartSessionTracks(sessStartRoom, startedSession.Id);
+                // Direct replies precede every fire-and-forget relay
+                // (channel-permissions ordering lesson): the acting admin's
+                // first reads are deterministic.
+                await SendLineAsync(SfuLines.SessionStarted(startedSession.Id,
+                    Uri.EscapeDataString(sessStartRoom.Name), startedTracks.Count), ct);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                foreach (var track in startedTracks)
+                {
+                    await RoomRelay.BroadcastAsync(_rooms, sessStartRoom.Name,
+                        SfuLines.Recording(track.Id, (byte)track.Sid, "started"));
+                }
+                await RoomRelay.BroadcastAsync(_rooms, sessStartRoom.Name,
+                    SfuLines.Session(startedSession.Id, Uri.EscapeDataString(sessStartRoom.Name), "started"));
+                break;
+
+            case SfuVerbs.SessionStop:
+                RequireAuthenticated();
+                RequireAdmin();
+                var sessStopRoom = Room();
+                var liveSession = _recordings!.ActiveSession(sessStopRoom.Name)
+                    ?? throw new ControlLineFormatException("no active session");
+                // Each finalized track relays RECORDING stopped first (the
+                // RECORDING-pattern contract panels already hang on), then
+                // the session's own closing lines.
+                var finalizedTracks = _recordings.StopSessionTracks(sessStopRoom.Name, liveSession.Id);
+                _recordings.StopSession(liveSession.Id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                await SendLineAsync(SfuLines.SessionStopped(liveSession.Id,
+                    Uri.EscapeDataString(sessStopRoom.Name)), ct);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                foreach (var finalizedTrack in finalizedTracks)
+                {
+                    await RoomRelay.BroadcastAsync(_rooms, sessStopRoom.Name,
+                        SfuLines.Recording(finalizedTrack.Id, (byte)finalizedTrack.Sid, "stopped"));
+                }
+                await RoomRelay.BroadcastAsync(_rooms, sessStopRoom.Name,
+                    SfuLines.Session(liveSession.Id, Uri.EscapeDataString(sessStopRoom.Name), "stopped"));
+                break;
+
+            case SfuVerbs.Sessions:
+                // Member-visible listing, RECORDINGS precedent.
+                RequireAuthenticated();
+                var sessListRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (!_identity.Users.IsMember(User!.Id, sessListRoom))
+                    throw new ControlLineFormatException("not a member of this room");
+                var sessionRows = _recordings?.ListSessions(sessListRoom) ?? [];
+                var sessionCounts = _recordings?.RecordingCounts(sessListRoom) ?? new Dictionary<long, int>();
+                await SendLineAsync(SfuLines.SessionsCount(sessionRows.Count), ct);
+                foreach (var sessionRow in sessionRows)
+                {
+                    await SendLineAsync(SfuLines.SessionRow(sessionRow.Id,
+                        Uri.EscapeDataString(sessionRow.Room), sessionRow.StartedMs,
+                        sessionRow.EndedMs ?? 0,
+                        sessionCounts.GetValueOrDefault(sessionRow.Id),
+                        sessionRow.State), ct);
+                }
                 break;
 
             case SfuVerbs.Unpublish:
@@ -397,6 +468,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     throw new ControlLineFormatException($"CONFIG data exceeds {MaxConfigDataChars} chars");
                 var cfgRoom = Room();
                 _recordings?.ObserveConfig(cfgRoom.Name, cfgSid, User?.Id ?? 0, cfgData);
+                // Session auto-attach (recording-mixing_20260924): CONFIG is
+                // the moment a sid becomes recordable (header cached), so a
+                // live session picks up mid-session joiners right here.
+                if (User is not null)
+                    await TryAttachSessionAsync(cfgRoom, cfgSid, ct);
                 if (cfgRoom.TryGetPublication(cfgSid, out var cfgPub) && cfgPub is not null
                     && cfgPub.Publisher == this)
                 {
@@ -672,6 +748,69 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         User = user;
         Name = user.Name;
         await SendLineAsync(SfuLines.Claimed(user.Id, user.Name, user.Discriminator, user.Role, session), ct);
+    }
+
+    /// <summary>Starts a session recorder for every live publication in the
+    /// room (SESSION_START's snapshot pass) and returns the started rows so
+    /// the caller relays them after the direct replies. Skips anonymously-
+    /// published sids, sids without an observed CONFIG header, and whatever
+    /// the caps refuse — recorded= stays honest about what actually
+    /// records.</summary>
+    private List<Recordings.RecordingRow> StartSessionTracks(Rooms.Room room, long sessionId)
+    {
+        var started = new List<Recordings.RecordingRow>();
+        foreach (var pub in room.PublicationSnapshot())
+        {
+            var row = TryStartSessionRecording(room.Name, pub.Sid, sessionId);
+            if (row is not null)
+                started.Add(row);
+        }
+        return started;
+    }
+
+    /// <summary>Attempts one session recording for a sid; returns the new
+    /// row or null when the sid is unattributed, headerless, already
+    /// recording, or over the cap — a session tracks what it can, never a
+    /// hard failure. Relaying is the caller's job (ordering).</summary>
+    private Recordings.RecordingRow? TryStartSessionRecording(string roomName, byte sid, long sessionId)
+    {
+        if (_recordings is null)
+            return null;
+        if (!Room().TryGetPublication(sid, out var pub) || pub is null)
+            return null;
+        var publisherUid = pub.Publisher.User?.Id;
+        if (publisherUid is null)
+            return null; // anonymous publishers are refused (attribution)
+        var header = _recordings.ConfigFor(roomName, sid);
+        if (header is null)
+            return null;
+        try
+        {
+            return _recordings.Start(roomName, sid, publisherUid.Value, header, sessionId);
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // cap reached or already recording
+        }
+    }
+
+    /// <summary>CONFIG-time session attach: a live session picks up a
+    /// mid-session joiner the moment its header becomes recordable. This
+    /// relay fires immediately — it IS the RECORDING-pattern event for the
+    /// sid, not part of a reply sequence.</summary>
+    private async Task TryAttachSessionAsync(Rooms.Room room, byte sid, CancellationToken ct)
+    {
+        if (_recordings is null)
+            return;
+        var activeSession = _recordings.ActiveSession(room.Name);
+        if (activeSession is null)
+            return;
+        var row = TryStartSessionRecording(room.Name, sid, activeSession.Id);
+        if (row is not null)
+        {
+            await RoomRelay.BroadcastAsync(_rooms, room.Name,
+                SfuLines.Recording(row.Id, sid, "started"));
+        }
     }
 
     private void RequireAdmin()

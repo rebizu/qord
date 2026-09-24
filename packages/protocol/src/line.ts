@@ -116,6 +116,19 @@ export const Verbs = {
   recordings(room: string): string {
     return `RECORDINGS room=${encodeURIComponent(room)}`;
   },
+  /** Admin: open a room recording session (recording-mixing_20260924) —
+   * every publishing sid is recorded into it. */
+  sessionStart(room: string): string {
+    return `SESSION_START room=${encodeURIComponent(room)}`;
+  },
+  /** Admin: close the room's active session and finalize its tracks. */
+  sessionStop(room: string): string {
+    return `SESSION_STOP room=${encodeURIComponent(room)}`;
+  },
+  /** Member-visible listing of a room's recording sessions. */
+  sessions(room: string): string {
+    return `SESSIONS room=${encodeURIComponent(room)}`;
+  },
   /** Per-room full-text search (message-search_20260923); limit is
    * optional (server default 20, clamp 50). */
   search(room: string, q: string, limit?: number): string {
@@ -193,7 +206,12 @@ export type ServerEvent =
   | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
   | { kind: 'recording'; rec: number; sid: number; state: 'started' | 'stopped' }
   | { kind: 'recordings'; count: number }
-  | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed' }
+  | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed'; sess: number }
+  | { kind: 'sessionStarted'; sess: number; room: string; recorded: number }
+  | { kind: 'sessionStopped'; sess: number; room: string }
+  | { kind: 'session'; sess: number; room: string; state: 'started' | 'stopped' }
+  | { kind: 'sessions'; count: number }
+  | { kind: 'sessionRow'; sess: number; room: string; startedMs: number; endedMs: number; recordings: number; state: 'recording' | 'completed' }
   | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
   | { kind: 'searched'; count: number }
   | { kind: 'searchRow'; msg: number; room: string; from: string; tsMs: number; text: string }
@@ -341,8 +359,41 @@ export function parseServerLine(line: string): ServerEvent {
         endedMs: endedRaw !== undefined ? Number(endedRaw) : 0,
         sizeBytes: Number(parsed.args['size'] ?? '0'),
         state: parsed.args['state'] === 'completed' ? 'completed' : 'recording',
+        sess: Number(parsed.args['sess'] ?? '0'),
       };
     }
+    case 'SESSION_STARTED':
+      return {
+        kind: 'sessionStarted',
+        sess: Number(parsed.args['sess'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        recorded: Number(parsed.args['recorded'] ?? '0'),
+      };
+    case 'SESSION_STOPPED':
+      return {
+        kind: 'sessionStopped',
+        sess: Number(parsed.args['sess'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+      };
+    case 'SESSION':
+      return {
+        kind: 'session',
+        sess: Number(parsed.args['sess'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        state: parsed.args['state'] === 'stopped' ? 'stopped' : 'started',
+      };
+    case 'SESSIONS':
+      return { kind: 'sessions', count: Number(parsed.args['count'] ?? '0') };
+    case 'SESSION_ROW':
+      return {
+        kind: 'sessionRow',
+        sess: Number(parsed.args['sess'] ?? '0'),
+        room: decodeArg(parsed.args['room'] ?? ''),
+        startedMs: Number(parsed.args['started_ms'] ?? '0'),
+        endedMs: Number(parsed.args['ended_ms'] ?? '0'),
+        recordings: Number(parsed.args['recordings'] ?? '0'),
+        state: parsed.args['state'] === 'completed' ? 'completed' : 'recording',
+      };
     case 'CLIP':
       // Clip lifecycle (vod-completion_20260923): broadcast on HTTP upload/
       // delete so open panels refresh; mirrors the RECORDING event shape.

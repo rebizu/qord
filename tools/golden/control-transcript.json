@@ -29,7 +29,10 @@
     "roomRole": "ROOM_ROLE room=general user=2 role=moderator",
     "roomRoles": "ROOM_ROLES room=general",
     "search": "SEARCH room=general q=hello%20world",
-    "recordings": "RECORDINGS room=general"
+    "recordings": "RECORDINGS room=general",
+    "sessionStart": "SESSION_START room=general",
+    "sessionStop": "SESSION_STOP room=general",
+    "sessions": "SESSIONS room=general"
   },
   "serverLines": {
     "ok": "OK",
@@ -64,44 +67,279 @@
     "roomRoleBcast": "ROOM_ROLE room=general user=2 role=moderator",
     "roomRolesCount": "ROOM_ROLES count=1",
     "roomRoleRow": "ROOM_ROLE_ROW user=2 name=alice role=moderator",
-    "recordingRow": "RECORDING_ROW rec=1 room=general publisher=rene%231234 started_ms=1690000000000 ended_ms=1690000060000 size=58 state=completed"
+    "recordingRow": "RECORDING_ROW rec=1 room=general publisher=rene%231234 started_ms=1690000000000 ended_ms=1690000060000 size=58 state=completed sess=0",
+    "sessionStarted": "SESSION_STARTED sess=7 room=general recorded=2",
+    "sessionStopped": "SESSION_STOPPED sess=7 room=general",
+    "sessionBcast": "SESSION sess=7 room=general state=started",
+    "sessionsCount": "SESSIONS count=1",
+    "sessionRow": "SESSION_ROW sess=7 room=general started_ms=1690000000000 ended_ms=1690000060000 recordings=2 state=completed"
   },
   "events": {
-    "ok": { "kind": "ok" },
-    "err": { "kind": "err", "reason": "invalid token" },
-    "joined": { "kind": "joined", "name": "bob" },
-    "joinedIdentity": { "kind": "joined", "name": "bob", "user": 2, "discrim": "5678" },
-    "msg": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world" },
-    "msgUser": { "kind": "msg", "from": "alice", "tsMs": 1789999999000, "text": "hello world", "user": 1 },
-    "members": { "kind": "members", "names": ["alice", "bob"] },
-    "pubs": { "kind": "pubs", "entries": [{ "name": "alice", "sid": 3, "media": "audio", "rung": null, "kind": null }, { "name": "carol", "sid": 5, "media": "video", "rung": 2, "kind": null }, { "name": "dave", "sid": 6, "media": "video", "rung": 1, "kind": "screen" }] },
-    "presence": { "kind": "presence", "name": "alice", "muted": true, "deafened": false },
-    "speaking": { "kind": "speaking", "name": "alice", "speaking": true },
-    "keyframe": { "kind": "keyframe", "sid": 3, "frameId": 42 },
-    "config": { "kind": "config", "sid": 3, "base64": "cXZvZg==" },
-    "token": { "kind": "token", "token": "tok_abc123" },
-    "claimed": { "kind": "claimed", "user": 1, "name": "rene", "discrim": "1234", "role": "member", "session": "ses_abc123def456" },
-    "ident": { "kind": "ident", "user": 1, "name": "rene", "discrim": "1234", "role": "member" },
-    "invites": { "kind": "invites", "count": 1 },
-    "invite": { "kind": "invite", "token": "inv_abc123", "room": "gaming", "maxUses": 2, "uses": 0, "expiresMs": 9999999999999, "revoked": false },
-    "published": { "kind": "published", "name": "alice", "sid": 3, "media": "audio", "rung": null, "pubKind": null },
-    "publishedVideo": { "kind": "published", "name": "alice", "sid": 5, "media": "video", "rung": 1, "pubKind": null },
-    "publishedScreen": { "kind": "published", "name": "dave", "sid": 6, "media": "video", "rung": 1, "pubKind": "screen" },
-    "unpublished": { "kind": "unpublished", "name": "alice", "sid": 3, "media": "audio", "rung": null, "pubKind": null },
-    "unpublishedScreen": { "kind": "unpublished", "name": "dave", "sid": 6, "media": "video", "rung": 1, "pubKind": "screen" },
-    "viewers": { "kind": "viewers", "sid": 6, "count": 2 },
-  "recordingStarted": { "kind": "recording", "rec": 1, "sid": 3, "state": "started" },
-  "recordingStopped": { "kind": "recording", "rec": 1, "sid": 3, "state": "stopped" },
-  "recordingsCount": { "kind": "recordings", "count": 1 },
-  "clipMinted": { "kind": "clip", "clip": 4, "rec": 1, "state": "minted" },
-  "clipDeleted": { "kind": "clip", "clip": 4, "rec": 1, "state": "deleted" },
-  "searched": { "kind": "searched", "count": 1 },
-  "searchRow": { "kind": "searchRow", "msg": 5, "room": "general", "from": "alice", "tsMs": 1690000000000, "text": "hello world" },
-  "settingsReply": { "kind": "settings", "room": "general", "postMin": "moderator", "voiceMin": "member", "you": "admin" },
-  "roomRoleBcast": { "kind": "roomRole", "room": "general", "user": 2, "role": "moderator" },
-  "roomRolesCount": { "kind": "roomRoles", "count": 1 },
-  "roomRoleRow": { "kind": "roomRoleRow", "user": 2, "name": "alice", "role": "moderator" },
-  "recordingRow": { "kind": "recordingRow", "rec": 1, "room": "general", "publisher": "rene#1234", "startedMs": 1690000000000, "endedMs": 1690000060000, "sizeBytes": 58, "state": "completed" }
+    "ok": {
+      "kind": "ok"
+    },
+    "err": {
+      "kind": "err",
+      "reason": "invalid token"
+    },
+    "joined": {
+      "kind": "joined",
+      "name": "bob"
+    },
+    "joinedIdentity": {
+      "kind": "joined",
+      "name": "bob",
+      "user": 2,
+      "discrim": "5678"
+    },
+    "msg": {
+      "kind": "msg",
+      "from": "alice",
+      "tsMs": 1789999999000,
+      "text": "hello world"
+    },
+    "msgUser": {
+      "kind": "msg",
+      "from": "alice",
+      "tsMs": 1789999999000,
+      "text": "hello world",
+      "user": 1
+    },
+    "members": {
+      "kind": "members",
+      "names": [
+        "alice",
+        "bob"
+      ]
+    },
+    "pubs": {
+      "kind": "pubs",
+      "entries": [
+        {
+          "name": "alice",
+          "sid": 3,
+          "media": "audio",
+          "rung": null,
+          "kind": null
+        },
+        {
+          "name": "carol",
+          "sid": 5,
+          "media": "video",
+          "rung": 2,
+          "kind": null
+        },
+        {
+          "name": "dave",
+          "sid": 6,
+          "media": "video",
+          "rung": 1,
+          "kind": "screen"
+        }
+      ]
+    },
+    "presence": {
+      "kind": "presence",
+      "name": "alice",
+      "muted": true,
+      "deafened": false
+    },
+    "speaking": {
+      "kind": "speaking",
+      "name": "alice",
+      "speaking": true
+    },
+    "keyframe": {
+      "kind": "keyframe",
+      "sid": 3,
+      "frameId": 42
+    },
+    "config": {
+      "kind": "config",
+      "sid": 3,
+      "base64": "cXZvZg=="
+    },
+    "token": {
+      "kind": "token",
+      "token": "tok_abc123"
+    },
+    "claimed": {
+      "kind": "claimed",
+      "user": 1,
+      "name": "rene",
+      "discrim": "1234",
+      "role": "member",
+      "session": "ses_abc123def456"
+    },
+    "ident": {
+      "kind": "ident",
+      "user": 1,
+      "name": "rene",
+      "discrim": "1234",
+      "role": "member"
+    },
+    "invites": {
+      "kind": "invites",
+      "count": 1
+    },
+    "invite": {
+      "kind": "invite",
+      "token": "inv_abc123",
+      "room": "gaming",
+      "maxUses": 2,
+      "uses": 0,
+      "expiresMs": 9999999999999,
+      "revoked": false
+    },
+    "published": {
+      "kind": "published",
+      "name": "alice",
+      "sid": 3,
+      "media": "audio",
+      "rung": null,
+      "pubKind": null
+    },
+    "publishedVideo": {
+      "kind": "published",
+      "name": "alice",
+      "sid": 5,
+      "media": "video",
+      "rung": 1,
+      "pubKind": null
+    },
+    "publishedScreen": {
+      "kind": "published",
+      "name": "dave",
+      "sid": 6,
+      "media": "video",
+      "rung": 1,
+      "pubKind": "screen"
+    },
+    "unpublished": {
+      "kind": "unpublished",
+      "name": "alice",
+      "sid": 3,
+      "media": "audio",
+      "rung": null,
+      "pubKind": null
+    },
+    "unpublishedScreen": {
+      "kind": "unpublished",
+      "name": "dave",
+      "sid": 6,
+      "media": "video",
+      "rung": 1,
+      "pubKind": "screen"
+    },
+    "viewers": {
+      "kind": "viewers",
+      "sid": 6,
+      "count": 2
+    },
+    "recordingStarted": {
+      "kind": "recording",
+      "rec": 1,
+      "sid": 3,
+      "state": "started"
+    },
+    "recordingStopped": {
+      "kind": "recording",
+      "rec": 1,
+      "sid": 3,
+      "state": "stopped"
+    },
+    "recordingsCount": {
+      "kind": "recordings",
+      "count": 1
+    },
+    "clipMinted": {
+      "kind": "clip",
+      "clip": 4,
+      "rec": 1,
+      "state": "minted"
+    },
+    "clipDeleted": {
+      "kind": "clip",
+      "clip": 4,
+      "rec": 1,
+      "state": "deleted"
+    },
+    "searched": {
+      "kind": "searched",
+      "count": 1
+    },
+    "searchRow": {
+      "kind": "searchRow",
+      "msg": 5,
+      "room": "general",
+      "from": "alice",
+      "tsMs": 1690000000000,
+      "text": "hello world"
+    },
+    "settingsReply": {
+      "kind": "settings",
+      "room": "general",
+      "postMin": "moderator",
+      "voiceMin": "member",
+      "you": "admin"
+    },
+    "roomRoleBcast": {
+      "kind": "roomRole",
+      "room": "general",
+      "user": 2,
+      "role": "moderator"
+    },
+    "roomRolesCount": {
+      "kind": "roomRoles",
+      "count": 1
+    },
+    "roomRoleRow": {
+      "kind": "roomRoleRow",
+      "user": 2,
+      "name": "alice",
+      "role": "moderator"
+    },
+    "recordingRow": {
+      "kind": "recordingRow",
+      "rec": 1,
+      "room": "general",
+      "publisher": "rene#1234",
+      "startedMs": 1690000000000,
+      "endedMs": 1690000060000,
+      "sizeBytes": 58,
+      "state": "completed",
+      "sess": 0
+    },
+    "sessionStarted": {
+      "kind": "sessionStarted",
+      "sess": 7,
+      "room": "general",
+      "recorded": 2
+    },
+    "sessionStopped": {
+      "kind": "sessionStopped",
+      "sess": 7,
+      "room": "general"
+    },
+    "sessionBcast": {
+      "kind": "session",
+      "sess": 7,
+      "room": "general",
+      "state": "started"
+    },
+    "sessionsCount": {
+      "kind": "sessions",
+      "count": 1
+    },
+    "sessionRow": {
+      "kind": "sessionRow",
+      "sess": 7,
+      "room": "general",
+      "startedMs": 1690000000000,
+      "endedMs": 1690000060000,
+      "recordings": 2,
+      "state": "completed"
+    }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."
 }

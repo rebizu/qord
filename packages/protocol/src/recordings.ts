@@ -35,6 +35,8 @@ export interface RecordingRowView {
   endedMs: number;
   sizeBytes: number;
   state: 'recording' | 'completed';
+  /** Owning recording session (recording-mixing_20260924); 0 = standalone. */
+  sess: number;
 }
 
 /** Folds the RECORDINGS listing (a count line followed by row lines) into
@@ -56,6 +58,7 @@ export class RecordingListCollector {
         endedMs: ev.endedMs!,
         sizeBytes: ev.sizeBytes!,
         state: ev.state!,
+        sess: ev.sess ?? 0,
       });
     }
   }

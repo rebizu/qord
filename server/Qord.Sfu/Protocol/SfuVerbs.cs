@@ -22,6 +22,9 @@ public static class SfuVerbs
     public const string RecordStart = "RECORD_START";
     public const string RecordStop = "RECORD_STOP";
     public const string Recordings = "RECORDINGS";
+    public const string SessionStart = "SESSION_START";
+    public const string SessionStop = "SESSION_STOP";
+    public const string Sessions = "SESSIONS";
     public const string Search = "SEARCH";
     public const string Settings = "SETTINGS";
     public const string SettingsSet = "SETTINGS_SET";
@@ -189,6 +192,17 @@ public static class SfuLines
     public static string Recordings(string escapedRoom)
         => $"RECORDINGS room={escapedRoom}";
 
+    /// <summary>Session client verbs (recording-mixing_20260924): admin
+    /// open/close of a room recording session plus the member listing.</summary>
+    public static string SessionStart(string escapedRoom)
+        => $"SESSION_START room={escapedRoom}";
+
+    public static string SessionStop(string escapedRoom)
+        => $"SESSION_STOP room={escapedRoom}";
+
+    public static string Sessions(string escapedRoom)
+        => $"SESSIONS room={escapedRoom}";
+
     /// <summary>RECORDINGS listing: count line then one RECORDING_ROW per
     /// recording (own verb so a stateless parser can tell rows from the
     /// RECORDING broadcast, mirroring INVITES/INVITE). ended_ms=0 while
@@ -197,8 +211,30 @@ public static class SfuLines
         => $"RECORDINGS count={count}";
 
     public static string RecordingRow(long recId, string escapedRoom, string escapedPublisher,
-        long startedMs, long endedMs, long sizeBytes, string state)
-        => $"RECORDING_ROW rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state}";
+        long startedMs, long endedMs, long sizeBytes, string state, long sessionId = 0)
+        => $"RECORDING_ROW rec={recId} room={escapedRoom} publisher={escapedPublisher} started_ms={startedMs} ended_ms={endedMs} size={sizeBytes} state={state} sess={sessionId}";
+
+    /// <summary>Recording sessions (recording-mixing_20260924): SESSION_*
+    /// replies/broadcast + listing rows. SESSION_STARTED/STOPPED are direct
+    /// replies (deterministic, sent before any fire-and-forget relay); the
+    /// SESSION broadcast mirrors RECORDING (whole room, sender included).
+    /// ended_ms=0 while the session is live; recordings= is the track
+    /// count. (Golden-tested mirror of the TS session events.)</summary>
+    public static string SessionStarted(long sessId, string escapedRoom, int recorded)
+        => $"SESSION_STARTED sess={sessId} room={escapedRoom} recorded={recorded}";
+
+    public static string SessionStopped(long sessId, string escapedRoom)
+        => $"SESSION_STOPPED sess={sessId} room={escapedRoom}";
+
+    public static string Session(long sessId, string escapedRoom, string state)
+        => $"SESSION sess={sessId} room={escapedRoom} state={state}";
+
+    public static string SessionsCount(int count)
+        => $"SESSIONS count={count}";
+
+    public static string SessionRow(long sessId, string escapedRoom, long startedMs, long endedMs,
+        int recordings, string state)
+        => $"SESSION_ROW sess={sessId} room={escapedRoom} started_ms={startedMs} ended_ms={endedMs} recordings={recordings} state={state}";
 
     /// <summary>Clip lifecycle event (vod-completion_20260923): relayed to
     /// the recording's room when a clip is minted (HTTP upload) or deleted.

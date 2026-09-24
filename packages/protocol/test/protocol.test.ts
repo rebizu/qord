@@ -212,6 +212,9 @@ function buildLine(label: string): string {
     case 'sessionRevoke': return Verbs.sessionRevoke('ses_abc123def456');
     case 'recordStart': return Verbs.recordStart(3);
     case 'recordStop': return Verbs.recordStop(3);
+    case 'sessionStart': return Verbs.sessionStart('general');
+    case 'sessionStop': return Verbs.sessionStop('general');
+    case 'sessions': return Verbs.sessions('general');
     case 'recordings': return Verbs.recordings('general');
     case 'search': return Verbs.search('general', 'hello world');
     case 'searchLimit': return Verbs.search('general', 'hello', 10);
