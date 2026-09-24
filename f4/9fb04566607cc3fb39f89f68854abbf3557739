@@ -1,0 +1,19 @@
+Task summary — bot-api Phase 2 (verbs + enforcement + HTTP) [commit f49fb04]
+
+Files: Protocol/SfuVerbs.cs (BOT_MINT/BOT_LIST/BOT_REVOKE consts, Bot/
+Bots/BotRow builders, SfuBotMint parser w/ CLAIM name cap), Sessions/
+WebSocketSession.cs (3 verb cases admin-gated; RequireNotBot + IsBot;
+guards at PUBLISH-video/second-audio, MSG, SEARCH, RECORD_START —
+RECORD_START's bot check precedes the _recordings deref so hosts without
+a RecordingManager never NRE), Rooms/Room.cs (HasAudioPublication),
+Auth/BotEndpoints.cs (new MapBots: POST 201 + token once, GET array w/o
+token, DELETE 200/404; 403 non-admin), SfuApp.cs (MapBots always on),
+SqliteBotStore.cs (BotInfo.Id = ACCOUNT id — review-of-self: the first
+draft leaked the bots-table id into BOT_ROW while the mint reply carried
+users id; unified on account id so BOT_REVOKE id= matches IDENT user=),
+golden fixture + protocol line.ts + protocol.test.ts in the same commit.
+
+Tests: BotWireLoopbackTests 5 facts, BotHttpTests 3 facts, golden BOT
+asserts. Loopback trap: fire-and-forget JOINED broadcast from a second
+socket interleaves with BOT_LIST reads — order reads before opening the
+extra socket. dotnet 224/224; protocol + web build green.
