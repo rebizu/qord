@@ -1,0 +1,28 @@
+Task summary — clip-editor Phase 3 (playback + editor page + gate) [commit a6235fc]
+
+Files: packages/editor/src/playback.ts (clock/director/paintRects),
+packages/editor/src/index.ts (re-export), test/playback.test.ts (12
+checks), tools/editor/page.ts (new, ~600 lines: SourceMedia probe with
+header-audioChannels lane discrimination + chunk-level opus/QOA decode;
+SegmentVideoPlayer offscreen composite; SegmentAudioPlayer whole-trim
+AudioBuffer scheduling; WS source catalog; DOM timeline with
+drag/trim), apps/web/public/editor.html (shell), Recordings.svelte
+(new edit + per-row edit), EditEndpoints.cs (/edit/<id> page route,
+404 on unknown), Program.cs (edits store composition — THE bug of the
+phase), package.json build:editor.
+
+Live gate: fresh server; vidpub (150 color-band frames) + bot audio →
+SESSION 1 with 2 tracks; editor page: probes 5.0s video + audio, both
+lane blocks, play → playhead 2.5/5.0s, nonBlack 230400/230400, save →
+storedSegments 2. Screenshot captured.
+
+Traps worth remembering: (1) Program.cs composition omission — dotnet
+tests pass via SfuHost while the deployed app 404s; the perms-track
+lesson, second occurrence. (2) public/*.js reaches webdist only through
+a full web build — build:editor alone leaves the served bundle stale.
+(3) getFileStats().duration is already µs (clipByteRange consumes it as
+ms — m4 flow conflates; check units per call site). (4) Browser shell
+tab can vanish between CDP calls — re-list tabs, re-inject session.
+(5) window.open from evaluate-driven clicks can be blocked — navigate
+location directly in driver flows. dotnet 230/230; selftest green;
+all TS suites green.
