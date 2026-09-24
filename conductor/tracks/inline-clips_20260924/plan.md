@@ -17,14 +17,14 @@ checkpoints, git notes). All paths repo-relative.
   page endpoints and behavior unchanged; suite green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Chat embed [checkpoint: pending]
+## Phase 2: Chat embed [checkpoint: 9a59181]
 
-- [ ] Task: Chat.svelte message list renders cards under the text line
+- [x] Task: Chat.svelte message list renders cards under the text line
   for parsed clip links; collapsed card shows public meta + play;
   click loads bytes, decodes frame 0, play/pause/seek inline; card
   errors stay on the card and never block message rendering; live and
   history replay paths verified
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Gate [checkpoint: pending]
 
@@ -35,3 +35,7 @@ checkpoints, git notes). All paths repo-relative.
   full battery (selftest, dotnet, protocol, `pnpm -r build`) +
   clips-player bundle rebuild
 - [ ] Task: Phase Verification & Checkpoint — gate, stop for review
+
+Note: the live pass surfaced a latent clip-serving bug (relative clip
+file paths 500'd under Results.File); fixed with absolute paths at
+insert — see 9a59181.
