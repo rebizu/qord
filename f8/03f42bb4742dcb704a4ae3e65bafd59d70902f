@@ -1,0 +1,13 @@
+Task summary — recording-mixing Phase 1 (store) [commit f803f42]
+
+Files: Storage/SqliteStore.cs (recording_sessions schema + guarded
+RecordingsSessionIdMigration — restructured the shared try/catch so a
+duplicate-column throw on sender_uid can no longer skip later
+migrations), Recordings/RecordingManager.cs (RecordingSessionRow,
+session API, Start(sessionId), RecoverOrphanSessions ends a stuck
+session at MAX(track ended_ms)), Storage/SqliteRecordingStore.cs
+(session CRUD + counts), Tests/RecordingSessionTests.cs (7 facts:
+lifecycle, per-room lookup, ordering, attribution survives finalize,
+per-session counts, pre-session DDL migrates to SessionId=0, orphan
+session recovery). Red first: suite failed compile on the missing API,
+then one semantic fix — RecoverOrphans count stays tracks-only.
