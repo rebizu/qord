@@ -12,11 +12,11 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement export core in @qord/editor to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Browser driver + gate [checkpoint: pending]
+## Phase 2: Browser driver + gate [checkpoint: 3054ba8]
 
-- [ ] Task: Export driver in the editor page — decode → composite →
+- [x] Task: Export driver in the editor page — decode → composite →
   QovEncoder video path; PCM mixdown → QOA audio path; header + chunks +
   END assembly; progress + download; wired to an "export" toolbar button
-- [ ] Task: Gate — live export of the two-lane edit; node-side decode of
+- [x] Task: Gate — live export of the two-lane edit; node-side decode of
   the downloaded .qov (frames, duration, audio); full battery
-- [ ] Task: Phase Verification & Checkpoint — stop for review
+- [x] Task: Phase Verification & Checkpoint — stop for review
