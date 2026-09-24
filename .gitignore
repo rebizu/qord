@@ -46,3 +46,9 @@ packages/clip-player/test/*.test.cjs
 
 # dev-default clips dir lands inside the checkout when QORD_CLIPS is unset
 server/Qord.Sfu/clips/
+
+# survival test bundle
+test/survival.test.cjs
+
+# survival test bundle
+test/survival.test.cjs

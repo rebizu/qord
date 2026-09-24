@@ -8,7 +8,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "esbuild test/voice.test.ts --bundle --platform=node --format=cjs --outfile=test/voice.test.cjs --log-level=warning && node test/voice.test.cjs"
+    "test": "esbuild test/voice.test.ts --bundle --platform=node --format=cjs --outfile=test/voice.test.cjs --log-level=warning && node test/voice.test.cjs && esbuild test/survival.test.ts --bundle --platform=node --format=cjs --outfile=test/survival.test.cjs --log-level=warning && node test/survival.test.cjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",

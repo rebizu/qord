@@ -285,3 +285,59 @@ export class RungOverride {
     return activeRung === 2 ? 'low bw — 160×120' : '';
   }
 }
+
+/** Survival mode (survival-mode_20260924): one global low-bandwidth flag,
+ * layered above the per-tile RungOverride. On, it forces every video
+ * subscription to the 160×120 floor regardless of pins and halves the
+ * sender's uplink by publishing only the low rung. Off, everything
+ * restores exactly as it was. The honest-badge rule applies to survival
+ * too: tiles say 'survival …' while it forces them low. */
+export class SurvivalMode {
+  private on = false;
+
+  constructor(private readonly overrides: RungOverride) {}
+
+  setActive(active: boolean): void {
+    this.on = active;
+  }
+
+  get active(): boolean {
+    return this.on;
+  }
+
+  /** The subscription mode a tile should use right now: the floor wins
+   * over any pin while survival is on. */
+  effectiveMode(key: string): RungMode {
+    return this.on ? 2 : this.overrides.mode(key);
+  }
+
+  /** The loss adapter may never bump a tile survival is holding down. */
+  canAdapt(key: string): boolean {
+    return !this.on && this.overrides.canAdapt(key);
+  }
+
+  /** Badge for a tile: survival copy while forcing, otherwise the tile's
+   * own cause (pin / low-bw / none). Kind-aware like RungOverride. */
+  badge(key: string, activeRung: 1 | 2, kind: 'camera' | 'screen'): string {
+    if (!this.on) return this.overrides.badge(key, activeRung, kind);
+    return kind === 'screen' ? 'survival low' : 'survival 160×120';
+  }
+
+  /** Which sids a dual-rung publisher should have published right now:
+   * [native, low] normally, low only under survival (uplink halves). */
+  publishSids(sids: [number, number]): number[] {
+    return this.on ? [sids[1]] : [sids[0], sids[1]];
+  }
+
+  /** The live topology change when the flag flips mid-publish: enabling
+   * unpublishes the native rung sid, disabling re-publishes it, and no
+   * change needs nothing. */
+  switchTransition(
+    sids: [number, number],
+    previousOn: boolean,
+    nowOn: boolean,
+  ): { unpublish?: number; publish?: number } | null {
+    if (previousOn === nowOn) return null;
+    return nowOn ? { unpublish: sids[0] } : { publish: sids[0] };
+  }
+}
