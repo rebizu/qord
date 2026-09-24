@@ -1,0 +1,9 @@
+{
+  "trackId": "clip-editor_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.4 track 1/2 (stage A): non-destructive clip editor — recordable audio sids (CONFIG enabling slice), timeline over sessions/recordings/clips, server-side EDL (JSON metadata via /edits CRUD), full-page editor with synced multi-lane playback (canvas composite + WebAudio mix)",
+  "dependsOn": "recording-mixing_20260924 (per-sid session files), vod-completion_20260923 (recordings/clips HTTP), inline-clips_20260924 (player core)",
+  "gate": "audio recording loopback (audio sid + CONFIG records, serves, decodes); EDL API suite (gates, cap, malformed JSON); editor-core node suite (validation + timeline math); live two-lane playback pass; full battery; owner-run visual pass"
+}
