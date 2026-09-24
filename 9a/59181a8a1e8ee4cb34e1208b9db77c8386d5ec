@@ -1,0 +1,11 @@
+Task summary — inline-clips Phase 2 (chat embed) [commit 9a59181]
+
+Files: apps/web/src/lib/ClipCard.svelte (new), Chat.svelte (cards under
+message text), ClipManager.cs (absolute clip file paths — latent serving
+bug: relative paths 500'd on /clips/<id>/bytes because Results.File
+resolves against the app file provider, not CWD; recordings never hit
+this because QORD_RECORDINGS is typically absolute). Verified live:
+collapsed card renders public meta only; click loads bytes and paints
+(decoded 160x120 frames on canvas, screenshot); history replay re-renders
+the card; deleted clip now shows the dead state immediately (initial
+meta-fetch failure was stuck on 'loading' — fixed in the same pass).
