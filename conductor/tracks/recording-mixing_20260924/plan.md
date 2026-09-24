@@ -15,16 +15,16 @@ checkpoints, git notes). All paths repo-relative.
   caps unchanged per track) to green
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Verbs, auto-attach, protocol (dual contract, one commit) [checkpoint: pending]
+## Phase 2: Verbs, auto-attach, protocol (dual contract, one commit) [checkpoint: 5e30a64]
 
-- [ ] Task: Write failing xUnit loopback tests — SESSION_START/STOP
+- [x] Task: Write failing xUnit loopback tests — SESSION_START/STOP
   admin-gated (member → ERR, never an abort), SESSION_STARTED/STOPPED
   replies + SESSION broadcasts, SESSIONS listing member-visible,
   auto-attach: session start records the live PUBS snapshot and a
   mid-session PUBLISH joins the session, disconnect finalizes but stays
   in the session, RECORD_START on an already-recorded sid → ERR
   "already recording", recorded=N honest under MaxConcurrent
-- [ ] Task: Implement SfuVerbs/SfuLines/WebSocketSession (verbs, gates,
+- [x] Task: Implement SfuVerbs/SfuLines/WebSocketSession (verbs, gates,
   PUBLISH-path attach) + @qord/protocol parse + RecordingListCollector
   sess= + golden fixture — TS tests green in the SAME commit (drift gate)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
