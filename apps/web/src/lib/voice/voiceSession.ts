@@ -625,10 +625,17 @@ export class VoiceSession {
       case 'unpublished': {
         this.receiver?.unsubscribeFrom(ev.sid);
         this.sidOwners.delete(ev.sid);
-        // The tile for an ended publication goes away (screen stop, camera
-        // off) — without touching the publisher's other tiles.
+        // The tile for an ended publication goes away only when the
+        // publisher's OTHER rung is gone too — a survival toggle unpublishes
+        // one rung of a still-live stream, and the receiver falls back to
+        // the survivor instead of blanking the viewer.
         const owner = this.videoSidOwners.get(ev.sid);
-        if (owner) this.dropPeerVideo(owner.key);
+        const outcome = this.videoReceiver?.handlePublicationEnded(ev.sid);
+        if (owner) {
+          this.videoSidOwners.delete(ev.sid);
+          const otherAlive = [...this.videoSidOwners.values()].some((v) => v.key === owner.key);
+          if (!otherAlive && outcome !== 'fell-back') this.dropPeerVideo(owner.key);
+        }
         break;
       }
       case 'viewers':

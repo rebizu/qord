@@ -197,6 +197,39 @@ export class VideoReceiver {
     if (targetSid !== undefined) this.connection.send(Verbs.keyframeReq(targetSid));
   }
 
+  /**
+   * A publication ended on the wire (survival toggle, sharer stop, or the
+   * publisher dying). If we were subscribed there: tear down locally (no
+   * UNSUBSCRIBE — the publication is gone) and, when the peer's other rung
+   * is still alive, re-attach to it on the same canvas so a survival
+   * toggle never blanks a viewer. Returns what happened; 'not-subscribed'
+   * means the caller must decide tile teardown (the other rung may still
+   * be live even though we weren't on the dead one).
+   */
+  handlePublicationEnded(sid: number): 'dropped' | 'fell-back' | 'not-subscribed' {
+    const state = this.sids.get(sid);
+    if (!state) return 'not-subscribed';
+    const peer = state.peer;
+    const deadRung = state.rung;
+    const other: 1 | 2 = deadRung === 1 ? 2 : 1;
+    const canvas = state.ctx.canvas;
+    state.receiver.stop();
+    this.sids.delete(sid);
+    peer.sids[deadRung] = undefined;
+    const otherSid = peer.sids[other];
+    if (otherSid === undefined) {
+      this.stopListenersIfIdle();
+      return 'dropped';
+    }
+    this.subscribe(peer, other, canvas);
+    this.connection.send(Verbs.keyframeReq(otherSid));
+    return 'fell-back';
+  }
+
+  private stopListenersIfIdle(): void {
+    if (this.sids.size === 0) this.stopListeners();
+  }
+
   /** Honest tile badge: names the cause ('pinned …' / 'low bw …'), kind-
    * aware so screen tiles never wear camera numbers. */
   badgeFor(peer: PeerVideo): string {

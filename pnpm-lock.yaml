@@ -100,6 +100,9 @@ importers:
 
   packages/voice:
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.2
       esbuild:
         specifier: ^0.24.0
         version: 0.24.2

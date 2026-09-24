@@ -404,3 +404,25 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Clip file paths are stored ABSOLUTE (ClipManager GetFullPath at
   insert) — Results.File cannot resolve CWD-relative paths (500). Dev
   rows written before this fix may still 500 until retention sweeps them.
+
+## Survival mode notes (added after survival-mode implementation)
+
+- Survival = one global flag in the voice session (`qord.survival` in
+  localStorage, remembered across reloads). Receive: SurvivalMode
+  (@qord/voice) composes the per-tile RungOverride — every tile's
+  effective mode is the 160×120 floor, the loss adapter is held, per-tile
+  pickers render held (and setRungMode is a no-op). Send: fresh publishes
+  allocate only the low rung sid; toggling mid-publish switches topology
+  live (UNPUBLISH native on enable; re-PUBLISH + CONFIG +
+  SimulcastRouter.forceKeyframe on disable).
+- CRITICAL invariant: a rung's envelope writer must read the pipeline's
+  sid at SEND time — retargetNative moves a live rung to a fresh sid, and
+  a closure over the old sid silently sends video to an unpublished sid.
+- Viewers survive one rung ending: UNPUBLISHED falls back to the peer's
+  surviving rung on the same canvas (VideoReceiver.handlePublicationEnded)
+  — the tile drops only when both rungs are gone. Don't regress this when
+  touching the UNPUBLISHED path.
+- Honest copy: toggle reads "survival mode", tagline "keeps video alive at
+  64 kbps where other apps freeze", badges "survival 160×120" / "survival
+  low" (kind-aware). The device visual pass (tiles + real send switch)
+  is owner-run like the M2/M3 checks.

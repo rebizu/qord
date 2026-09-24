@@ -141,17 +141,9 @@ export class ScreenSender {
       undefined, 0, 0, false, false,
     );
     encoder.writeHeader();
-    const stream = new QovStreamSender((packet) => {
-      this.connection.sendMedia(writeVideoEnvelope(sid, packet));
-    });
-    encoder.onChunk = (chunk) => stream.sendChunk(chunk, false);
-
-    // QOV-S §2.1: the file header rides the CONTROL channel as CONFIG
-    // (base64) — re-sent on every keyframe so late subscribers initialize.
-    const headerBase64 = toBase64(encoder.headerBytes());
-    this.connection.send(Verbs.config(sid, headerBase64));
-
-    return {
+    // Envelope writer reads the pipeline's sid at SEND time (survival
+    // retargeting moves a live rung to a fresh sid).
+    const pipeline: ScreenRungPipeline = {
       sid,
       width: spec.width,
       height: spec.height,
@@ -159,9 +151,20 @@ export class ScreenSender {
       // getImageData runs every frame — mark the canvas for CPU readback.
       ctx: canvas.getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D,
       encoder,
-      stream,
-      headerBase64,
+      stream: null as unknown as QovStreamSender,
+      headerBase64: '',
     };
+    pipeline.stream = new QovStreamSender((packet) => {
+      this.connection.sendMedia(writeVideoEnvelope(pipeline.sid, packet));
+    });
+    pipeline.encoder.onChunk = (chunk) => pipeline.stream.sendChunk(chunk, false);
+
+    // QOV-S §2.1: the file header rides the CONTROL channel as CONFIG
+    // (base64) — re-sent on every keyframe so late subscribers initialize.
+    pipeline.headerBase64 = toBase64(encoder.headerBytes());
+    this.connection.send(Verbs.config(pipeline.sid, pipeline.headerBase64));
+
+    return pipeline;
   }
 
   private sendHeader(pipeline: ScreenRungPipeline): void {
