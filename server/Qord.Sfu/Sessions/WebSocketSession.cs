@@ -23,6 +23,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly RoomRegistry _rooms;
     private readonly IdentityStores _identity;
     private readonly Recordings.RecordingManager? _recordings;
+    private readonly Rooms.WatchRegistry? _watches;
     private readonly Storage.SqliteRoomAccessStore? _roomAccess;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
@@ -41,7 +42,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
         IdentityStores identity, Recordings.RecordingManager? recordings = null,
-        Storage.SqliteRoomAccessStore? roomAccess = null)
+        Storage.SqliteRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -50,6 +51,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _identity = identity;
         _recordings = recordings;
         _roomAccess = roomAccess;
+        _watches = watches;
         Name = "anon";
     }
 
@@ -101,6 +103,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             foreach (var row in stopped)
                 await RoomRelay.BroadcastAsync(_rooms, row.Room,
                     SfuLines.Recording(row.Id, (byte)row.Sid, "stopped"));
+            // A vanished presenter ends the watch session for the room.
+            if (User?.Id is not null && RoomName is not null)
+            {
+                var endedWatch = _watches?.ForceStopIfController(RoomName, User.Id,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                if (endedWatch is not null)
+                    await RoomRelay.BroadcastAsync(_rooms, RoomName,
+                        SfuLines.WatchStopLine(endedWatch.RecId));
+            }
             _rooms.Leave(this);
         }
     }
@@ -315,6 +326,76 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         Uri.EscapeDataString(row.Room), PublisherLabel(row.Publisher),
                         row.StartedMs, row.EndedMs ?? 0, row.SizeBytes, row.State,
                         row.SessionId), ct);
+                break;
+
+            case SfuVerbs.WatchStart:
+                // Watch-together (watch-together_20260924): a room member
+                // starts synchronized playback of one of THIS room's
+                // recordings and becomes the locked presenter.
+                RequireAuthenticated();
+                var watchRecId = long.Parse(RequireArg(control, "rec"));
+                var watchRow = _recordings?.Find(watchRecId)
+                    ?? throw new ControlLineFormatException("no such recording");
+                if (watchRow.Room != RoomName)
+                    throw new ControlLineFormatException("no such recording");
+                var presenterLabel = PublisherLabel(User!.Id);
+                Rooms.WatchSession watchStarted;
+                try
+                {
+                    watchStarted = _watches!.Start(RoomName!, watchRecId, User!.Id, presenterLabel,
+                        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                }
+                catch (InvalidOperationException e)
+                {
+                    throw new ControlLineFormatException(e.Message);
+                }
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.WatchLine(watchStarted.RecId, watchStarted.PosMs, "paused",
+                        watchStarted.ControllerLabel, watchStarted.UpdatedAtMs));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.WatchTs:
+                // Presenter-only: announce position/state; the server at=
+                // stamp lets followers correct drift off one clock.
+                RequireAuthenticated();
+                var watchPos = long.Parse(RequireArg(control, "pos"));
+                var watchState = RequireArg(control, "state");
+                if (watchState is not ("playing" or "paused"))
+                    throw new ControlLineFormatException("state must be playing or paused");
+                var watchUpdated = _watches?.Update(RoomName!, User!.Id, watchPos, watchState == "playing",
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    ?? throw new ControlLineFormatException("not the presenter");
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.WatchLine(watchUpdated.RecId, watchUpdated.PosMs, watchState,
+                        watchUpdated.ControllerLabel, watchUpdated.UpdatedAtMs));
+                break;
+
+            case SfuVerbs.WatchStop:
+                RequireAuthenticated();
+                var watchEnded = _watches?.Stop(RoomName!, User!.Id,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    ?? throw new ControlLineFormatException("not the presenter");
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.WatchStopLine(watchEnded.RecId));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+
+            case SfuVerbs.WatchTake:
+                // Presenter-only handover: control moves to a named room
+                // member (resolved through live membership).
+                RequireAuthenticated();
+                var targetName = Uri.UnescapeDataString(RequireArg(control, "to"));
+                var target = Room().Members.FirstOrDefault(m => m.Name == targetName)
+                    ?? throw new ControlLineFormatException("no such member");
+                var targetUser = target.User ?? throw new ControlLineFormatException("member is anonymous");
+                var targetLabel = Uri.EscapeDataString(targetUser.Name) + "%23" + targetUser.Discriminator;
+                var watchTaken = _watches?.Take(RoomName!, User!.Id, targetUser.Id, targetLabel,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                    ?? throw new ControlLineFormatException("not the presenter");
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.WatchTakenLine(watchTaken.ControllerLabel, watchTaken.UpdatedAtMs));
+                await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
             case SfuVerbs.SessionStart:
@@ -904,6 +985,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         foreach (var m in members)
             await SendLineAsync(SfuLines.Presence(m.Name, m.Presence.Muted, m.Presence.Deafened), ct);
         await SendLineAsync(SfuLines.Pubs(room.PublicationSnapshot()), ct);
+        // Live watch session (watch-together_20260924): late joiners see the
+        // stage at the current position; their player loads on click.
+        var watch = _watches?.Get(room.Name);
+        if (watch is not null)
+        {
+            await SendLineAsync(SfuLines.WatchLine(watch.RecId, watch.PosMs,
+                watch.Playing ? "playing" : "paused", watch.ControllerLabel, watch.UpdatedAtMs), ct);
+        }
     }
 
     private async ValueTask ReplayHistoryAsync(CancellationToken ct)

@@ -129,6 +129,20 @@ export const Verbs = {
   sessions(room: string): string {
     return `SESSIONS room=${encodeURIComponent(room)}`;
   },
+  /** Watch-together (watch-together_20260924): presenter control lines. */
+  watchStart(recId: number): string {
+    return `WATCH_START rec=${recId}`;
+  },
+  watchTs(posMs: number, playing: boolean): string {
+    return `WATCH_TS pos=${posMs} state=${playing ? 'playing' : 'paused'}`;
+  },
+  watchStop(): string {
+    return 'WATCH_STOP';
+  },
+  /** Presenter hands control to a room member (escaped name). */
+  watchTake(escapedName: string): string {
+    return `WATCH_TAKE to=${escapedName}`;
+  },
   /** Per-room full-text search (message-search_20260923); limit is
    * optional (server default 20, clamp 50). */
   search(room: string, q: string, limit?: number): string {
@@ -207,6 +221,9 @@ export type ServerEvent =
   | { kind: 'recording'; rec: number; sid: number; state: 'started' | 'stopped' }
   | { kind: 'recordings'; count: number }
   | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed'; sess: number }
+  | { kind: 'watch'; rec: number; posMs: number; state: 'playing' | 'paused'; by: string; atMs: number }
+  | { kind: 'watchTaken'; by: string; atMs: number }
+  | { kind: 'watchStop'; rec: number }
   | { kind: 'sessionStarted'; sess: number; room: string; recorded: number }
   | { kind: 'sessionStopped'; sess: number; room: string }
   | { kind: 'session'; sess: number; room: string; state: 'started' | 'stopped' }
@@ -362,6 +379,23 @@ export function parseServerLine(line: string): ServerEvent {
         sess: Number(parsed.args['sess'] ?? '0'),
       };
     }
+    case 'WATCH':
+      return {
+        kind: 'watch',
+        rec: Number(parsed.args['rec'] ?? '0'),
+        posMs: Number(parsed.args['pos'] ?? '0'),
+        state: parsed.args['state'] === 'playing' ? 'playing' : 'paused',
+        by: decodeArg(parsed.args['by'] ?? ''),
+        atMs: Number(parsed.args['at'] ?? '0'),
+      };
+    case 'WATCH_TAKEN':
+      return {
+        kind: 'watchTaken',
+        by: decodeArg(parsed.args['by'] ?? ''),
+        atMs: Number(parsed.args['at'] ?? '0'),
+      };
+    case 'WATCH_STOP':
+      return { kind: 'watchStop', rec: Number(parsed.args['rec'] ?? '0') };
     case 'SESSION_STARTED':
       return {
         kind: 'sessionStarted',

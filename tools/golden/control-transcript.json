@@ -32,7 +32,11 @@
     "recordings": "RECORDINGS room=general",
     "sessionStart": "SESSION_START room=general",
     "sessionStop": "SESSION_STOP room=general",
-    "sessions": "SESSIONS room=general"
+    "sessions": "SESSIONS room=general",
+    "watchStart": "WATCH_START rec=1",
+    "watchTs": "WATCH_TS pos=5000 state=playing",
+    "watchStopVerb": "WATCH_STOP",
+    "watchTake": "WATCH_TAKE to=watcher"
   },
   "serverLines": {
     "ok": "OK",
@@ -72,7 +76,10 @@
     "sessionStopped": "SESSION_STOPPED sess=7 room=general",
     "sessionBcast": "SESSION sess=7 room=general state=started",
     "sessionsCount": "SESSIONS count=1",
-    "sessionRow": "SESSION_ROW sess=7 room=general started_ms=1690000000000 ended_ms=1690000060000 recordings=2 state=completed"
+    "sessionRow": "SESSION_ROW sess=7 room=general started_ms=1690000000000 ended_ms=1690000060000 recordings=2 state=completed",
+    "watchLine": "WATCH rec=1 pos=5000 state=playing by=opa%237054 at=1690000000000",
+    "watchTakenLine": "WATCH_TAKEN by=watcher%230001 at=1690000000000",
+    "watchStopLine": "WATCH_STOP rec=1"
   },
   "events": {
     "ok": {
@@ -339,6 +346,23 @@
       "endedMs": 1690000060000,
       "recordings": 2,
       "state": "completed"
+    },
+    "watchLine": {
+      "kind": "watch",
+      "rec": 1,
+      "posMs": 5000,
+      "state": "playing",
+      "by": "opa#7054",
+      "atMs": 1690000000000
+    },
+    "watchTakenLine": {
+      "kind": "watchTaken",
+      "by": "watcher#0001",
+      "atMs": 1690000000000
+    },
+    "watchStopLine": {
+      "kind": "watchStop",
+      "rec": 1
     }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."

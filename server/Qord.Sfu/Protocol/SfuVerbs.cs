@@ -22,6 +22,10 @@ public static class SfuVerbs
     public const string RecordStart = "RECORD_START";
     public const string RecordStop = "RECORD_STOP";
     public const string Recordings = "RECORDINGS";
+    public const string WatchStart = "WATCH_START";
+    public const string WatchTs = "WATCH_TS";
+    public const string WatchStop = "WATCH_STOP";
+    public const string WatchTake = "WATCH_TAKE";
     public const string SessionStart = "SESSION_START";
     public const string SessionStop = "SESSION_STOP";
     public const string Sessions = "SESSIONS";
@@ -202,6 +206,32 @@ public static class SfuLines
 
     public static string Sessions(string escapedRoom)
         => $"SESSIONS room={escapedRoom}";
+
+    /// <summary>Watch-together (watch-together_20260924): presenter-locked
+    /// sync of one room recording. WATCH is the room broadcast (pos/state/
+    /// server at= stamp for drift correction); WATCH_STOP ends it; the
+    /// handover announces the new controller. (Golden-tested mirror of the
+    /// TS 'watch'/'watchStop' events.)</summary>
+    public static string WatchStart(long recId)
+        => $"WATCH_START rec={recId}";
+
+    public static string WatchTs(long posMs, bool playing)
+        => $"WATCH_TS pos={posMs} state={(playing ? "playing" : "paused")}";
+
+    public static string WatchStop()
+        => "WATCH_STOP";
+
+    public static string WatchTake(string escapedName)
+        => $"WATCH_TAKE to={escapedName}";
+
+    public static string WatchLine(long recId, long posMs, string state, string escapedBy, long atMs)
+        => $"WATCH rec={recId} pos={posMs} state={state} by={escapedBy} at={atMs}";
+
+    public static string WatchTakenLine(string escapedBy, long atMs)
+        => $"WATCH_TAKEN by={escapedBy} at={atMs}";
+
+    public static string WatchStopLine(long recId)
+        => $"WATCH_STOP rec={recId}";
 
     /// <summary>RECORDINGS listing: count line then one RECORDING_ROW per
     /// recording (own verb so a stateless parser can tell rows from the

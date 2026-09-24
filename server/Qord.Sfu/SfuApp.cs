@@ -34,6 +34,10 @@ public static class SfuApp
         // Keeps room events flowing as server→client lines (JOINED/LEFT).
         _ = new Sessions.RoomBroadcaster(rooms);
 
+        // One watch-together registry per process (watch-together_20260924):
+        // per-room in-memory sessions, shared by every connection.
+        var watches = new Rooms.WatchRegistry();
+
         app.UseWebSockets();
 
         app.MapOidcAuth(oidc, identity!);
@@ -51,7 +55,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches);
             await session.RunAsync(context.RequestAborted);
         });
 
