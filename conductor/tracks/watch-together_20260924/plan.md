@@ -4,17 +4,17 @@ Track: watch-together_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Wire — watch session, presenter rules, backfill (dual contract, one commit) [checkpoint: pending]
+## Phase 1: Wire — watch session, presenter rules, backfill (dual contract, one commit) [checkpoint: 69bc082]
 
-- [ ] Task: Write failing xUnit loopback tests — WATCH_START member/room
+- [x] Task: Write failing xUnit loopback tests — WATCH_START member/room
   validation + ERR on double-start; presenter TS relay with server `at=`
   stamp; non-presenter TS/STOP/TAKE ERR; TAKE to a room member moves
   control (old presenter ERRs after); presenter disconnect ends with
   WATCH_STOP; backfill WATCH line after PUBS for late joiners
-- [ ] Task: Implement WatchRegistry (per-room in-memory session) +
+- [x] Task: Implement WatchRegistry (per-room in-memory session) +
   SfuVerbs/SfuLines/WebSocketSession cases + @qord/protocol verbs/parse +
   golden fixture — TS tests green in the SAME commit (drift gate)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Sync math + watch stage UI [checkpoint: pending]
 
