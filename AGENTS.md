@@ -331,6 +331,42 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   in Program.cs) compile clean and only surface live — always verify
   enforcement with a real socket after wiring changes.
 
+## Clip editor notes (added after clip-editor_20260924)
+
+- Edits are **pure JSON metadata** (`edits` table, `/edits` CRUD): the
+  server parse-checks the body (≤ 64 KiB) and stores it verbatim — it
+  never interprets media semantics inside an EDL (envelope-only, clips
+  `duration_ms` precedent). Membership gates create/list/read; save/
+  delete need the owning user or an account admin. **Missing-param 400
+  precedes the 403 membership check** (params first, /bots convention).
+- `@qord/editor` (framework-free, node-tested): EDL validation (lane
+  bounds, trim sanity, probed source-duration bounds, same-lane overlap
+  rejection — v1 forbids overlap, arrange instead), timeline math
+  (`segmentsActiveAt`/`segmentAt`/`clampSegmentToSource`), and the
+  playback pair: `EditPlaybackClock` (wall-clock playhead, end-stop) +
+  `EditPlaybackDirector` (segment create/dispose keyed by
+  lane:source:start:trim; seek maps timeline → source position). Browser
+  players inject via one factory.
+- Editor page (`/edit/<id>`, static shell + `/editor.js` iife at dist
+  root — keep bundles OUT of `/edit/*`, the /c shadowing trap's cousin):
+  source catalog over a room WS (RECORDINGS + SESSIONS listings),
+  per-source probe through the range decoder — **the header's
+  audioChannels field is the video/audio lane discriminator**; audio
+  files pre-decode chunk-by-chunk (WebCodecs opus + pure-TS QoaDecoder,
+  receiver's flags branch) into one whole-trim AudioBuffer per segment
+  mixed through WebAudio; video lanes composite (lane 0 full-frame,
+  deeper PiP right-anchored). Recordings panel: "new edit" + per-row
+  "edit" seeds a 10-min trim that auto-heals to the probed duration.
+- **getFileStats().duration is already µs** — the m4 clip flow consumes
+  it as ms (clipByteRange), so check units per call site before
+  rescaling. Known quirk: a recording's duration comes from chunk
+  timestamps; the bot's are stream-uptime, so its audio recordings
+  report inflated durations (PCM playback is still correct — chunks are
+  concatenated in file order).
+- The perms-track composition lesson bit AGAIN: SfuHost passed the edits
+  store (all xUnit green) while Program.cs silently didn't — the live
+  app 404'd /edits. Any new store needs BOTH compositions checked.
+
 ## Bot API notes (added after bot-api_20260924)
 
 - `bots` table (user_id → users role `bot`, room, token_hash UNIQUE,
