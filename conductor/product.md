@@ -62,6 +62,15 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   (MLS) and SFU federation stay deferred, per handoff §v0.3 "explicitly
   later".
 
+- **v0.4 (owner-anchored 2026-09-24, scope open)** — **clip editor**: edit
+  clips/recordings like a video editor with video tracks and audio tracks.
+  Two candidate stages: (A) non-destructive timeline — trim/arrange/overlay
+  sources with synced in-browser playback and a saved edit-decision list
+  (server stores metadata only; envelope-only preserved); (B) export —
+  client-side render of the timeline to a single shareable .qov (canvas
+  composite + OfflineAudioContext mix → QovEncoder/QoaEncoder). Track split
+  and limits (e.g. render length) decided at scoping time.
+
 ## Non-goals for v1
 
 - Game-streaming-grade 60 fps motion (worst case for this codec family); screen
