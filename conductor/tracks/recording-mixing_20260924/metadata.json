@@ -1,0 +1,9 @@
+{
+  "trackId": "recording-mixing_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.2 track 6/6: Recording mixing — room recording sessions (SESSION_START/STOP admin-gated, auto-attach of mid-session publishers), recordings grouped by session_id, browser-side WebAudio mixing in a session player mode; envelope-only preserved (per-sid files, no server mux)",
+  "dependsOn": "m4-vod-selfhost_20260922 (per-sid recording/replay/recovery), vod-completion_20260923 (player/clips), m2-video_20260921 (PUBLISH/PUBS)",
+  "gate": "session store round-trips + orphan recovery; loopback gating/attach/caps matrix + golden dual contract one commit; two-track session plays synced with summed audio; full battery + live pass (2 publishers + mid-session joiner, owner session start/stop, browser playback)"
+}
