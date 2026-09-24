@@ -4,16 +4,16 @@ Track: recording-mixing_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Store — sessions table, session_id, recovery (C#, TDD) [checkpoint: pending]
+## Phase 1: Store — sessions table, session_id, recovery (C#, TDD) [checkpoint: f803f42]
 
-- [ ] Task: Write failing xUnit tests — recording_sessions row lifecycle
+- [x] Task: Write failing xUnit tests — recording_sessions row lifecycle
   (create/stop/list), recordings gain session_id (migrate-in-place for
   pre-session DBs), session listing with per-session recording counts,
   RecoverOrphans finalizes orphaned session rows alongside their tracks
-- [ ] Task: Implement schema + store methods + RecordingRow/RecordingManager
+- [x] Task: Implement schema + store methods + RecordingRow/RecordingManager
   session attribution (Start/Stop/HandleUnpublish carry session ids;
   caps unchanged per track) to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs, auto-attach, protocol (dual contract, one commit) [checkpoint: pending]
 
