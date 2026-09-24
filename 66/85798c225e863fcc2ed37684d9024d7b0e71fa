@@ -1,0 +1,11 @@
+Task summary — survival-mode Phase 2 (wiring + UI) [commit 6685798]
+
+Files: voiceSession.ts (survival in VoiceState + setSurvival + single-rung
+publish at start), video-sender.ts / screen-sender.ts (survival gate,
+retargetNative, setSurvival), video-receiver.ts (SurvivalMode compose,
+setSurvival re-subscribe via ctx.canvas, pickers held), VoicePanel.svelte
+(toggle + tagline + held pickers), SimulcastRouter.forceKeyframe, webdist
+resync. Pre-review catches folded in: native keyframe announces gated on
+the unpublished sid; convoluted native-sid lookup cleaned. Verified:
+tsc/builds green, voice+survival suites green. Device visual pass
+owner-run (no mic in automation browser).
