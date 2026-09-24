@@ -4,16 +4,16 @@ Track: clip-editor_20260924 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Recordable audio (enabling slice, TDD) [checkpoint: pending]
+## Phase 1: Recordable audio (enabling slice, TDD) [checkpoint: 47ed8ef]
 
-- [ ] Task: Write failing xUnit loopback tests — an audio publisher that
+- [x] Task: Write failing xUnit loopback tests — an audio publisher that
   announces `CONFIG sid= data=<audio header>` can be recorded (RECORD_START
   succeeds, session recording starts a track for the audio sid, chunks land
   in the file); a headerless audio sid is still refused (behavior pinned)
-- [ ] Task: Audio sender announces CONFIG at publish (apps/web voice sender:
+- [x] Task: Audio sender announces CONFIG at publish (apps/web voice sender:
   header from the audio-parameterized QovEncoder); verify the C# CONFIG
   handler and recorder treat audio sids like any sid
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: EDL API + editor core (C# + TS, TDD) [checkpoint: pending]
 
