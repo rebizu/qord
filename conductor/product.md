@@ -65,11 +65,13 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   done**). E2EE DMs (MLS) and SFU federation stay deferred, per handoff
   §v0.3 "explicitly later".
 
-- **v0.4 (owner-anchored 2026-09-24, scope open)** — **clip editor**: edit
+- **v0.4 (owner-anchored 2026-09-24)** — **clip editor**: edit
   clips/recordings like a video editor with video tracks and audio tracks.
-  Two candidate stages: (A) non-destructive timeline — trim/arrange/overlay
-  sources with synced in-browser playback and a saved edit-decision list
-  (server stores metadata only; envelope-only preserved); (B) export —
+  Owner-scoped 2026-09-24 into two tracks (A then B). Stage A shipped:
+  (`clip-editor_20260924`, **shipped** — recordable audio sids (audio
+  CONFIG slice), sessions/recordings/clips as timeline sources, server-side
+  EDL over /edits CRUD, full-page /edit/<id> with synced multi-lane
+  playback; PiP/trim visual pass owner-run). Stage B — export —
   client-side render of the timeline to a single shareable .qov (canvas
   composite + OfflineAudioContext mix → QovEncoder/QoaEncoder). Track split
   and limits (e.g. render length) decided at scoping time.
