@@ -1,0 +1,650 @@
+/**
+ * qord clip editor page (clip-editor_20260924 phase 3): full-page
+ * non-destructive timeline served at /edit/<id>. The shell (editor.html) is
+ * static; this bundle reads the session from localStorage, fetches the EDL
+ * from the gated /edits API, opens a WS to the room for the source catalog
+ * (RECORDINGS + SESSIONS listings), probes each source with the range
+ * decoder, and plays the composition through EditPlaybackClock +
+ * EditPlaybackDirector: video lanes composite on the canvas (lane 0
+ * full-frame, deeper lanes PiP), audio lanes pre-decode to one AudioBuffer
+ * per segment and mix through WebAudio.
+ *
+ * Build (repo root): npm run build:editor
+ */
+import {
+  HttpRangeDataSource,
+  RecordingListCollector,
+  SessionListCollector,
+  SfuConnection,
+} from '@qord/protocol';
+import { QovStreamingDecoder, QoaDecoder } from '@qord/qov';
+import {
+  EditPlaybackClock,
+  EditPlaybackDirector,
+  paintRects,
+  validateEdl,
+  type EditDecisions,
+  type EditSegment,
+  type EditSourceRef,
+  type SegmentPlayer,
+  type PaintRect,
+} from '@qord/editor';
+
+const $ = (id: string): HTMLElement => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing #${id}`);
+  return el;
+};
+
+const CHUNK_AUDIO = 0x10;
+const CHUNK_FLAG_OPUS = 0x01;
+
+function readSession(): string {
+  const session = localStorage.getItem('qord.session');
+  if (!session) throw new Error('not signed in — open qord and sign in first');
+  return session;
+}
+
+function status(text: string): void {
+  $('status').textContent = text;
+}
+
+// ---------------------------------------------------------------------------
+// Source probing + decode
+
+interface AudioTrack {
+  samples: Float32Array;
+  rate: number;
+}
+
+/** Decodes recorded audio chunks (Opus passthrough or native QOA) into one
+ * mono PCM buffer — the receiver's codec branch, offline. */
+async function decodeAudioChunks(
+  chunks: Array<{ flags: number; payload: Uint8Array }>,
+): Promise<AudioTrack | null> {
+  const pieces: Array<{ samples: Float32Array; rate: number }> = [];
+  let opus: AudioDecoder | null = null;
+  const opusOut: Float32Array[] = [];
+  let opusRate = 48_000;
+  try {
+    for (const { flags, payload } of chunks) {
+      if (flags === CHUNK_FLAG_OPUS) {
+        if (!opus) {
+          opus = new AudioDecoder({
+            output: (audio) => {
+              const copy = new Float32Array(audio.numberOfFrames);
+              audio.copyTo(copy, { planeIndex: 0, format: 'f32-planar' });
+              opusOut.push(copy);
+              opusRate = audio.sampleRate;
+              audio.close();
+            },
+            error: () => {},
+          });
+          opus.configure({ codec: 'opus', sampleRate: 48_000, numberOfChannels: 1 });
+        }
+        opus.decode(new EncodedAudioChunk({
+          format: 'opus',
+          timestamp: 0,
+          data: payload,
+        }));
+      } else {
+        const frame = new QoaDecoder().decodeFrame(payload);
+        if (frame) pieces.push({ samples: frame.samples, rate: frame.header.samplerate });
+      }
+    }
+    if (opus) await opus.flush();
+  } finally {
+    try { opus?.close(); } catch { /* already closed */ }
+  }
+  if (opusOut.length > 0) pieces.push({ samples: concatFloat32(opusOut), rate: opusRate });
+  if (pieces.length === 0) return null;
+  return { samples: concatFloat32(pieces.map((p) => p.samples)), rate: pieces[0]!.rate };
+}
+
+function concatFloat32(parts: Float32Array[]): Float32Array {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const all = new Float32Array(total);
+  let off = 0;
+  for (const part of parts) {
+    all.set(part, off);
+    off += part.length;
+  }
+  return all;
+}
+
+/** One probed source file: the header decides the lane kind (the audio
+ * sender writes channels/rate; video headers carry none), the index carries
+ * chunk timestamps, and audio files pre-decode to PCM. Decoders are shared
+ * per source — decodeFrame(index) is position-free. */
+class SourceMedia {
+  readonly decoder: QovStreamingDecoder;
+  private readonly source: HttpRangeDataSource;
+  /** The member-gated URL (token included) — the range source's HEAD/GET
+   * and the raw chunk reads all go through it. */
+  private readonly url: string;
+  mediaKind: 'video' | 'audio' = 'video';
+  durationUs = 0;
+  audio: AudioTrack | null = null;
+
+  private constructor(decoder: QovStreamingDecoder, source: HttpRangeDataSource, url: string) {
+    this.decoder = decoder;
+    this.source = source;
+    this.url = url;
+  }
+
+  static async open(basePath: string, token: string): Promise<SourceMedia> {
+    const url = `${basePath}?token=${encodeURIComponent(token)}`;
+    const source = new HttpRangeDataSource({ url });
+    if (!(await source.init())) throw new Error(`source unreachable: ${url}`);
+    const decoder = new QovStreamingDecoder(source);
+    await decoder.parseHeader();
+    await decoder.buildIndex(false);
+    const media = new SourceMedia(decoder, source, url);
+    const header = decoder.getHeader();
+    const stats = decoder.getFileStats();
+    media.durationUs = Math.round(stats?.duration ?? 0);
+    if (header && header.audioChannels > 0) {
+      media.mediaKind = 'audio';
+      media.audio = await media.readAudioTrack();
+    }
+    return media;
+  }
+
+  private async readBytes(offset: number, size: number): Promise<Uint8Array | null> {
+    // QovStreamingDecoder exposes no raw chunk read; the recording's range
+    // endpoint serves the slice directly (member-gated, 206).
+    const res = await fetch(this.url, {
+      headers: { Range: `bytes=${offset}-${offset + size - 1}` },
+    });
+    if (!res.ok && res.status !== 206) return null;
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  private async readAudioTrack(): Promise<AudioTrack | null> {
+    const stats = this.decoder.getFileStats();
+    if (!stats) return null;
+    const chunks: Array<{ flags: number; payload: Uint8Array }> = [];
+    for (const chunk of stats.chunks) {
+      const bytes = await this.readBytes(chunk.offset, chunk.size);
+      if (bytes === null || bytes[0] !== CHUNK_AUDIO) continue;
+      const length = (bytes[2] << 24) | (bytes[3] << 16) | (bytes[4] << 8) | bytes[5];
+      chunks.push({ flags: bytes[1]!, payload: bytes.subarray(10, 10 + length) });
+    }
+    return decodeAudioChunks(chunks);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Segment players
+
+/** Video: decodes toward the mapped source position, paints the latest frame
+ * (in-flight guard — a slow decode never paints out of order). */
+class SegmentVideoPlayer implements SegmentPlayer {
+  readonly segment: EditSegment;
+  private readonly media: SourceMedia;
+  private readonly offscreen: OffscreenCanvas;
+  private readonly octx: OffscreenCanvasRenderingContext2D;
+  private mediaUs: number;
+  private decoding = false;
+  private latest: ImageData | null = null;
+
+  constructor(segment: EditSegment, media: SourceMedia) {
+    this.segment = segment;
+    this.media = media;
+    this.mediaUs = segment.fromUs;
+    const header = media.decoder.getHeader();
+    const w = header?.width ?? 160;
+    const h = header?.height ?? 120;
+    this.offscreen = new OffscreenCanvas(w, h);
+    this.octx = this.offscreen.getContext('2d') as OffscreenCanvasRenderingContext2D;
+  }
+
+  seek(us: number): void {
+    this.mediaUs = us;
+    void this.decodeTo(us);
+  }
+
+  private frameIndexAt(us: number): number {
+    const stats = this.media.decoder.getFileStats();
+    if (!stats) return 0;
+    let lo = 0;
+    let hi = stats.chunks.length - 1;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (stats.chunks[mid]!.timestamp <= us) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+
+  private async decodeTo(us: number): Promise<void> {
+    if (this.decoding) return;
+    this.decoding = true;
+    try {
+      const target = this.frameIndexAt(us);
+      const frame = await this.media.decoder.decodeFrame(target);
+      if (frame) {
+        const w = this.offscreen.width;
+        const h = this.offscreen.height;
+        this.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), w, h), 0, 0);
+        this.latest = this.octx.getImageData(0, 0, w, h);
+      }
+    } finally {
+      this.decoding = false;
+    }
+  }
+
+  paint(ctx: CanvasRenderingContext2D, rect: PaintRect): void {
+    if (!this.latest) return;
+    ctx.drawImage(
+      this.offscreen as unknown as CanvasImageSource,
+      rect.x, rect.y, rect.width, rect.height,
+    );
+  }
+
+  dispose(): void {}
+}
+
+/** Audio: builds one AudioBuffer for the trim at activation and schedules it;
+ * seek = restart the buffer at the mapped offset. */
+class SegmentAudioPlayer implements SegmentPlayer {
+  readonly segment: EditSegment;
+  private readonly track: AudioTrack;
+  private readonly ctx: AudioContext;
+  private readonly destination: AudioNode;
+  private source: AudioBufferSourceNode | null = null;
+  private startedAtCtxTime: number | null = null;
+
+  constructor(segment: EditSegment, track: AudioTrack, ctx: AudioContext, destination: AudioNode) {
+    this.segment = segment;
+    this.track = track;
+    this.ctx = ctx;
+    this.destination = destination;
+  }
+
+  /** The trimmed PCM slice for this segment (samples are contiguous from 0). */
+  private slice(): { buffer: AudioBuffer; trimFromUs: number } {
+    const rate = this.track.rate;
+    const from = Math.floor((this.segment.fromUs / 1e6) * rate);
+    const to = Math.min(Math.floor((this.segment.toUs / 1e6) * rate), this.track.samples.length);
+    const buffer = this.ctx.createBuffer(1, Math.max(1, to - from), rate);
+    buffer.copyToChannel(this.track.samples.subarray(from, to), 0);
+    return { buffer, trimFromUs: from };
+  }
+
+  seek(us: number): void {
+    this.stopSource();
+    const { buffer, trimFromUs } = this.slice();
+    const offsetSec = Math.max(0, (us - this.segment.fromUs) / 1e6);
+    if (offsetSec * this.track.rate >= buffer.length) return; // past the trim
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.destination);
+    source.start(this.ctx.currentTime + 0.03, offsetSec);
+    this.source = source;
+    this.startedAtCtxTime = this.ctx.currentTime + 0.03;
+  }
+
+  paint(): void {}
+
+  private stopSource(): void {
+    if (this.source) {
+      try { this.source.stop(); } catch { /* already stopped */ }
+      this.source.disconnect();
+      this.source = null;
+    }
+  }
+
+  dispose(): void {
+    this.stopSource();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Page wiring
+
+interface CatalogSource {
+  source: EditSourceRef;
+  label: string;
+  media: SourceMedia;
+  mediaKind: 'video' | 'audio';
+  durationUs: number;
+}
+
+async function main(): Promise<void> {
+  const token = readSession();
+  const editId = Number(window.location.pathname.split('/')[2]);
+  if (!Number.isInteger(editId)) throw new Error('bad edit id');
+
+  const response = await fetch(`/edits/${editId}?token=${encodeURIComponent(token)}`);
+  if (!response.ok) throw new Error(`edit load failed: HTTP ${response.status}`);
+  const edit = (await response.json()) as { id: number; room: string; title: string; edl: string };
+  const edl: EditDecisions = JSON.parse(edit.edl);
+  $('edit-title').textContent = `${edit.title} · ${edit.room}`;
+
+  // WS: source catalog for the room (listings are WS verbs).
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const connection = new SfuConnection({ url: `${proto}://${location.host}/ws`, room: edit.room, name: '', token });
+  await connection.connect();
+  const recordings = new RecordingListCollector();
+  const sessions = new SessionListCollector();
+  connection.events.add((ev) => { recordings.push(ev); sessions.push(ev); });
+  connection.send(`RECORDINGS room=${encodeURIComponent(edit.room)}`);
+  connection.send(`SESSIONS room=${encodeURIComponent(edit.room)}`);
+  await waitUntil(() => recordings.done() && sessions.done(), 5000);
+
+  // Probe: each completed recording becomes a catalog source. Clips of those
+  // recordings ride along (sessionless /clips/<share>/bytes endpoint).
+  status('probing sources…');
+  const catalog: CatalogSource[] = [];
+  for (const row of recordings.rows()) {
+    if (row.state !== 'completed') continue;
+    try {
+      const media = await SourceMedia.open(`/recordings/${row.rec}`, token);
+      catalog.push({
+        source: { kind: 'recording', id: row.rec },
+        label: `${row.publisher} · rec ${row.rec}`,
+        media,
+        mediaKind: media.mediaKind,
+        durationUs: media.durationUs,
+      });
+    } catch {
+      status(`skipped rec ${row.rec} (probe failed)`);
+    }
+  }
+  renderSources(catalog);
+
+  // Timeline state. Seeded trims (the panel's per-row "edit" writes a 10-min
+  // upper bound) auto-heal to the probed source duration.
+  const durations = durationsOf(catalog);
+  for (const seg of edl.segments) {
+    const key = seg.source.kind === 'recording'
+      ? `recording:${seg.source.id}`
+      : `clip:${seg.source.kind === 'clip' ? seg.source.shareId : ''}`;
+    const duration = durations[key];
+    if (duration !== undefined && seg.toUs > duration) seg.toUs = Math.max(1, duration);
+  }
+  const problems = validateEdl(edl, durations);
+  if (problems.length > 0) status(`EDL warnings: ${problems.join('; ')}`);
+  const clock = new EditPlaybackClock(edl);
+  const stage = $('stage') as HTMLCanvasElement;
+  const ctx = stage.getContext('2d')!;
+  const audioCtx = new AudioContext({ sampleRate: 48000 });
+  const audioBus = audioCtx.createGain();
+  audioBus.connect(audioCtx.destination);
+
+  const director = new EditPlaybackDirector(edl, (segment) => {
+    const catalogSource = catalog.find((c) => sameSource(c.source, segment.source));
+    if (!catalogSource) return null;
+    if (segment.lane.kind === 'audio') {
+      if (!catalogSource.media.audio) return null;
+      return new SegmentAudioPlayer(segment, catalogSource.media.audio, audioCtx, audioBus);
+    }
+    return new SegmentVideoPlayer(segment, catalogSource.media);
+  });
+
+  renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
+  wireTransport();
+  wireSave(edl, token, editId);
+  status(catalog.length === 0 ? 'no completed sources in this room yet' : 'ready');
+}
+
+function durationsOf(catalog: CatalogSource[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const entry of catalog) {
+    map[entry.source.kind === 'recording' ? `recording:${entry.source.id}` : `clip:${entry.source.shareId}`] =
+      entry.durationUs;
+  }
+  return map;
+}
+
+function sameSource(a: EditSourceRef, b: EditSourceRef): boolean {
+  return a.kind === b.kind && a.kind === 'recording' && b.kind === 'recording'
+    ? a.id === b.id
+    : a.kind === 'clip' && b.kind === 'clip' && a.shareId === b.shareId;
+}
+
+function renderSources(catalog: CatalogSource[]): void {
+  const list = $('source-list');
+  list.textContent = '';
+  if (catalog.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'no completed sources yet';
+    list.appendChild(li);
+    return;
+  }
+  for (const entry of catalog) {
+    const li = document.createElement('li');
+    li.textContent = entry.label;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = `${entry.mediaKind} · ${(entry.durationUs / 1e6).toFixed(1)} s`;
+    li.appendChild(meta);
+    li.onclick = () => window.dispatchEvent(new CustomEvent('editor-add-source', { detail: entry }));
+    list.appendChild(li);
+  }
+}
+
+let editorEdl: EditDecisions | null = null;
+let editorCatalog: CatalogSource[] = [];
+let editorClock: EditPlaybackClock | null = null;
+let editorDirector: EditPlaybackDirector | null = null;
+let editorCtx: CanvasRenderingContext2D | null = null;
+let editorAudio: AudioContext | null = null;
+let rafId: number | null = null;
+
+function renderTimeline(
+  edl: EditDecisions,
+  catalog: CatalogSource[],
+  clock: EditPlaybackClock,
+  director: EditPlaybackDirector,
+  ctx: CanvasRenderingContext2D,
+  audioCtx: AudioContext,
+): void {
+  editorEdl = edl;
+  editorCatalog = catalog;
+  editorClock = clock;
+  editorDirector = director;
+  editorCtx = ctx;
+  editorAudio = audioCtx;
+
+  const timeline = $('timeline');
+  timeline.textContent = '';
+  const duration = Math.max(1, clock.duration);
+  const laneDefs: Array<{ kind: 'video' | 'audio'; index: number }> = [];
+  for (let i = edl.lanes.video - 1; i >= 0; i--) laneDefs.push({ kind: 'video', index: i });
+  for (let i = 0; i < edl.lanes.audio; i++) laneDefs.push({ kind: 'audio', index: i });
+
+  for (const lane of laneDefs) {
+    const row = document.createElement('div');
+    row.className = 'lane';
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = `${lane.kind} ${lane.index}`;
+    row.appendChild(label);
+    for (const seg of edl.segments) {
+      if (seg.lane.kind !== lane.kind || seg.lane.index !== lane.index) continue;
+      row.appendChild(segmentBlock(seg, edl, clock, duration, timeline));
+    }
+    timeline.appendChild(row);
+  }
+  const playhead = document.createElement('div');
+  playhead.className = 'playhead';
+  playhead.id = 'playhead';
+  timeline.appendChild(playhead);
+}
+
+function segmentBlock(
+  seg: EditSegment,
+  edl: EditDecisions,
+  clock: EditPlaybackClock,
+  duration: number,
+  timeline: HTMLElement,
+): HTMLElement {
+  const block = document.createElement('div');
+  block.className = `block${seg.lane.kind === 'audio' ? ' audio' : ''}`;
+  const label = seg.source.kind === 'recording' ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
+  block.textContent = label;
+  const position = (): void => {
+    block.style.left = `${(seg.startUs / duration) * 100}%`;
+    block.style.width = `${((seg.toUs - seg.fromUs) / duration) * 100}%`;
+  };
+  position();
+
+  const apply = (): void => {
+    seg.startUs = Math.max(0, seg.startUs);
+    position();
+  };
+  block.onpointerdown = (ev) => {
+    ev.preventDefault();
+    const handle = ev.target as HTMLElement;
+    const mode = handle.classList.contains('left') ? 'left'
+      : handle.classList.contains('right') ? 'right' : 'move';
+    const startX = ev.clientX;
+    const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
+    const pxPerUs = timeline.clientWidth / duration;
+    const move = (e: PointerEvent): void => {
+      const deltaUs = Math.round(((e.clientX - startX) / pxPerUs) * 1_000_000);
+      if (mode === 'move') {
+        seg.startUs = Math.max(0, before.startUs + deltaUs);
+      } else if (mode === 'left') {
+        const next = Math.max(0, Math.min(before.fromUs + deltaUs, seg.toUs - 1));
+        seg.startUs = Math.max(0, before.startUs + (next - before.fromUs));
+        seg.fromUs = next;
+      } else {
+        const sourceDur = durationsOf(editorCatalog ?? [])[seg.source.kind === 'recording'
+          ? `recording:${seg.source.id}` : `clip:${(seg.source as { shareId: string }).shareId}`];
+        seg.toUs = Math.min(before.toUs + deltaUs, sourceDur ?? before.toUs);
+        if (seg.toUs <= seg.fromUs) seg.toUs = seg.fromUs + 1;
+      }
+      apply();
+    };
+    const up = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      rebuildPlayback(true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const leftHandle = document.createElement('span');
+  leftHandle.className = 'handle left';
+  const rightHandle = document.createElement('span');
+  rightHandle.className = 'handle right';
+  block.appendChild(leftHandle);
+  block.appendChild(rightHandle);
+  return block;
+}
+
+/** Adds a picked source to its lane at the playhead (one segment per lane —
+ * overlaps are a validation error, so the first free lane wins). */
+window.addEventListener('editor-add-source', (ev) => {
+  const entry = (ev as CustomEvent<CatalogSource>).detail;
+  if (!editorEdl || !editorClock) return;
+  const laneKind = entry.mediaKind;
+  const used = new Set(
+    editorEdl.segments.filter((s) => s.lane.kind === laneKind).map((s) => s.lane.index),
+  );
+  let index = 0;
+  while (used.has(index)) index++;
+  if (index >= editorEdl.lanes[laneKind]) editorEdl.lanes[laneKind] = index + 1;
+  const len = Math.min(entry.durationUs, 5_000_000);
+  editorEdl.segments.push({
+    lane: { kind: laneKind, index },
+    source: entry.source,
+    fromUs: 0,
+    toUs: len,
+    startUs: editorClock.position,
+  });
+  rebuildPlayback(true);
+});
+
+function rebuildPlayback(redrawOnly = false): void {
+  if (!editorEdl || !editorCatalog || !editorCtx || !editorAudio || !editorClock) return;
+  const wasPlaying = editorClock.playing;
+  const position = editorClock.position;
+  editorDirector?.dispose();
+  const director = new EditPlaybackDirector(editorEdl, (segment) => {
+    const catalogSource = editorCatalog!.find((c) => sameSource(c.source, segment.source));
+    if (!catalogSource) return null;
+    if (segment.lane.kind === 'audio') {
+      if (!catalogSource.media.audio) return null;
+      return new SegmentAudioPlayer(segment, catalogSource.media.audio, editorAudio!, editorAudio!.destination);
+    }
+    return new SegmentVideoPlayer(segment, catalogSource.media);
+  });
+  editorDirector = director;
+  const clock = new EditPlaybackClock(editorEdl);
+  clock.seek(Math.min(position, clock.duration));
+  if (wasPlaying && !redrawOnly) clock.play();
+  editorClock = clock;
+  renderTimeline(editorEdl, editorCatalog, clock, director, editorCtx, editorAudio);
+}
+
+function wireTransport(): void {
+  const frame = (): void => {
+    if (editorClock && editorDirector && editorCtx && editorEdl) {
+      const us = editorClock.tick(performance.now());
+      const rects = paintRects(editorEdl, 640, 360);
+      for (const player of editorDirector.tick(us)) {
+        const laneIndex = player.segment.lane.kind === 'video' ? player.segment.lane.index : -1;
+        if (laneIndex >= 0 && rects[laneIndex]) player.paint(editorCtx, rects[laneIndex]!);
+      }
+      $('pos').textContent = `${(us / 1e6).toFixed(1)} / ${(editorClock.duration / 1e6).toFixed(1)} s`;
+      const playhead = document.getElementById('playhead');
+      if (playhead) {
+        playhead.style.left = `${(us / Math.max(1, editorClock.duration)) * 100}%`;
+      }
+    }
+    rafId = requestAnimationFrame(frame);
+  };
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(frame);
+
+  $('btn-play').onclick = () => { void editorAudio?.resume(); editorClock?.play(); };
+  $('btn-stop').onclick = () => { editorClock?.pause(); editorClock?.seek(editorClock.position); };
+}
+
+function wireSave(edl: EditDecisions, token: string, editId: number): void {
+  $('btn-save').onclick = async () => {
+    status('saving…');
+    try {
+      const res = await fetch(`/edits/${editId}?token=${encodeURIComponent(token)}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(edl),
+      });
+      status(res.ok ? 'saved' : `save failed: HTTP ${res.status}`);
+    } catch (e) {
+      status(`save failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+}
+
+function waitUntil(cond: () => boolean, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + ms;
+    const timer = setInterval(() => {
+      if (cond()) {
+        clearInterval(timer);
+        resolve();
+      } else if (Date.now() > deadline) {
+        clearInterval(timer);
+        reject(new Error('timed out'));
+      }
+    }, 50);
+  });
+}
+
+main().catch((e: unknown) => {
+  const box = document.createElement('div');
+  box.className = 'error';
+  box.textContent = `editor failed: ${e instanceof Error ? e.message : String(e)}`;
+  document.body.appendChild(box);
+});

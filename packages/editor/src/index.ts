@@ -8,6 +8,8 @@
  * here touches media bytes.
  */
 
+export * from './playback';
+
 /** A timeline source: a recorded sid file (by recording id) or a client-cut
  * clip (by share id). Durations live with the source catalog, not here. */
 export type EditSourceRef =

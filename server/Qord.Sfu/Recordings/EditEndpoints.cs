@@ -100,6 +100,20 @@ public static class EditEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             return edits.Delete(id) ? Results.Ok() : Results.NotFound();
         });
+        // Editor page shell (clip-editor_20260924): same HTML for every
+        // edit; data arrives via the gated /edits API from the page's JS.
+        // An unknown edit id 404s so a deleted edit kills its link.
+        app.MapGet("/edit/{id:long}", (long id) =>
+        {
+            if (edits.Find(id) is null)
+                return Results.NotFound();
+            var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
+                ?? Path.Combine(AppContext.BaseDirectory, "webdist");
+            var page = Path.Combine(webDist, "editor.html");
+            return File.Exists(page)
+                ? Results.File(page, "text/html")
+                : Results.NotFound();
+        });
     }
 
     /// <summary>Reads at most one byte past the cap; oversize bodies never

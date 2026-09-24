@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>qord editor</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: #0b0e14; color: #dfe6f1;
+      font: 14px/1.45 ui-monospace, 'JetBrains Mono', 'Fira Code', monospace;
+    }
+    header {
+      display: flex; align-items: center; gap: 16px;
+      padding: 10px 16px; border-bottom: 1px solid #1d2430;
+    }
+    header h1 { font-size: 15px; margin: 0; color: #8aa2c0; }
+    header .room { color: #8ba3c0; }
+    header .spacer { flex: 1; }
+    button {
+      background: #16202e; color: #dfe6f1; border: 1px solid #2a3548;
+      border-radius: 6px; padding: 5px 12px;
+      font: inherit; cursor: pointer;
+    }
+    button:hover { background: #1d2a3c; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    main { display: grid; grid-template-columns: 300px 1fr; gap: 0; min-height: calc(100vh - 47px); }
+    .sources { border-right: 1px solid #1d2430; padding: 12px; overflow-y: auto; max-height: calc(100vh - 47px); }
+    .sources h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8ba3c0; margin: 14px 0 6px; }
+    .sources ul { list-style: none; margin: 0 0 8px; padding: 0; }
+    .sources li {
+      padding: 6px 8px; border: 1px solid #1d2430; border-radius: 6px;
+      margin-bottom: 4px; cursor: pointer; font-size: 12px; color: #a8b8cc;
+    }
+    .sources li:hover { border-color: #3a4a62; background: #10161f; }
+    .sources li .meta { color: #8ba3c0; display: block; }
+    .studio { padding: 12px 16px; }
+    .transport { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .transport .pos { color: #8aa2c0; min-width: 130px; }
+    canvas { background: #000; border: 1px solid #1d2430; border-radius: 6px; display: block; margin-bottom: 12px; }
+    .timeline { position: relative; border: 1px solid #1d2430; border-radius: 6px; padding: 8px; }
+    .lane { position: relative; height: 40px; margin: 6px 0; background: #0e1420; border-radius: 4px; }
+    .lane .label {
+      position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+      font-size: 10px; color: #8ba3c0; text-transform: uppercase; letter-spacing: 0.06em;
+      pointer-events: none;
+    }
+    .block {
+      position: absolute; top: 4px; bottom: 4px; background: #24466b;
+      border: 1px solid #3a6290; border-radius: 4px; cursor: grab;
+      overflow: hidden; font-size: 10px; color: #cfe0f4; padding: 2px 6px;
+      white-space: nowrap;
+    }
+    .block.audio { background: #2c4a2e; border-color: #4a7a4e; }
+    .block .handle {
+      position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize;
+    }
+    .block .handle.left { left: 0; } .block .handle.right { right: 0; }
+    .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #e05656; pointer-events: none; }
+    .status { margin-top: 10px; color: #8ba3c0; min-height: 18px; }
+    .error { color: #e05656; padding: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>qord editor</h1>
+    <span class="room" id="edit-title">loading…</span>
+    <span class="spacer"></span>
+    <button id="btn-save">save</button>
+    <button id="btn-close" onclick="location.href='/'">close</button>
+  </header>
+  <main>
+    <aside class="sources" id="sources"><h2>sources</h2><ul id="source-list"><li>loading…</li></ul></aside>
+    <section class="studio">
+      <div class="transport">
+        <button id="btn-play">play</button>
+        <button id="btn-stop">stop</button>
+        <span class="pos" id="pos">0.0 / 0.0 s</span>
+      </div>
+      <canvas id="stage" width="640" height="360"></canvas>
+      <div class="timeline" id="timeline"></div>
+      <div class="status" id="status"></div>
+    </section>
+  </main>
+  <script src="/editor.js"></script>
+</body>
+</html>

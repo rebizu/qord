@@ -472,6 +472,28 @@
   function fmtDate(ms: number): string {
     return new Date(ms).toLocaleString();
   }
+
+  // Clip editor (clip-editor_20260924): create an edit seeded with (or
+  // referencing) this room's recordings, then open the full-page editor.
+  async function newEdit(rec?: number): Promise<void> {
+    const token = localStorage.getItem('qord.session') ?? '';
+    const edl = rec === undefined
+      ? { lanes: { video: 1, audio: 1 }, segments: [] }
+      : {
+          lanes: { video: 1, audio: 1 },
+          segments: [{ lane: { kind: 'video', index: 0 }, source: { kind: 'recording', id: rec }, fromUs: 0, toUs: 600_000_000, startUs: 0 }],
+        };
+    const res = await fetch(
+      `/edits?token=${encodeURIComponent(token)}&room=${encodeURIComponent(room)}&title=${encodeURIComponent(rec === undefined ? 'untitled edit' : `edit · rec ${rec}`)}`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(edl) },
+    );
+    if (!res.ok) {
+      error = `edit create failed: HTTP ${res.status}`;
+      return;
+    }
+    const minted = (await res.json()) as { id: number };
+    window.open(`/edit/${minted.id}`, '_blank');
+  }
 </script>
 
 <div class="recordings">
@@ -489,6 +511,8 @@
       <button type="button" class="sessionbtn" onclick={stopSession}>stop session</button>
     </div>
   {/if}
+
+  <button type="button" class="newedit" onclick={() => void newEdit()}>new edit</button>
 
   {#if error}
     <p class="error">{error}</p>
@@ -529,6 +553,7 @@
           <button type="button" class="watch" onclick={() => watchLive(row)}>watch live</button>
         {:else}
           <button type="button" class="watch" onclick={() => connection.send(Verbs.watchStart(row.rec))}>watch together</button>
+          <button type="button" class="watch" onclick={() => void newEdit(row.rec)}>edit</button>
         {/if}
       </li>
     {:else}

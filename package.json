@@ -9,7 +9,8 @@
     "selftest": "pnpm --filter @qord/selftest selftest",
     "dev:web": "pnpm --filter @qord/web dev",
     "test": "pnpm -r test",
-    "build:clips-player": "esbuild tools/clips-player/player.ts --bundle --format=iife --outfile=apps/web/public/clips-player.js --log-level=warning --alias:@qord/protocol=./packages/protocol/src/index.ts --alias:@qord/qov=./packages/qov/src/index.ts --alias:@qord/clip-player=./packages/clip-player/src/index.ts"
+    "build:clips-player": "esbuild tools/clips-player/player.ts --bundle --format=iife --outfile=apps/web/public/clips-player.js --log-level=warning --alias:@qord/protocol=./packages/protocol/src/index.ts --alias:@qord/qov=./packages/qov/src/index.ts --alias:@qord/clip-player=./packages/clip-player/src/index.ts",
+    "build:editor": "esbuild tools/editor/page.ts --bundle --format=iife --outfile=apps/web/public/editor.js --log-level=warning --alias:@qord/protocol=./packages/protocol/src/index.ts --alias:@qord/qov=./packages/qov/src/index.ts --alias:@qord/editor=./packages/editor/src/index.ts"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
