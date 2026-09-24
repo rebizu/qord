@@ -49,8 +49,8 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   (`channel-permissions_20260923`, **shipped**); ⑤ native client GA —
   Linux-verified packaging (AppImage/deb), first-run connect screen,
   3-OS owner-run checklist (`native-ga_20260923`, **shipped on Linux;
-  macOS/Windows owner-run pending**); ⑥ recording mixing (standalone
-  track, last). Foundation shipped in M4:
+  macOS/Windows owner-run pending**); ⑥ recording mixing
+  (`recording-mixing_20260924`, **shipped** — all six v0.2 tracks done). Foundation shipped in M4:
   stream recording + replay + clips + the docker-compose self-host kit
   (m4-vod-selfhost_20260922).
 - **v0.3** — watch-together rooms; inline QOV player for clips; "survival mode" as a
