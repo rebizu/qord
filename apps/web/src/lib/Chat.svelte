@@ -12,6 +12,8 @@
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
+  import { parseClipLinks } from '@qord/clip-player';
+  import ClipCard from './ClipCard.svelte';
 
   let {
     connection,
@@ -310,6 +312,9 @@
           <span class="who">{message.from}</span>
           <span class="when">{clockTime(message.tsMs)}</span>
           <span class="text">{message.text}</span>
+          {#each parseClipLinks(message.text) as clipId (clipId)}
+            <ClipCard shareId={clipId} />
+          {/each}
         </li>
       {:else}
         <li class="empty">no messages yet — say hi</li>

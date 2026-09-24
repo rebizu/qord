@@ -61,8 +61,11 @@ public sealed class ClipManager
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var shareId = NewShareId();
-            var filePath = Path.Combine(_directory,
-                $"clip-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{shareId}.qov");
+            // Absolute: the serving endpoint's file provider must be able to
+            // resolve the stored path regardless of process CWD/WebRoot —
+            // relative dev-default paths served 500s (inline-clips live pass).
+            var filePath = Path.GetFullPath(Path.Combine(_directory,
+                $"clip-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{shareId}.qov"));
             try
             {
                 File.WriteAllBytes(filePath, bytes.ToArray());
