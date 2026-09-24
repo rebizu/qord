@@ -139,6 +139,10 @@
       padding: 8px 14px 0; font-size: 11px; font-weight: 700;
       letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
     }
+    .dock-head button.compact {
+      padding: 3px 10px; font-size: 11px; font-weight: 400;
+      letter-spacing: 0; text-transform: none;
+    }
     .dock-head .dur {
       color: var(--faint); letter-spacing: 0.02em; text-transform: none;
       font-weight: 400; font-variant-numeric: tabular-nums;
@@ -176,6 +180,17 @@
         transparent 0 7px, rgba(255, 255, 255, 0.05) 7px 9px);
     }
     .block:hover { filter: brightness(1.12); }
+    .block.selected {
+      outline: 2px solid var(--accent); outline-offset: 1px;
+    }
+    .block .remove {
+      position: absolute; top: 1px; right: 1px; z-index: 3;
+      width: 16px; height: 16px; padding: 0; border: none;
+      background: rgba(6, 12, 20, 0.65); color: #ffd7d2;
+      border-radius: 4px; font: 700 10px/16px ui-monospace, monospace;
+      text-align: center; cursor: pointer;
+    }
+    .block .remove:hover { background: #8c2f27; }
     .block .handle { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
     .block .handle.left { left: 0; }
     .block .handle.right { right: 0; }
@@ -236,7 +251,22 @@
     </section>
   </main>
   <div class="dock">
-    <div class="dock-head">timeline <span class="dur" id="dock-dur"></span></div>
+    <div class="dock-head">
+      timeline <span class="dur" id="dock-dur"></span>
+      <span class="spacer"></span>
+      <button id="btn-split" class="compact" disabled>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M6 1v10M3 3l3-2 3 2M3 9l3 2 3-2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        split at playhead
+      </button>
+      <button id="btn-delete" class="compact" disabled>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2 3h8M4.8 3V1.8h2.4V3M3 3l.6 7.4h4.8L9 3M5 5v3.4M7 5v3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        remove
+      </button>
+    </div>
     <div id="timeline"></div>
     <div class="status-line" id="status"></div>
   </div>

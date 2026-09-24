@@ -2977,9 +2977,10 @@
     playhead.id = "playhead";
     timeline.appendChild(playhead);
   }
+  var selectedSegment = null;
   function segmentBlock(seg, edl, clock, duration, timeline) {
     const block = document.createElement("div");
-    block.className = `block${seg.lane.kind === "audio" ? " audio" : ""}`;
+    block.className = `block${seg.lane.kind === "audio" ? " audio" : ""}${seg === selectedSegment ? " selected" : ""}`;
     const label = seg.source.kind === "recording" ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
     block.textContent = label;
     const position = () => {
@@ -2987,6 +2988,25 @@
       block.style.width = `${(seg.toUs - seg.fromUs) / duration * 100}%`;
     };
     position();
+    block.onclick = () => {
+      selectedSegment = seg;
+      for (const b of document.querySelectorAll(".block")) b.classList.remove("selected");
+      block.classList.add("selected");
+      syncToolButtons(clock);
+    };
+    const remove = document.createElement("button");
+    remove.className = "remove";
+    remove.textContent = "\xD7";
+    remove.title = "remove segment";
+    remove.onpointerdown = (ev) => ev.stopPropagation();
+    remove.onclick = (ev) => {
+      ev.stopPropagation();
+      const index = edl.segments.indexOf(seg);
+      if (index >= 0) edl.segments.splice(index, 1);
+      if (selectedSegment === seg) selectedSegment = null;
+      rebuildPlayback(true);
+    };
+    block.appendChild(remove);
     const apply = () => {
       seg.startUs = Math.max(0, seg.startUs);
       position();
@@ -3070,6 +3090,40 @@
     editorClock = clock;
     renderTimeline(editorEdl, editorCatalog, clock, director, editorCtx, editorAudio);
   }
+  function syncToolButtons(clock) {
+    const split = document.getElementById("btn-split");
+    const remove = document.getElementById("btn-delete");
+    if (!split || !remove) return;
+    const sel = selectedSegment;
+    let splittable = false;
+    if (sel && clock) {
+      const endUs = sel.startUs + (sel.toUs - sel.fromUs);
+      splittable = clock.position > sel.startUs + 1e3 && clock.position < endUs - 1e3;
+    }
+    split.disabled = !splittable;
+    remove.disabled = !sel;
+  }
+  function splitSelected() {
+    if (!editorEdl || !editorClock || !selectedSegment) return;
+    const seg = selectedSegment;
+    const cutUs = editorClock.position;
+    const endUs = seg.startUs + (seg.toUs - seg.fromUs);
+    if (cutUs <= seg.startUs + 1e3 || cutUs >= endUs - 1e3) return;
+    const cutSourceUs = seg.fromUs + Math.round(cutUs - seg.startUs);
+    const index = editorEdl.segments.indexOf(seg);
+    const head = { ...seg, toUs: cutSourceUs };
+    const tail = { ...seg, fromUs: cutSourceUs, startUs: cutUs };
+    editorEdl.segments.splice(index, 1, head, tail);
+    selectedSegment = null;
+    rebuildPlayback(true);
+  }
+  function deleteSelected() {
+    if (!editorEdl || !selectedSegment) return;
+    const index = editorEdl.segments.indexOf(selectedSegment);
+    if (index >= 0) editorEdl.segments.splice(index, 1);
+    selectedSegment = null;
+    rebuildPlayback(true);
+  }
   function wireTransport() {
     const frame = () => {
       if (editorClock && editorDirector && editorCtx && editorEdl) {
@@ -3084,11 +3138,15 @@
         if (playhead) {
           playhead.style.left = `${us / Math.max(1, editorClock.duration) * 100}%`;
         }
+        const splitBtn = document.getElementById("btn-split");
+        if (splitBtn && selectedSegment) {
+          const endUs = selectedSegment.startUs + (selectedSegment.toUs - selectedSegment.fromUs);
+          splitBtn.disabled = !(us > selectedSegment.startUs + 1e3 && us < endUs - 1e3);
+        }
       }
-      rafId = requestAnimationFrame(frame);
     };
-    if (rafId !== null) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(frame);
+    if (rafId !== null) clearInterval(rafId);
+    rafId = setInterval(frame, 33);
     $("btn-play").onclick = () => {
       void editorAudio?.resume();
       editorClock?.play();
@@ -3097,6 +3155,9 @@
       editorClock?.pause();
       editorClock?.seek(editorClock.position);
     };
+    $("btn-split").onclick = () => splitSelected();
+    $("btn-delete").onclick = () => deleteSelected();
+    syncToolButtons(editorClock);
   }
   function wireSave(edl, token, editId) {
     $("btn-save").onclick = async () => {

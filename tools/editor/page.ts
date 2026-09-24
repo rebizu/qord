@@ -449,7 +449,7 @@ let editorClock: EditPlaybackClock | null = null;
 let editorDirector: EditPlaybackDirector | null = null;
 let editorCtx: CanvasRenderingContext2D | null = null;
 let editorAudio: AudioContext | null = null;
-let rafId: number | null = null;
+let rafId: ReturnType<typeof setInterval> | null = null;
 
 function renderTimeline(
   edl: EditDecisions,
@@ -509,6 +509,8 @@ function renderTimeline(
   timeline.appendChild(playhead);
 }
 
+let selectedSegment: EditSegment | null = null;
+
 function segmentBlock(
   seg: EditSegment,
   edl: EditDecisions,
@@ -517,7 +519,7 @@ function segmentBlock(
   timeline: HTMLElement,
 ): HTMLElement {
   const block = document.createElement('div');
-  block.className = `block${seg.lane.kind === 'audio' ? ' audio' : ''}`;
+  block.className = `block${seg.lane.kind === 'audio' ? ' audio' : ''}${seg === selectedSegment ? ' selected' : ''}`;
   const label = seg.source.kind === 'recording' ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
   block.textContent = label;
   const position = (): void => {
@@ -525,6 +527,27 @@ function segmentBlock(
     block.style.width = `${((seg.toUs - seg.fromUs) / duration) * 100}%`;
   };
   position();
+
+  // Click selects (the editing target for split/remove); the × chip removes.
+  block.onclick = (): void => {
+    selectedSegment = seg;
+    for (const b of document.querySelectorAll('.block')) b.classList.remove('selected');
+    block.classList.add('selected');
+    syncToolButtons(clock);
+  };
+  const remove = document.createElement('button');
+  remove.className = 'remove';
+  remove.textContent = '×';
+  remove.title = 'remove segment';
+  remove.onpointerdown = (ev) => ev.stopPropagation();
+  remove.onclick = (ev) => {
+    ev.stopPropagation();
+    const index = edl.segments.indexOf(seg);
+    if (index >= 0) edl.segments.splice(index, 1);
+    if (selectedSegment === seg) selectedSegment = null;
+    rebuildPlayback(true);
+  };
+  block.appendChild(remove);
 
   const apply = (): void => {
     seg.startUs = Math.max(0, seg.startUs);
@@ -617,7 +640,51 @@ function rebuildPlayback(redrawOnly = false): void {
   renderTimeline(editorEdl, editorCatalog, clock, director, editorCtx, editorAudio);
 }
 
+/** Enables split/remove only when the selection exists (split also needs
+ * the playhead strictly inside the selected segment's timeline span). */
+function syncToolButtons(clock: EditPlaybackClock | null): void {
+  const split = document.getElementById('btn-split') as HTMLButtonElement | null;
+  const remove = document.getElementById('btn-delete') as HTMLButtonElement | null;
+  if (!split || !remove) return;
+  const sel = selectedSegment;
+  let splittable = false;
+  if (sel && clock) {
+    const endUs = sel.startUs + (sel.toUs - sel.fromUs);
+    splittable = clock.position > sel.startUs + 1000 && clock.position < endUs - 1000;
+  }
+  split.disabled = !splittable;
+  remove.disabled = !sel;
+}
+
+/** Razor: replaces the selected segment with two segments cut at the
+ * playhead (source position maps 1:1 through the trim). */
+function splitSelected(): void {
+  if (!editorEdl || !editorClock || !selectedSegment) return;
+  const seg = selectedSegment;
+  const cutUs = editorClock.position;
+  const endUs = seg.startUs + (seg.toUs - seg.fromUs);
+  if (cutUs <= seg.startUs + 1000 || cutUs >= endUs - 1000) return;
+  const cutSourceUs = seg.fromUs + Math.round(cutUs - seg.startUs);
+  const index = editorEdl.segments.indexOf(seg);
+  const head = { ...seg, toUs: cutSourceUs };
+  const tail = { ...seg, fromUs: cutSourceUs, startUs: cutUs };
+  editorEdl.segments.splice(index, 1, head, tail);
+  selectedSegment = null;
+  rebuildPlayback(true);
+}
+
+function deleteSelected(): void {
+  if (!editorEdl || !selectedSegment) return;
+  const index = editorEdl.segments.indexOf(selectedSegment);
+  if (index >= 0) editorEdl.segments.splice(index, 1);
+  selectedSegment = null;
+  rebuildPlayback(true);
+}
+
 function wireTransport(): void {
+  // Timer-driven, NOT rAF: background tabs suspend rAF and the playhead
+  // (and audio/video scheduling) would silently freeze — the same lesson
+  // as the M2 sender loops.
   const frame = (): void => {
     if (editorClock && editorDirector && editorCtx && editorEdl) {
       const us = editorClock.tick(performance.now());
@@ -631,14 +698,21 @@ function wireTransport(): void {
       if (playhead) {
         playhead.style.left = `${(us / Math.max(1, editorClock.duration)) * 100}%`;
       }
+      const splitBtn = document.getElementById('btn-split') as HTMLButtonElement | null;
+      if (splitBtn && selectedSegment) {
+        const endUs = selectedSegment.startUs + (selectedSegment.toUs - selectedSegment.fromUs);
+        splitBtn.disabled = !(us > selectedSegment.startUs + 1000 && us < endUs - 1000);
+      }
     }
-    rafId = requestAnimationFrame(frame);
   };
-  if (rafId !== null) cancelAnimationFrame(rafId);
-  rafId = requestAnimationFrame(frame);
+  if (rafId !== null) clearInterval(rafId);
+  rafId = setInterval(frame, 33);
 
   $('btn-play').onclick = () => { void editorAudio?.resume(); editorClock?.play(); };
   $('btn-stop').onclick = () => { editorClock?.pause(); editorClock?.seek(editorClock.position); };
+  $('btn-split').onclick = () => splitSelected();
+  $('btn-delete').onclick = () => deleteSelected();
+  syncToolButtons(editorClock);
 }
 
 function wireSave(edl: EditDecisions, token: string, editId: number): void {
