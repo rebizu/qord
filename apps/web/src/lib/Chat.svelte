@@ -14,6 +14,8 @@
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
+  import WatchStage from './WatchStage.svelte';
+  import type { WatchRelayState } from '@qord/protocol';
 
   let {
     connection,
@@ -150,8 +152,19 @@
     members = members.filter((m) => m.key !== key);
   }
 
+  let watchRelay = $state<WatchRelayState | null>(null);
+
   connection.events.add((ev) => {
     switch (ev.kind) {
+      case 'watch':
+        watchRelay = { rec: ev.rec, posMs: ev.posMs, playing: ev.state === 'playing', by: ev.by, atMs: ev.atMs };
+        break;
+      case 'watchTaken':
+        if (watchRelay) watchRelay = { ...watchRelay, by: ev.by, atMs: ev.atMs };
+        break;
+      case 'watchStop':
+        watchRelay = null;
+        break;
       case 'msg':
         messages.push({ id: nextId++, from: ev.from, tsMs: ev.tsMs, text: ev.text });
         messages = messages;
@@ -304,6 +317,10 @@
 
     {#if voice && (voice.status === 'joined' || voice.status === 'connecting' || voice.status === 'error')}
       <VoicePanel session={voiceSession} voice={voice} onLeave={() => voiceSession.leave()} />
+    {/if}
+
+    {#if watchRelay}
+      <WatchStage {connection} {identity} watch={watchRelay} onLeave={() => (watchRelay = null)} />
     {/if}
 
     <ul class="messages" bind:this={listEl}>

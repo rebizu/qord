@@ -52,3 +52,6 @@ test/survival.test.cjs
 
 # survival test bundle
 test/survival.test.cjs
+
+# watch test bundle
+packages/protocol/test/watch.test.cjs

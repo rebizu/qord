@@ -14,4 +14,9 @@ public interface ISfuSession
     /// <summary>The claimed account on this connection; null for anonymous
     /// (M0-style legacy) sessions (users-invites_20260922).</summary>
     QordUser? User { get; }
+
+    /// <summary>Stable per-connection identity (watch-together_20260924):
+    /// the watch presenter lock keys on this, so another connection of the
+    /// same account can never end someone else's session.</summary>
+    string ConnectionId { get; }
 }

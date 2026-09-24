@@ -53,7 +53,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _roomAccess = roomAccess;
         _watches = watches;
         Name = "anon";
+        ConnectionId = Guid.NewGuid().ToString("N");
     }
+
+    /** Stable per-connection identity for the watch presenter lock — the
+     * same ACCOUNT may hold several connections (reload!), and ending a
+     * watch because one of them closed would be wrong. */
+    public string ConnectionId { get; }
 
     public string Name { get; set; }
 
@@ -104,9 +110,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await RoomRelay.BroadcastAsync(_rooms, row.Room,
                     SfuLines.Recording(row.Id, (byte)row.Sid, "stopped"));
             // A vanished presenter ends the watch session for the room.
-            if (User?.Id is not null && RoomName is not null)
+            if (RoomName is not null)
             {
-                var endedWatch = _watches?.ForceStopIfController(RoomName, User.Id,
+                var endedWatch = _watches?.ForceStopIfController(RoomName, ConnectionId,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 if (endedWatch is not null)
                     await RoomRelay.BroadcastAsync(_rooms, RoomName,
@@ -342,7 +348,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 Rooms.WatchSession watchStarted;
                 try
                 {
-                    watchStarted = _watches!.Start(RoomName!, watchRecId, User!.Id, presenterLabel,
+                    watchStarted = _watches!.Start(RoomName!, watchRecId, ConnectionId, presenterLabel,
                         DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 }
                 catch (InvalidOperationException e)
@@ -363,7 +369,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var watchState = RequireArg(control, "state");
                 if (watchState is not ("playing" or "paused"))
                     throw new ControlLineFormatException("state must be playing or paused");
-                var watchUpdated = _watches?.Update(RoomName!, User!.Id, watchPos, watchState == "playing",
+                var watchUpdated = _watches?.Update(RoomName!, ConnectionId, watchPos, watchState == "playing",
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                     ?? throw new ControlLineFormatException("not the presenter");
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!,
@@ -373,7 +379,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.WatchStop:
                 RequireAuthenticated();
-                var watchEnded = _watches?.Stop(RoomName!, User!.Id,
+                var watchEnded = _watches?.Stop(RoomName!, ConnectionId,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                     ?? throw new ControlLineFormatException("not the presenter");
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!,
@@ -388,9 +394,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var targetName = Uri.UnescapeDataString(RequireArg(control, "to"));
                 var target = Room().Members.FirstOrDefault(m => m.Name == targetName)
                     ?? throw new ControlLineFormatException("no such member");
-                var targetUser = target.User ?? throw new ControlLineFormatException("member is anonymous");
-                var targetLabel = Uri.EscapeDataString(targetUser.Name) + "%23" + targetUser.Discriminator;
-                var watchTaken = _watches?.Take(RoomName!, User!.Id, targetUser.Id, targetLabel,
+                var targetLabel = Uri.EscapeDataString(target.Name) + "%23" +
+                    (target.User?.Discriminator.ToString() ?? "0000");
+                var watchTaken = _watches?.Take(RoomName!, ConnectionId, target.ConnectionId, targetLabel,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                     ?? throw new ControlLineFormatException("not the presenter");
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!,

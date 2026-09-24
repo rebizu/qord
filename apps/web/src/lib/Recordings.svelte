@@ -527,6 +527,8 @@
         </button>
         {#if row.state === 'recording'}
           <button type="button" class="watch" onclick={() => watchLive(row)}>watch live</button>
+        {:else}
+          <button type="button" class="watch" onclick={() => connection.send(Verbs.watchStart(row.rec))}>watch together</button>
         {/if}
       </li>
     {:else}

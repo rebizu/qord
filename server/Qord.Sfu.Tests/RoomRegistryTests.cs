@@ -65,6 +65,7 @@ public class RoomRegistryTests
         public string Name { get; set; } = "anon";
         public string? RoomName { get; set; }
         public QordUser? User { get; set; }
+        public string ConnectionId { get; } = Guid.NewGuid().ToString("N");
     }
 
     private readonly RoomRegistry _registry = new();
