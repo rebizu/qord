@@ -2901,12 +2901,27 @@
     }
     for (const entry of catalog) {
       const li = document.createElement("li");
-      li.textContent = entry.label;
+      li.tabIndex = 0;
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = entry.label;
       const meta = document.createElement("span");
       meta.className = "meta";
-      meta.textContent = `${entry.mediaKind} \xB7 ${(entry.durationUs / 1e6).toFixed(1)} s`;
-      li.appendChild(meta);
-      li.onclick = () => window.dispatchEvent(new CustomEvent("editor-add-source", { detail: entry }));
+      const chip = document.createElement("span");
+      chip.className = `chip${entry.mediaKind === "audio" ? " audio" : ""}`;
+      chip.textContent = entry.mediaKind;
+      const dur = document.createElement("span");
+      dur.textContent = `${(entry.durationUs / 1e6).toFixed(1)} s`;
+      meta.append(chip, dur);
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = "click to add to the timeline";
+      li.append(name, meta, hint);
+      const add = () => window.dispatchEvent(new CustomEvent("editor-add-source", { detail: entry }));
+      li.onclick = add;
+      li.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") add();
+      };
       list.appendChild(li);
     }
   }
@@ -2927,6 +2942,20 @@
     const timeline = $("timeline");
     timeline.textContent = "";
     const duration = Math.max(1, clock.duration);
+    $("dock-dur").textContent = `${(clock.duration / 1e6).toFixed(1)} s`;
+    const ruler = document.createElement("div");
+    ruler.className = "ruler";
+    const tickStepUs = clock.duration <= 1e7 ? 1e6 : clock.duration <= 6e7 ? 5e6 : 3e7;
+    for (let t = 0; t <= clock.duration; t += tickStepUs) {
+      const tick = document.createElement("div");
+      tick.className = `tick${t % (tickStepUs * 5) === 0 ? " major" : ""}`;
+      tick.style.left = `${t / duration * 100}%`;
+      const label = document.createElement("span");
+      label.textContent = `${Math.round(t / 1e6)}s`;
+      tick.appendChild(label);
+      ruler.appendChild(tick);
+    }
+    timeline.appendChild(ruler);
     const laneDefs = [];
     for (let i = edl.lanes.video - 1; i >= 0; i--) laneDefs.push({ kind: "video", index: i });
     for (let i = 0; i < edl.lanes.audio; i++) laneDefs.push({ kind: "audio", index: i });
