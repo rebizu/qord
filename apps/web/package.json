@@ -9,6 +9,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
+    "@qord/clip-player": "workspace:*",
     "@qord/protocol": "workspace:*",
     "@qord/qov": "workspace:*",
     "@qord/voice": "workspace:*"

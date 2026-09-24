@@ -1780,6 +1780,134 @@
     }
   };
 
+  // packages/clip-player/src/index.ts
+  var CLIP_ID_CLASS = "[0-9A-HJKMNP-TV-Z]";
+  var CLIP_PATH = new RegExp(`^/c/(${CLIP_ID_CLASS}{8})$`);
+  async function fetchClipMeta(fetchFn, shareId) {
+    try {
+      const response = await fetchFn(`/clips/${shareId}/meta`);
+      if (!response.ok) return null;
+      const body = await response.json();
+      if (typeof body.room !== "string" || typeof body.durationMs !== "number") return null;
+      return {
+        room: body.room,
+        createdAt: body.createdAt ?? 0,
+        durationMs: body.durationMs,
+        sizeBytes: body.sizeBytes ?? 0
+      };
+    } catch {
+      return null;
+    }
+  }
+  var ClipPlayerController = class {
+    options;
+    decoder = null;
+    ticker = null;
+    cursor = 0;
+    playerState = "idle";
+    loadedMeta = null;
+    constructor(options) {
+      this.options = options;
+    }
+    get state() {
+      return this.playerState;
+    }
+    get frameCount() {
+      return this.decoder?.frameCount ?? 0;
+    }
+    get frameIndex() {
+      return this.cursor;
+    }
+    /** Public clip metadata once load() succeeded; null before/after failure. */
+    get meta() {
+      return this.loadedMeta;
+    }
+    setState(state) {
+      this.playerState = state;
+      this.options.onState?.(state);
+    }
+    /** Loads meta + the byte index. False means the card should show
+     * missing (deleted/revoked) or error — the state says which. */
+    async load() {
+      this.setState("loading");
+      const fetchFn = this.options.fetch ?? ((input) => fetch(input));
+      const meta = await fetchClipMeta(fetchFn, this.options.shareId);
+      if (meta === null) {
+        this.setState("missing");
+        return false;
+      }
+      this.loadedMeta = meta;
+      try {
+        const source = this.options.createSource?.(this.options.shareId) ?? new HttpRangeDataSource({ url: `/clips/${this.options.shareId}/bytes` });
+        if (!await source.init()) {
+          this.setState("error");
+          return false;
+        }
+        const decoder = this.options.createDecoder?.(source) ?? Promise.resolve(
+          new QovStreamingDecoder(source)
+        );
+        this.decoder = await decoder;
+        await this.decoder.buildIndex(false);
+      } catch {
+        this.setState("error");
+        return false;
+      }
+      if (this.decoder.frameCount < 1) {
+        this.setState("error");
+        return false;
+      }
+      this.cursor = 0;
+      await this.paint(0);
+      this.setState("ready");
+      return true;
+    }
+    /** Play (or replay from the top when already at the end). */
+    play() {
+      if (this.playerState !== "ready" || !this.decoder) return;
+      if (this.cursor >= this.decoder.frameCount - 1) this.cursor = 0;
+      this.setState("playing");
+      const tick = () => {
+        if (!this.decoder) return;
+        if (this.cursor >= this.decoder.frameCount - 1) {
+          this.pause();
+          return;
+        }
+        this.cursor++;
+        void this.paint(this.cursor);
+      };
+      this.ticker = setInterval(tick, this.options.tickMs ?? 33);
+    }
+    pause() {
+      if (this.ticker !== null) {
+        clearInterval(this.ticker);
+        this.ticker = null;
+      }
+      if (this.playerState === "playing") this.setState("ready");
+    }
+    /** Scrub to a frame (clamped); scrubbing pauses, like every qord player. */
+    seekFrame(index) {
+      this.pause();
+      if (!this.decoder) return;
+      const clamped = Math.max(0, Math.min(index, this.decoder.frameCount - 1));
+      this.cursor = clamped;
+      void this.paint(clamped);
+    }
+    /** Stops the ticker and drops the decoder — chat cards call this when
+     * unmounted so nothing keeps decoding off-screen. */
+    dispose() {
+      this.pause();
+      this.decoder = null;
+      this.playerState = "idle";
+    }
+    async paint(index) {
+      if (!this.decoder) return;
+      const frame = await this.decoder.decodeFrame(index);
+      const header = this.decoder.getHeader();
+      if (!frame || !header) return;
+      this.options.onFrame?.(frame, header, index);
+    }
+  };
+
   // tools/clips-player/player.ts
   async function main() {
     const shareId = location.pathname.split("/").filter(Boolean).pop() ?? "";
@@ -1794,56 +1922,36 @@
       errorLine.hidden = false;
     };
     if (!shareId) return fail("no clip id in the URL");
-    let meta = null;
-    try {
-      const response = await fetch(`/clips/${shareId}/meta`);
-      if (!response.ok) throw new Error(`status ${response.status}`);
-      meta = await response.json();
-    } catch {
-      return fail("this clip does not exist (or its link was revoked)");
-    }
-    metaLine.textContent = `room ${meta.room} \xB7 ${new Date(meta.createdAt).toLocaleString()} \xB7 ${Math.round(meta.sizeBytes / 1024)} kB \xB7 ${(meta.durationMs / 1e3).toFixed(1)}s`;
-    const source = new HttpRangeDataSource({ url: `/clips/${shareId}/bytes` });
-    if (!await source.init()) return fail("clip bytes unavailable");
-    const decoder = new QovStreamingDecoder(source);
-    await decoder.parseHeader();
-    await decoder.buildIndex(false);
-    const count = decoder.frameCount;
-    if (count < 1) return fail("clip has no decodable frames");
-    slider.max = String(count - 1);
-    async function paint(index2) {
-      const frame = await decoder.decodeFrame(index2);
-      const header = decoder.getHeader();
-      if (!frame || !header) return;
-      if (canvas.width !== header.width || canvas.height !== header.height) {
-        canvas.width = header.width;
-        canvas.height = header.height;
+    const controller = new ClipPlayerController({
+      shareId,
+      onFrame: (frame, header, index) => {
+        if (canvas.width !== header.width) canvas.width = header.width;
+        if (canvas.height !== header.height) canvas.height = header.height;
+        canvas.getContext("2d").putImageData(new ImageData(frame.pixels, header.width, header.height), 0, 0);
+        counter.textContent = `${index + 1}/${controller.frameCount}`;
       }
-      canvas.getContext("2d").putImageData(new ImageData(frame.pixels, header.width, header.height), 0, 0);
-      counter.textContent = `${index2 + 1}/${count}`;
+    });
+    if (!await controller.load()) {
+      return fail(
+        controller.state === "missing" ? "this clip does not exist (or its link was revoked)" : "clip bytes unavailable"
+      );
     }
-    let index = 0;
+    const meta = controller.meta;
+    metaLine.textContent = `room ${meta.room} \xB7 ${new Date(meta.createdAt).toLocaleString()} \xB7 ${Math.round(meta.sizeBytes / 1024)} kB \xB7 ${(meta.durationMs / 1e3).toFixed(1)}s`;
+    slider.max = String(controller.frameCount - 1);
     let playing = false;
-    await paint(0);
     slider.addEventListener("input", () => {
-      playing = false;
-      index = Number(slider.value);
-      void paint(index);
+      if (playing) {
+        playing = false;
+        playButton.textContent = "play";
+      }
+      controller.seekFrame(Number(slider.value));
     });
     playButton.addEventListener("click", () => {
       playing = !playing;
       playButton.textContent = playing ? "pause" : "play";
-      if (!playing) return;
-      void (async () => {
-        while (playing && index < count - 1) {
-          index++;
-          slider.value = String(index);
-          await paint(index);
-          await new Promise((r) => setTimeout(r, 33));
-        }
-        playing = false;
-        playButton.textContent = "play";
-      })();
+      if (playing) controller.play();
+      else controller.pause();
     });
   }
   void main().catch((e) => {

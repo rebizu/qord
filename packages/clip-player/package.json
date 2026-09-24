@@ -1,0 +1,22 @@
+{
+  "name": "@qord/clip-player",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-free QOV clip playback core: clip-link scanning, public meta fetch, and the decode/play/seek state machine — powers the chat inline cards and the /c/<id> share page alike.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "esbuild test/clip-player.test.ts --bundle --platform=node --format=cjs --outfile=test/clip-player.test.cjs --log-level=warning && node test/clip-player.test.cjs"
+  },
+  "dependencies": {
+    "@qord/protocol": "workspace:*",
+    "@qord/qov": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}

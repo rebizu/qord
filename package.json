@@ -2,13 +2,16 @@
   "name": "qord",
   "version": "0.1.0",
   "private": true,
-  "description": "qord \u2014 self-hostable community chat with voice and video on QOV + a QOV-S SFU",
+  "description": "qord — self-hostable community chat with voice and video on QOV + a QOV-S SFU",
   "type": "module",
   "scripts": {
     "build": "pnpm -r build",
     "selftest": "pnpm --filter @qord/selftest selftest",
     "dev:web": "pnpm --filter @qord/web dev",
     "test": "pnpm -r test",
-    "build:clips-player": "esbuild tools/clips-player/player.ts --bundle --format=iife --outfile=apps/web/public/clips-player.js --log-level=warning --alias:@qord/protocol=./packages/protocol/src/index.ts --alias:@qord/qov=./packages/qov/src/index.ts"
+    "build:clips-player": "esbuild tools/clips-player/player.ts --bundle --format=iife --outfile=apps/web/public/clips-player.js --log-level=warning --alias:@qord/protocol=./packages/protocol/src/index.ts --alias:@qord/qov=./packages/qov/src/index.ts --alias:@qord/clip-player=./packages/clip-player/src/index.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
