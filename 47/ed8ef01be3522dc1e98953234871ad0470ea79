@@ -1,0 +1,18 @@
+Task summary — clip-editor Phase 1 (recordable audio) [commit 47ed8ef]
+
+Files: apps/web/src/lib/voice/sender.ts (writeHeader + CONFIG once at
+construction), tools/bots/example.ts+cjs (same announcement),
+AudioRecordingLoopbackTests.cs (3 facts; first byte-exact recorder pin:
+[header][chunks][END=FF 00 x9]).
+
+Discovery: the C# recorder was ALREADY media-agnostic — audio sids were
+unrecordable only because audio senders never sent CONFIG. Zero server
+changes; tests characterize the path the client never exercised.
+
+Traps: (1) cross-socket media vs RECORD_STOP races the finalize —
+first draft lost chunks (file was header+END only, 34 bytes); the
+deterministic shape is single-socket publish+record like the m4
+loopback. (2) END marker is 10 bytes and part of the file length.
+(3) pkill in a compound Bash chain broke the git commit once — run
+commit separately. Live: bot recorded from the panel, 3 s / 20 kB row.
+dotnet 227/227.
