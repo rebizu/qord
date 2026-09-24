@@ -1,0 +1,15 @@
+Task summary — editor-export Phase 2 (browser driver + gate) [commit 3054ba8]
+
+Files: tools/editor/page.ts (runExport: renderPlan pass with per-source
+decode cache + binary-search frame lookup + offscreen composite; PCM
+mixdown with fade/crossfade envelopes; QOA windows 8192 samples;
+Blob download), editor.html (export button), editor.js. Live gate:
+129 kB / 194 frames; deep decode: 194 frames (7 key + 7 + 187 inter? —
+chunkTypes 0:7 1:7 2:187 16:38 255:1), duration 6.43 s, first frame
+decodes.
+
+Traps: (1) encoder compressionEnabled=false silently drops P-frames —
+export must use the m4 configuration. (2) audioMixdown placements are
+OUTPUT-rate indices; source PCM resamples via linear interpolation
+per output sample. (3) wireTransport order: render before probe so the
+page is interactive during bulk audio reads.
