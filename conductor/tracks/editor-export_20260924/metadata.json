@@ -1,0 +1,9 @@
+{
+  "trackId": "editor-export_20260924",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-24",
+  "milestone": "v0.4 track 2/2 (stage B): client-side export render — timeline to one shareable .qov (canvas composite + PCM mixdown + QOA audio), progress + download, zero server changes",
+  "dependsOn": "editor-tools_20260924 (EDL v2), clip-editor_20260924",
+  "gate": "node suite (render plan, audio placements, stream assembly); live export of the two-lane edit decodes node-side (frames/duration/audio); full battery"
+}
