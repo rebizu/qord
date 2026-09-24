@@ -73,11 +73,12 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   EDL over /edits CRUD, full-page /edit/<id> with synced multi-lane
   playback) and completed by `editor-tools_20260924` (**shipped** —
   scrub/shortcuts/snapping, undo/redo, timeline zoom, clips in the picker,
-  per-segment fades + crossfades; PiP/trim visual pass owner-run).
-  Stage B — export —
+  per-segment fades + crossfades; PiP/trim visual pass owner-run) and by
+  `editor-export_20260924` (**shipped** — client-side export render:
+  timeline → one downloadable .qov, composite + QOA mixdown; 194-frame
+  live decode verified). **v0.4 complete.** Original stage B text:
   client-side render of the timeline to a single shareable .qov (canvas
-  composite + OfflineAudioContext mix → QovEncoder/QoaEncoder). Track split
-  and limits (e.g. render length) decided at scoping time.
+  composite + OfflineAudioContext mix → QovEncoder/QoaEncoder).
 
 ## Non-goals for v1
 
