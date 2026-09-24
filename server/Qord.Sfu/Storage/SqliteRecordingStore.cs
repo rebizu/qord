@@ -5,15 +5,25 @@ namespace Qord.Sfu.Storage;
 
 /// <summary>Dapper-backed recording metadata (m4-vod-selfhost_20260922):
 /// rows live in the shared QordDb, bytes live in flat files under
-/// QORD_RECORDINGS. `state` is 'recording' until finalize writes END.</summary>
+/// QORD_RECORDINGS. `state` is 'recording' until finalize writes END.
+/// Since recording-mixing_20260924 rows carry `session_id` (0 = standalone)
+/// and room sessions live in recording_sessions (pure metadata).</summary>
 public sealed class SqliteRecordingStore
 {
     private const string SelectRecording =
         """
         SELECT id AS Id, room AS Room, sid AS Sid, publisher AS Publisher,
                file_path AS FilePath, size_bytes AS SizeBytes,
-               started_ms AS StartedMs, ended_ms AS EndedMs, state AS State
+               started_ms AS StartedMs, ended_ms AS EndedMs, state AS State,
+               session_id AS SessionId
         FROM recordings
+        """;
+
+    private const string SelectSession =
+        """
+        SELECT id AS Id, room AS Room, started_ms AS StartedMs,
+               ended_ms AS EndedMs, state AS State
+        FROM recording_sessions
         """;
 
     private readonly QordDb _db;
@@ -22,16 +32,17 @@ public sealed class SqliteRecordingStore
 
     public SqliteRecordingStore(QordDb db) => _db = db;
 
-    public RecordingRow Insert(string room, byte sid, long publisher, string filePath, long startedMs)
+    public RecordingRow Insert(string room, byte sid, long publisher, string filePath, long startedMs,
+        long sessionId = 0)
     {
         using var connection = _db.OpenConnection();
         var id = connection.QuerySingle<long>(
             """
-            INSERT INTO recordings (room, sid, publisher, file_path, size_bytes, started_ms, state)
-            VALUES (@room, @sid, @publisher, @filePath, 0, @startedMs, 'recording');
+            INSERT INTO recordings (room, sid, publisher, file_path, size_bytes, started_ms, state, session_id)
+            VALUES (@room, @sid, @publisher, @filePath, 0, @startedMs, 'recording', @sessionId);
             SELECT last_insert_rowid()
             """,
-            new { room, sid, publisher, filePath, startedMs });
+            new { room, sid, publisher, filePath, startedMs, sessionId });
         return Find(id)!;
     }
 
@@ -81,5 +92,83 @@ public sealed class SqliteRecordingStore
     {
         using var connection = _db.OpenConnection();
         connection.Execute("DELETE FROM recordings WHERE id = @id", new { id });
+    }
+
+    // ----- Sessions (recording-mixing_20260924).
+
+    public RecordingSessionRow InsertSession(string room, long startedMs)
+    {
+        using var connection = _db.OpenConnection();
+        var id = connection.QuerySingle<long>(
+            """
+            INSERT INTO recording_sessions (room, started_ms, state)
+            VALUES (@room, @startedMs, 'recording');
+            SELECT last_insert_rowid()
+            """,
+            new { room, startedMs });
+        return FindSession(id)!;
+    }
+
+    public RecordingSessionRow? CompleteSession(long id, long endedMs)
+    {
+        using var connection = _db.OpenConnection();
+        connection.Execute(
+            "UPDATE recording_sessions SET ended_ms = @endedMs, state = 'completed' WHERE id = @id",
+            new { id, endedMs });
+        return FindSession(id);
+    }
+
+    public RecordingSessionRow? FindSession(long id)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<RecordingSessionRow>($"{SelectSession} WHERE id = @id", new { id });
+    }
+
+    /// <summary>The room's session still in state 'recording', if any.</summary>
+    public RecordingSessionRow? FindActiveSession(string room)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<RecordingSessionRow>(
+            $"{SelectSession} WHERE room = @room AND state = 'recording' ORDER BY id DESC", new { room });
+    }
+
+    /// <summary>A room's sessions, newest first.</summary>
+    public IReadOnlyList<RecordingSessionRow> ListSessions(string room)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Query<RecordingSessionRow>($"{SelectSession} WHERE room = @room ORDER BY id DESC",
+            new { room }).ToList();
+    }
+
+    /// <summary>Sessions still in state 'recording' (crash orphans).</summary>
+    public IReadOnlyList<RecordingSessionRow> ListUnfinishedSessions()
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Query<RecordingSessionRow>(
+            $"{SelectSession} WHERE state = 'recording' ORDER BY id").ToList();
+    }
+
+    /// <summary>The latest end among a session's finalized tracks; null when
+    /// the session has no tracks (recovery then falls back to StartedMs).</summary>
+    public long? MaxEndedForSession(long sessionId)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.QuerySingleOrDefault<long?>(
+            "SELECT MAX(ended_ms) FROM recordings WHERE session_id = @sessionId", new { sessionId });
+    }
+
+    /// <summary>Recording counts per session id for a room (wire listing's
+    /// recordings=N); sessions without tracks are simply absent.</summary>
+    public IReadOnlyDictionary<long, int> RecordingCounts(string room)
+    {
+        using var connection = _db.OpenConnection();
+        var rows = connection.Query<(long SessionId, int N)>(
+            """
+            SELECT session_id, COUNT(*) AS n FROM recordings
+            WHERE room = @room AND session_id > 0
+            GROUP BY session_id
+            """,
+            new { room });
+        return rows.ToDictionary(r => r.SessionId, r => r.N);
     }
 }

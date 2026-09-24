@@ -123,9 +123,22 @@ public sealed class QordDb
             size_bytes INTEGER NOT NULL DEFAULT 0,
             started_ms INTEGER NOT NULL,
             ended_ms   INTEGER,
-            state      TEXT    NOT NULL DEFAULT 'recording'
+            state      TEXT    NOT NULL DEFAULT 'recording',
+            session_id INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_recordings_room ON recordings(room, id);
+
+        -- Recording sessions (recording-mixing_20260924): a room-wide
+        -- session groups per-sid recordings; bytes stay envelope-only per
+        -- publisher, sessions are pure metadata.
+        CREATE TABLE IF NOT EXISTS recording_sessions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            room       TEXT    NOT NULL,
+            started_ms INTEGER NOT NULL,
+            ended_ms   INTEGER,
+            state      TEXT    NOT NULL DEFAULT 'recording'
+        );
+        CREATE INDEX IF NOT EXISTS idx_recording_sessions_room ON recording_sessions(room, id);
 
         -- Clip metadata (vod-completion_20260923): opaque byte blobs cut
         -- client-side and uploaded; the share id is the only sessionless
@@ -163,6 +176,9 @@ public sealed class QordDb
     private const string MessagesSenderUidMigration =
         "ALTER TABLE messages ADD COLUMN sender_uid INTEGER";
 
+    private const string RecordingsSessionIdMigration =
+        "ALTER TABLE recordings ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0";
+
     private readonly string _connectionString;
 
     public QordDb(string path)
@@ -170,11 +186,18 @@ public sealed class QordDb
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
         using var connection = OpenConnection();
         connection.Execute(Schema);
+        TryMigrate(connection, MessagesSenderUidMigration);
+        TryMigrate(connection, RecordingsSessionIdMigration);
+    }
+
+    /// <summary>Idempotent column additions: duplicate column means the
+    /// migration already ran. Each migration guards itself — one failing
+    /// must not skip the rest.</summary>
+    private static void TryMigrate(SqliteConnection connection, string sql)
+    {
         try
         {
-            // Pre-identity databases lack the attribution column; duplicate
-            // column means the migration already ran.
-            connection.Execute(MessagesSenderUidMigration);
+            connection.Execute(sql);
         }
         catch (SqliteException)
         {

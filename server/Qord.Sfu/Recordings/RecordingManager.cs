@@ -21,6 +21,16 @@ public sealed record RecordingRow(
     long SizeBytes,
     long StartedMs,
     long? EndedMs,
+    string State,
+    long SessionId = 0);
+
+/// <summary>One room recording session's metadata row (recording_sessions
+/// table) — pure grouping metadata; the bytes stay per-publisher files.</summary>
+public sealed record RecordingSessionRow(
+    long Id,
+    string Room,
+    long StartedMs,
+    long? EndedMs,
     string State);
 
 /// <summary>
@@ -98,7 +108,8 @@ public sealed class RecordingManager
     /// <summary>Starts recording a sid's stream. Throws
     /// InvalidOperationException (surfaced as ERR by the verb layer) when a
     /// cap or the one-recording-per-sid rule is hit, or the header is invalid.</summary>
-    public RecordingRow Start(string room, byte sid, long publisherUid, ReadOnlySpan<byte> header)
+    public RecordingRow Start(string room, byte sid, long publisherUid, ReadOnlySpan<byte> header,
+        long sessionId = 0)
     {
         if (!ValidHeaderLengths.Contains(header.Length))
             throw new InvalidOperationException("stream header must be 24 or 32 bytes");
@@ -115,7 +126,7 @@ public sealed class RecordingManager
             stream.Write(header);
             stream.Flush(); // header visible to live-tail probes immediately
             var row = _store.Insert(room, sid, publisherUid, filePath,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), sessionId);
             _active[(room, sid)] = new ActiveRecording
             {
                 Id = row.Id,
@@ -251,6 +262,29 @@ public sealed class RecordingManager
         return _store.List(room);
     }
 
+    // ----- Sessions (recording-mixing_20260924): pure metadata over the
+    // ----- per-sid recorders; the manager only attributes rows and heals.
+
+    /// <summary>Opens a room recording session. The caller (verb layer)
+    /// enforces the one-active-session-per-room policy via ActiveSession.</summary>
+    public RecordingSessionRow StartSession(string room, long startedMs) =>
+        _store.InsertSession(room, startedMs);
+
+    public RecordingSessionRow? StopSession(long sessionId, long endedMs) =>
+        _store.CompleteSession(sessionId, endedMs);
+
+    /// <summary>The room's session still in state 'recording', if any —
+    /// PUBLISH auto-attach and the double-record guard key off this.</summary>
+    public RecordingSessionRow? ActiveSession(string room) =>
+        _store.FindActiveSession(room);
+
+    public IReadOnlyList<RecordingSessionRow> ListSessions(string room) =>
+        _store.ListSessions(room);
+
+    /// <summary>Recordings per session id for the room (missing = 0).</summary>
+    public IReadOnlyDictionary<long, int> RecordingCounts(string room) =>
+        _store.RecordingCounts(room);
+
     /// <summary>One recording's row, or null (HTTP serving surface).</summary>
     public RecordingRow? Find(long id)
     {
@@ -333,6 +367,25 @@ public sealed class RecordingManager
                 // 'recording' in the panel is worse than a slightly-off size.
             }
             _store.Complete(row.Id, size, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            healed++;
+        }
+        // Orphan sessions finalize too, but the count stays "tracks healed"
+        // — callers log it against recordings, not sessions.
+        RecoverOrphanSessions();
+        return healed;
+    }
+
+    /// <summary>Sessions stuck in 'recording' after a crash: their tracks
+    /// were (or will be) finalized above, so the session completes at its
+    /// last track's end — a phantom open session in the panel is worse than
+    /// an approximate end time.</summary>
+    private int RecoverOrphanSessions()
+    {
+        var healed = 0;
+        foreach (var session in _store.ListUnfinishedSessions())
+        {
+            var ended = _store.MaxEndedForSession(session.Id) ?? session.StartedMs;
+            _store.CompleteSession(session.Id, ended);
             healed++;
         }
         return healed;
