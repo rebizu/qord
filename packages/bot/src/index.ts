@@ -1,0 +1,181 @@
+/**
+ * QordBot (bot-core_20260925): the reusable bot core extracted from the
+ * example bot. Encapsulates the wiring every voice bot needs —
+ *
+ *   nameless JOIN + AUTH (the correction announces `bot=1` to the room),
+ *   single-audio-sid PUBLISH + CONFIG header announcement,
+ *   timer-driven PcmSource pump → QovEncoder.encodeAudio (QOA) →
+ *   QovStreamSender → [u8 sid][u8 audio][QOVP] envelopes,
+ *   speaking announcer, EOS unpublish, idempotent close.
+ *
+ * The timer (never rAF — background tabs suspend rAF and would silently
+ * stop the stream for everyone) and the nameless join are the two traps
+ * this class exists to get right once.
+ */
+
+import { SfuConnection, Verbs, awaitIdent, writeMediaEnvelope } from '@qord/protocol';
+import { MULTIRATE, SpeakingAnnouncer } from '@qord/voice';
+import { QovEncoder, QovStreamSender } from '@qord/qov';
+import type { PcmSource } from '@qord/bot-media';
+
+export interface QordBotOptions {
+  url: string;
+  /** The one-time `bot_` token from BOT_MINT / POST /bots. */
+  token: string;
+  /** Media sid for the audio publication (default 7). */
+  sid?: number;
+  /** Room to join (default 'general'). */
+  room?: string;
+  /** Frame cadence in ms (default 100 = 1600 samples at 16 kHz). */
+  frameMs?: number;
+  /** Wire the SpeakingAnnouncer on/off relay (default true). */
+  speakingAnnouncer?: boolean;
+  /** Overridable for node tests; defaults to the global WebSocket. */
+  socketFactory?: (url: string) => WebSocket;
+}
+
+export interface QordBotIdentity {
+  user: number;
+  name: string;
+  discrim: string;
+  role: 'bot';
+}
+
+export class QordBot {
+  private connection!: SfuConnection;
+  private identity!: QordBotIdentity;
+  private options!: Required<Pick<QordBotOptions, 'sid' | 'room' | 'frameMs' | 'speakingAnnouncer'>>;
+  private rawOptions!: QordBotOptions;
+  private pump: ReturnType<typeof setInterval> | null = null;
+  private published = false;
+  private closed = false;
+
+  private constructor() {}
+
+  /** Performs the bot handshake and returns the resolved identity.
+   * Rejects (and tears the socket down) when the account is not a bot —
+   * bots are voice-only, and everything downstream depends on the flag. */
+  static async connect(options: QordBotOptions): Promise<QordBot> {
+    const bot = new QordBot();
+    bot.rawOptions = options;
+    bot.options = {
+      sid: options.sid ?? 7,
+      room: options.room ?? 'general',
+      frameMs: options.frameMs ?? 100,
+      speakingAnnouncer: options.speakingAnnouncer ?? true,
+    };
+    const conn = new SfuConnection({
+      url: options.url,
+      room: bot.options.room,
+      name: '', // nameless: pre-AUTH sessions are anonymous, so the AUTH
+      // correction announces `JOINED name=… bot=1`. Joining WITH a name
+      // would suppress the correction and rooms would never learn the flag.
+      token: options.token,
+      socketFactory: options.socketFactory,
+    });
+    bot.connection = conn;
+    const identPromise = awaitIdent(conn);
+    await conn.connect();
+    const ident = await identPromise;
+    if (!ident || ident.role !== 'bot') {
+      await conn.close();
+      throw new Error(
+        ident ? `token belongs to ${ident.name}#${ident.discrim} (role=${ident.role}) — not a bot; mint one via BOT_MINT`
+              : 'no identity announced — the token did not resolve to a bot account',
+      );
+    }
+    bot.identity = { user: ident.user, name: ident.name, discrim: ident.discrim, role: 'bot' };
+    return bot;
+  }
+
+  get id(): QordBotIdentity {
+    return this.identity;
+  }
+
+  /** Publishes the audio sid and pumps `source` through the QOA path until
+   * end-of-stream (or `stop()`). Resolves when playback ends. */
+  async play(source: PcmSource): Promise<void> {
+    if (this.closed) throw new Error('bot is closed');
+    if (this.pump) throw new Error('play() already running');
+    const { sid } = this.options;
+    // Voice-only publish: exactly one audio sid, no CONFIG header needed by
+    // the protocol (AUDIO chunks are self-describing) — but the CONFIG
+    // announcement is what makes the sid RECORDABLE (clip-editor track).
+    this.connection.send(Verbs.publish(sid, 'audio'));
+    const qov = new QovEncoder(160, 120, 30, 1, 0, 0x10, false, undefined, undefined, 1, MULTIRATE.sampleRate, false, false);
+    qov.writeHeader();
+    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes()).toString('base64')));
+    const sender = new QovStreamSender((packet) =>
+      this.connection.sendMedia(writeMediaEnvelope(sid, 1, packet)),
+    );
+    qov.onChunk = (chunk) => sender.sendChunk(chunk, true);
+    this.published = true;
+
+    const announcer = new SpeakingAnnouncer();
+    if (this.options.speakingAnnouncer) {
+      announcer.feed(false);
+      const state = announcer.feed(true);
+      if (state === 'on') this.connection.send(Verbs.speaking(true));
+    }
+
+    const frameSamples = Math.round((MULTIRATE.sampleRate * this.options.frameMs) / 1000);
+    let frames = 0;
+    await new Promise<void>((resolve) => {
+      this.pump = setInterval(() => {
+        if (this.pump === null) {
+          resolve(); // stop() cleared the interval
+          return;
+        }
+        const pcm = source.readFrame();
+        if (pcm === null) {
+          this.stopPump();
+          resolve();
+          return;
+        }
+        qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
+        sender.flushAudioBatch(); // prompt playback beats batching for a bot
+        frames++;
+      }, this.options.frameMs);
+    });
+    source.close();
+    if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+    // End-of-stream unpublish — finite sources end themselves.
+    this.unpublish();
+  }
+
+  /** Stops an in-flight play() early (the promise resolves). */
+  stop(): void {
+    this.stopPump();
+  }
+
+  /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.stopPump();
+    this.unpublish();
+    this.closed = true;
+    try {
+      this.connection.send(Verbs.bye());
+    } catch {
+      // socket already closing
+    }
+    await this.connection.close();
+  }
+
+  private stopPump(): void {
+    if (this.pump !== null) {
+      clearInterval(this.pump);
+      this.pump = null;
+    }
+  }
+
+  private unpublish(): void {
+    if (!this.published) return;
+    this.published = false;
+    try {
+      this.connection.send(Verbs.unpublish(this.options.sid));
+    } catch {
+      // socket already closing
+    }
+  }
+}
