@@ -59,11 +59,18 @@ pending await and drains the event loop. Commit 0b8f2f6.
   frame count; gate frame check is STREAM_MS/100 - 2. Commit 362ea70.
 -->
 
-## Phase 4: Docs + battery
+## Phase 4: Docs + battery [checkpoint: p4]
 
-- [ ] Task: `tools/bots/README.md`: "write your own bot" section with the
+- [x] Task: `tools/bots/README.md`: "write your own bot" section with the
       QordBot API as the primary path; tech-stack layout line for
       packages/bot
-- [ ] Task: Full battery: `pnpm -r build`, all package tests,
+- [x] Task: Full battery: `pnpm -r build`, all package tests,
       `npm run selftest`, `dotnet test server/Qord.slnx`; golden diff empty
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 4): README QordBot section (connect/play/
+  stop/close + the two traps: nameless join, interval-not-rAF); tech-stack
+  lists packages/bot. Battery: pnpm -r build 0 errors; 17 TS suite-green
+  lines; dotnet 230/230; selftest GREEN; golden diff empty. Owner-requested
+  memory: bot development documentation saved (bot-development-docs.md).
+-->
