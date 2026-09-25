@@ -1,0 +1,1 @@
+Phase 4 checkpoint + track complete (bot-file-playback_20260925): docs + full battery green (build, all TS suites, dotnet 230/230, selftest, golden untouched). Track shipped: @qord/bot-media PcmSource contract, native streaming WAV (full coverage, downmix + linear resample), example bot --file/--source modes, optional mpg123-decoder, live gates all GREEN.
