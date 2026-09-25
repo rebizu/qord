@@ -16,6 +16,7 @@ import {
 import { QovEncoder } from '@qord/qov';
 import { type CatalogSource, sameSource, sourceKeyOf } from './sources';
 import { editor } from './state';
+import { drawOverlays } from './overlays';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -118,6 +119,7 @@ export async function runExport(): Promise<void> {
           cctx.globalAlpha = 1;
         }
       }
+      drawOverlays(cctx, width, height, frame.us);
       const pixels = cctx.getImageData(0, 0, width, height).data;
       const px = new Uint8ClampedArray(pixels);
       if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);

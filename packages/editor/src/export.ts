@@ -10,7 +10,7 @@
  * samples at the mixdown rate.
  */
 
-import { segmentsActiveAt, type EditDecisions, type EditSegment } from './index';
+import { overlaysActiveAt, segmentsActiveAt, type EditDecisions, type EditSegment, type TextOverlay } from './index';
 
 export interface RenderLayer {
   segment: EditSegment;
@@ -23,6 +23,10 @@ export interface RenderLayer {
 export interface RenderFrame {
   us: number;
   layers: RenderLayer[];
+  /** Active text overlays in z-order at this frame (EDL v3). Layout
+   * resolution (fractions → pixels) happens in the shared draw path via
+   * overlayLayout — preview and export stay identical. */
+  overlays: TextOverlay[];
 }
 
 /** The offline video plan: `ceil(duration × fps)` frames. Layers come back
@@ -44,7 +48,7 @@ export function renderPlan(edl: EditDecisions, fps: number): RenderFrame[] {
         sourceUs: segment.fromUs + (us - segment.startUs),
         alpha: layerAlpha(segment, us),
       }));
-    frames.push({ us, layers });
+    frames.push({ us, layers, overlays: overlaysActiveAt(edl, us) });
   }
   return frames;
 }
@@ -67,10 +71,12 @@ function layerAlpha(seg: EditSegment, us: number): number {
 }
 
 function maxEndUs(edl: EditDecisions): number {
-  return edl.segments.reduce(
+  const segmentEnd = edl.segments.reduce(
     (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
     0,
   );
+  // Overlays can outlive the last segment — they render over black.
+  return (edl.overlays ?? []).reduce((max, ov) => Math.max(max, ov.endUs), segmentEnd);
 }
 
 export interface AudioPlacement {

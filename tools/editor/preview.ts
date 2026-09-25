@@ -6,6 +6,7 @@
  */
 import { crossfadeAlpha, fadeAlpha, paintRects } from '@qord/editor';
 import { editor } from './state';
+import { drawOverlays } from './overlays';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -18,6 +19,10 @@ export function startFrameLoop(): void {
   const frame = (): void => {
     if (editor.clock && editor.director && editor.ctx && editor.edl) {
       const us = editor.clock.tick(performance.now());
+      // Clear first: overlays composite over the frame, and with no video
+      // playing the canvas would otherwise accumulate every drawn frame.
+      editor.ctx.fillStyle = '#000';
+      editor.ctx.fillRect(0, 0, editor.ctx.canvas.width, editor.ctx.canvas.height);
       const rects = paintRects(editor.edl, 640, 360);
       for (const player of editor.director.tick(us)) {
         const laneIndex = player.segment.lane.kind === 'video' ? player.segment.lane.index : -1;
@@ -25,6 +30,7 @@ export function startFrameLoop(): void {
           player.paint(editor.ctx, rects[laneIndex]!, fadeAlpha(player.segment, us) * crossfadeAlpha(player.segment, us));
         }
       }
+      drawOverlays(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
       $('pos').textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
       const playhead = document.getElementById('playhead');
       if (playhead) {

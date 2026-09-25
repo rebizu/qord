@@ -2,6 +2,7 @@
 // (additive over v2), active-at selection, layout math, and label
 // truncation — all pure, node-tested.
 import {
+  renderPlan,
   validateEdl,
   overlaysActiveAt,
   overlayLayout,
@@ -81,6 +82,19 @@ function main(): number {
   check(truncateLabel('exactly-10', 10) === 'exactly-10', 'exact fit untouched');
   const cut = truncateLabel('a-very-long-source-label', 10);
   check(cut.length === 10 && cut.endsWith('…'), `over-long label truncates with an ellipsis (${cut})`);
+
+  // --- renderPlan carries active overlays in z-order and extends duration
+  const lateOv: EditDecisions = {
+    lanes: { video: 1, audio: 0 },
+    segments: [],
+    overlays: [{ text: 'late', startUs: 2_000_000, endUs: 2_500_000 }],
+  };
+  const plan = renderPlan(lateOv, 30);
+  check(plan.length === 75, `plan extends to cover the overlay end (got ${plan.length})`);
+  check((plan[0]!.overlays ?? []).length === 0, 'no overlay on early frames');
+  check((plan[70]!.overlays ?? []).length === 1 && plan[70]!.overlays![0]!.text === 'late',
+    'overlay active on frames inside its range');
+  check((plan[74]!.overlays ?? []).length === 1, 'overlay active up to (not incl.) endUs');
 
   console.log(failures === 0 ? 'OVERLAY TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;

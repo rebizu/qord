@@ -902,7 +902,7 @@
         sourceUs: segment.fromUs + (us - segment.startUs),
         alpha: layerAlpha(segment, us)
       }));
-      frames.push({ us, layers });
+      frames.push({ us, layers, overlays: overlaysActiveAt(edl, us) });
     }
     return frames;
   }
@@ -922,10 +922,11 @@
     return alpha;
   }
   function maxEndUs(edl) {
-    return edl.segments.reduce(
+    const segmentEnd = edl.segments.reduce(
       (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
       0
     );
+    return (edl.overlays ?? []).reduce((max, ov) => Math.max(max, ov.endUs), segmentEnd);
   }
   var QOV_END_MARKER = new Uint8Array([
     255,
@@ -939,6 +940,80 @@
     0,
     0
   ]);
+
+  // packages/editor/src/overlays.ts
+  function isFiniteNonNegative(n) {
+    return typeof n === "number" && Number.isFinite(n) && n >= 0;
+  }
+  var OVERLAY_DEFAULTS = {
+    x: 0.5,
+    y: 0.9,
+    fontSize: 24,
+    color: "#ffffff",
+    align: "center",
+    rotation: 0,
+    fontFamily: "sans-serif"
+  };
+  var ALIGNS = ["left", "center", "right"];
+  function validateOverlays(value) {
+    const problems = [];
+    if (!Array.isArray(value)) return ["overlays is not an array"];
+    const overlays = value;
+    for (const ov of overlays) {
+      if (!ov || typeof ov !== "object") {
+        problems.push("overlay is not an object");
+        continue;
+      }
+      if (typeof ov.text !== "string" || ov.text.trim().length === 0) {
+        problems.push("overlay text must be a non-empty string");
+        continue;
+      }
+      if (!isFiniteNonNegative(ov.startUs) || !isFiniteNonNegative(ov.endUs) || ov.startUs >= ov.endUs) {
+        problems.push(`overlay range invalid for '${ov.text.slice(0, 20)}'`);
+        continue;
+      }
+      for (const field of ["x", "y"]) {
+        const v = ov[field];
+        if (v !== void 0 && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1)) {
+          problems.push(`overlay ${field} must be a fraction in [0,1]`);
+        }
+      }
+      if (ov.fontSize !== void 0 && !(typeof ov.fontSize === "number" && Number.isFinite(ov.fontSize) && ov.fontSize > 0)) {
+        problems.push("overlay fontSize must be a positive number");
+      }
+      if (ov.color !== void 0 && typeof ov.color !== "string") {
+        problems.push("overlay color must be a string");
+      }
+      if (ov.align !== void 0 && !ALIGNS.includes(ov.align)) {
+        problems.push(`overlay align must be one of ${ALIGNS.join("/")}`);
+      }
+      if (ov.rotation !== void 0 && !(typeof ov.rotation === "number" && Number.isFinite(ov.rotation))) {
+        problems.push("overlay rotation must be a finite number");
+      }
+      if (ov.fontFamily !== void 0 && typeof ov.fontFamily !== "string") {
+        problems.push("overlay fontFamily must be a string");
+      }
+    }
+    return problems;
+  }
+  function overlaysActiveAt(edl, us) {
+    return (edl.overlays ?? []).filter((ov) => us >= ov.startUs && us < ov.endUs);
+  }
+  var REF_HEIGHT = 360;
+  function overlayLayout(overlay, width, height, us) {
+    if (us < overlay.startUs || us >= overlay.endUs) return null;
+    const scale = height / REF_HEIGHT;
+    return {
+      text: overlay.text,
+      x: (overlay.x ?? OVERLAY_DEFAULTS.x) * width,
+      y: (overlay.y ?? OVERLAY_DEFAULTS.y) * height,
+      fontPx: (overlay.fontSize ?? OVERLAY_DEFAULTS.fontSize) * scale,
+      color: overlay.color ?? OVERLAY_DEFAULTS.color,
+      align: overlay.align ?? OVERLAY_DEFAULTS.align,
+      rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
+      fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
+    };
+  }
 
   // packages/editor/src/index.ts
   function crossfadeAlpha(seg, us) {
@@ -963,7 +1038,7 @@
   function sourceKey(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
   }
-  function isFiniteNonNegative(n) {
+  function isFiniteNonNegative2(n) {
     return typeof n === "number" && Number.isFinite(n) && n >= 0;
   }
   function validateEdl(value, sourceDurationsUs) {
@@ -1004,7 +1079,7 @@
         problems.push("clip share id invalid");
         continue;
       }
-      if (!isFiniteNonNegative(seg.fromUs) || !isFiniteNonNegative(seg.toUs) || !isFiniteNonNegative(seg.startUs)) {
+      if (!isFiniteNonNegative2(seg.fromUs) || !isFiniteNonNegative2(seg.toUs) || !isFiniteNonNegative2(seg.startUs)) {
         problems.push("segment times must be non-negative finite numbers");
         continue;
       }
@@ -1015,7 +1090,7 @@
       const span = seg.toUs - seg.fromUs;
       for (const [field, value2] of [["fadeInUs", seg.fadeInUs], ["fadeOutUs", seg.fadeOutUs]]) {
         if (value2 === void 0) continue;
-        if (!isFiniteNonNegative(value2) || value2 > span) {
+        if (!isFiniteNonNegative2(value2) || value2 > span) {
           problems.push(`${field} must be within the segment span`);
         } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
           problems.push("fadeIn + fadeOut exceed the segment span");
@@ -1034,7 +1109,7 @@
           overlapUs = Math.max(overlapUs, otherEnd - seg.startUs);
         }
       }
-      const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative(seg.transition.us) ? seg.transition.us : 0;
+      const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative2(seg.transition.us) ? seg.transition.us : 0;
       if (seg.transition !== void 0 && (seg.transition.kind !== "crossfade" || declared <= 0)) {
         problems.push("unknown transition kind");
       }
@@ -1045,6 +1120,9 @@
         problems.push("crossfade longer than the incoming segment");
       }
       occupied.set(laneKey, [...occupied.get(laneKey) ?? [], seg]);
+    }
+    if (edl.overlays !== void 0) {
+      problems.push(...validateOverlays(edl.overlays));
     }
     return problems;
   }
@@ -5202,8 +5280,164 @@
     commitHistory();
   });
 
-  // tools/editor/preview.ts
+  // tools/editor/overlays.ts
   var $2 = (id) => {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`missing #${id}`);
+    return el;
+  };
+  function drawOverlays(ctx, width, height, us) {
+    const overlays = editor.edl?.overlays ?? [];
+    for (const ov of overlays) {
+      const lay = overlayLayout(ov, width, height, us);
+      if (lay === null) continue;
+      drawOne(ctx, lay);
+    }
+  }
+  function drawOne(ctx, lay) {
+    ctx.save();
+    ctx.translate(lay.x, lay.y);
+    if (lay.rotation !== 0) ctx.rotate(lay.rotation * Math.PI / 180);
+    ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
+    ctx.textAlign = lay.align;
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = lay.color;
+    ctx.fillText(lay.text, 0, 0);
+    ctx.restore();
+  }
+  function wireOverlayUI() {
+    if (document.getElementById("btn-overlay")) return;
+    const btn = document.createElement("button");
+    btn.id = "btn-overlay";
+    btn.textContent = "text";
+    btn.title = "add a text overlay at the playhead";
+    const split = document.getElementById("btn-split");
+    split?.before(btn);
+    const panel = document.createElement("div");
+    panel.id = "overlay-panel";
+    panel.className = "overlay-panel";
+    panel.hidden = true;
+    panel.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:20;background:#16181d;border:1px solid #2a2e37;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-width:640px;color:#e8e8e8;font-family:inherit;font-size:13px;";
+    document.body.appendChild(panel);
+    btn.onclick = () => {
+      panel.hidden = !panel.hidden;
+      renderPanel();
+    };
+  }
+  function defaultOverlay() {
+    const startUs = Math.round(editor.clock?.position ?? 0);
+    return { text: "text", startUs, endUs: startUs + 3e6 };
+  }
+  function renderPanel() {
+    const panel = $2("overlay-panel");
+    const overlays = editor.edl?.overlays ?? [];
+    panel.textContent = "";
+    const title = document.createElement("strong");
+    title.textContent = "text overlays";
+    panel.appendChild(title);
+    const add = document.createElement("button");
+    add.textContent = "+ add";
+    add.onclick = () => {
+      if (!editor.edl) return;
+      editor.edl.overlays = [...editor.edl.overlays ?? [], defaultOverlay()];
+      editor.commit();
+      renderPanel();
+    };
+    panel.appendChild(add);
+    overlays.forEach((ov, i) => {
+      const row = document.createElement("div");
+      row.className = "overlay-row";
+      const label = document.createElement("input");
+      label.type = "text";
+      label.value = ov.text;
+      label.title = "overlay text";
+      label.onchange = () => {
+        ov.text = label.value || "text";
+        editor.commit();
+      };
+      const remove = document.createElement("button");
+      remove.textContent = "\xD7";
+      remove.title = "remove overlay";
+      remove.onclick = () => {
+        editor.edl?.overlays?.splice(i, 1);
+        editor.commit();
+        renderPanel();
+      };
+      row.append(label, remove);
+      panel.appendChild(row);
+      const grid = document.createElement("div");
+      grid.className = "overlay-grid";
+      const num = (name, value, step, apply) => {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = step;
+        input.value = String(value);
+        input.title = name;
+        input.onchange = () => {
+          const v = Number(input.value);
+          if (Number.isFinite(v)) {
+            apply(v);
+            editor.commit();
+          }
+        };
+        grid.append(input);
+        return input;
+      };
+      num("start s", ov.startUs / 1e6, "0.1", (v) => {
+        ov.startUs = Math.max(0, Math.round(v * 1e6));
+      });
+      num("end s", ov.endUs / 1e6, "0.1", (v) => {
+        ov.endUs = Math.max(ov.startUs + 1e3, Math.round(v * 1e6));
+      });
+      num("x", ov.x ?? 0.5, "0.05", (v) => {
+        ov.x = clamp012(v);
+      });
+      num("y", ov.y ?? 0.9, "0.05", (v) => {
+        ov.y = clamp012(v);
+      });
+      num("size", ov.fontSize ?? 24, "1", (v) => {
+        ov.fontSize = Math.max(1, v);
+      });
+      num("rot", ov.rotation ?? 0, "1", (v) => {
+        ov.rotation = v;
+      });
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = toHex(ov.color ?? "#ffffff");
+      color.onchange = () => {
+        ov.color = color.value;
+        editor.commit();
+      };
+      grid.appendChild(color);
+      const align = document.createElement("select");
+      for (const a of ["left", "center", "right"]) {
+        const opt = document.createElement("option");
+        opt.value = a;
+        opt.textContent = a;
+        align.appendChild(opt);
+      }
+      align.value = ov.align ?? "center";
+      align.onchange = () => {
+        ov.align = align.value;
+        editor.commit();
+      };
+      grid.appendChild(align);
+      panel.appendChild(grid);
+    });
+  }
+  function clamp012(n) {
+    return Math.max(0, Math.min(1, n));
+  }
+  function toHex(color) {
+    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+    if (/^#[0-9a-f]{3}$/i.test(color)) {
+      return `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`;
+    }
+    return "#ffffff";
+  }
+
+  // tools/editor/preview.ts
+  var $3 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
@@ -5212,6 +5446,8 @@
     const frame = () => {
       if (editor.clock && editor.director && editor.ctx && editor.edl) {
         const us = editor.clock.tick(performance.now());
+        editor.ctx.fillStyle = "#000";
+        editor.ctx.fillRect(0, 0, editor.ctx.canvas.width, editor.ctx.canvas.height);
         const rects = paintRects(editor.edl, 640, 360);
         for (const player of editor.director.tick(us)) {
           const laneIndex = player.segment.lane.kind === "video" ? player.segment.lane.index : -1;
@@ -5219,7 +5455,8 @@
             player.paint(editor.ctx, rects[laneIndex], fadeAlpha(player.segment, us) * crossfadeAlpha(player.segment, us));
           }
         }
-        $2("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
+        drawOverlays(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
+        $3("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
         const playhead = document.getElementById("playhead");
         if (playhead) {
           playhead.style.left = `${us / Math.max(1, editor.clock.duration) * 100}%`;
@@ -5236,13 +5473,13 @@
   }
 
   // tools/editor/export.ts
-  var $3 = (id) => {
+  var $4 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
   function status(text) {
-    $3("status").textContent = text;
+    $4("status").textContent = text;
   }
   function editIdVal() {
     return Number(window.location.pathname.split("/")[2]);
@@ -5319,6 +5556,7 @@
             cctx.globalAlpha = 1;
           }
         }
+        drawOverlays(cctx, width, height, frame.us);
         const pixels = cctx.getImageData(0, 0, width, height).data;
         const px = new Uint8ClampedArray(pixels);
         if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);
@@ -5383,13 +5621,13 @@
   }
 
   // tools/editor/page.ts
-  var $4 = (id) => {
+  var $5 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
   function status2(text) {
-    $4("status").textContent = text;
+    $5("status").textContent = text;
   }
   function undo() {
     if (!editor.history || !editor.edl) return;
@@ -5417,7 +5655,7 @@
     if (!response.ok) throw new Error(`edit load failed: HTTP ${response.status}`);
     const edit = await response.json();
     const edl = JSON.parse(edit.edl);
-    $4("edit-title").textContent = `${edit.title} \xB7 ${edit.room}`;
+    $5("edit-title").textContent = `${edit.title} \xB7 ${edit.room}`;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const connection = new SfuConnection({ url: `${proto}://${location.host}/ws`, room: edit.room, name: "", token });
     await connection.connect();
@@ -5445,7 +5683,7 @@
     };
     clampToProbed();
     const clock = new EditPlaybackClock(edl);
-    const stage = $4("stage");
+    const stage = $5("stage");
     const ctx = stage.getContext("2d");
     const audioCtx = new AudioContext({ sampleRate: 48e3 });
     const audioBus = audioCtx.createGain();
@@ -5461,6 +5699,7 @@
     });
     renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
     wireTransport();
+    wireOverlayUI();
     wireSave(edl, token, editId);
     status2("probing sources\u2026");
     for (const row of recordings.rows()) {
@@ -5503,7 +5742,7 @@
     status2(catalog.length === 0 ? "no completed sources in this room yet" : "ready");
   }
   function renderSources(catalog) {
-    const list = $4("source-list");
+    const list = $5("source-list");
     list.textContent = "";
     if (catalog.length === 0) {
       const li = document.createElement("li");
@@ -5564,23 +5803,23 @@
   editor.commit = commitHistory;
   function wireTransport() {
     startFrameLoop();
-    $4("btn-play").onclick = () => {
+    $5("btn-play").onclick = () => {
       void editor.audioCtx?.resume();
       editor.clock?.play();
     };
-    $4("btn-stop").onclick = () => {
+    $5("btn-stop").onclick = () => {
       editor.clock?.pause();
       editor.clock?.seek(editor.clock.position);
     };
-    $4("btn-split").onclick = () => splitSelected();
-    $4("btn-delete").onclick = () => deleteSelected();
-    const snapBtn = $4("btn-snap");
+    $5("btn-split").onclick = () => splitSelected();
+    $5("btn-delete").onclick = () => deleteSelected();
+    const snapBtn = $5("btn-snap");
     snapBtn.onclick = () => {
       editor.snapEnabled = !editor.snapEnabled;
       snapBtn.classList.toggle("active", editor.snapEnabled);
     };
     syncToolButtons(editor.clock);
-    const timelineEl = $4("timeline");
+    const timelineEl = $5("timeline");
     const scrubTo = (ev) => {
       if (!editor.clock || !editor.tracksInner) return;
       const rect = editor.tracksInner.getBoundingClientRect();
@@ -5689,16 +5928,16 @@
       editor.selected.transition = us > 0 ? { kind: "crossfade", us } : void 0;
     });
     const inspectorTick = setInterval(populate, 250);
-    $4("btn-undo").onclick = () => undo();
-    $4("btn-redo").onclick = () => redo();
-    $4("btn-zoom-in").onclick = () => setZoom(editor.zoomIndex + 1);
-    $4("btn-zoom-out").onclick = () => setZoom(editor.zoomIndex - 1);
-    $4("btn-zoom-fit").onclick = () => setZoom(0);
+    $5("btn-undo").onclick = () => undo();
+    $5("btn-redo").onclick = () => redo();
+    $5("btn-zoom-in").onclick = () => setZoom(editor.zoomIndex + 1);
+    $5("btn-zoom-out").onclick = () => setZoom(editor.zoomIndex - 1);
+    $5("btn-zoom-fit").onclick = () => setZoom(0);
     syncHistoryButtons();
-    $4("btn-export").onclick = () => void runExport();
+    $5("btn-export").onclick = () => void runExport();
   }
   function wireSave(edl, token, editId) {
-    $4("btn-save").onclick = async () => {
+    $5("btn-save").onclick = async () => {
       status2("saving\u2026");
       try {
         const res = await fetch(`/edits/${editId}?token=${encodeURIComponent(token)}`, {

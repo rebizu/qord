@@ -29,6 +29,7 @@ import { SegmentVideoPlayer, SegmentAudioPlayer } from './players';
 import { renderTimeline, setZoom, splitSelected, deleteSelected, syncToolButtons } from './timeline';
 import { startFrameLoop } from './preview';
 import { runExport } from './export';
+import { wireOverlayUI } from './overlays';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -123,6 +124,7 @@ async function main(): Promise<void> {
   // usable; sources and the refreshed timeline land when probes finish.
   renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
   wireTransport();
+  wireOverlayUI();
   wireSave(edl, token, editId);
 
   status('probing sources…');

@@ -1,0 +1,172 @@
+/**
+ * Editor text overlays (editor-polish_20260925 phase 3): the ONE overlay
+ * draw path (preview frame loop AND export compositing both call
+ * drawOverlays → overlayLayout for identical output) plus the form UI to
+ * add/edit/remove overlays.
+ */
+import { overlayLayout, type OverlayLayout } from '@qord/editor';
+import { editor, commitHistory } from './state';
+
+const $ = (id: string): HTMLElement => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing #${id}`);
+  return el;
+};
+
+/** Draws every active overlay at `us` over the composite. Shared by the
+ * preview frame loop and the export renderer — one path, identical output. */
+export function drawOverlays(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  width: number,
+  height: number,
+  us: number,
+): void {
+  const overlays = editor.edl?.overlays ?? [];
+  for (const ov of overlays) {
+    const lay = overlayLayout(ov, width, height, us);
+    if (lay === null) continue;
+    drawOne(ctx, lay);
+  }
+}
+
+function drawOne(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, lay: OverlayLayout): void {
+  ctx.save();
+  ctx.translate(lay.x, lay.y);
+  if (lay.rotation !== 0) ctx.rotate((lay.rotation * Math.PI) / 180);
+  ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
+  ctx.textAlign = lay.align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = lay.color;
+  ctx.fillText(lay.text, 0, 0);
+  ctx.restore();
+}
+
+/** Injects the "text" toolbar button + overlay editor panel. Idempotent. */
+export function wireOverlayUI(): void {
+  if (document.getElementById('btn-overlay')) return;
+  const btn = document.createElement('button');
+  btn.id = 'btn-overlay';
+  btn.textContent = 'text';
+  btn.title = 'add a text overlay at the playhead';
+  const split = document.getElementById('btn-split');
+  split?.before(btn);
+
+  const panel = document.createElement('div');
+  panel.id = 'overlay-panel';
+  panel.className = 'overlay-panel';
+  panel.hidden = true;
+  // The static shell has no stylesheet entry for the panel — pin it so it
+  // floats over the media rail instead of pushing the timeline down.
+  panel.style.cssText =
+    'position:fixed;left:8px;bottom:8px;z-index:20;background:#16181d;' +
+    'border:1px solid #2a2e37;border-radius:8px;padding:8px;display:flex;' +
+    'flex-direction:column;gap:6px;max-width:640px;color:#e8e8e8;' +
+    "font-family:inherit;font-size:13px;";
+  document.body.appendChild(panel);
+  btn.onclick = () => {
+    panel.hidden = !panel.hidden;
+    renderPanel();
+  };
+}
+
+function defaultOverlay(): { text: string; startUs: number; endUs: number } {
+  const startUs = Math.round(editor.clock?.position ?? 0);
+  return { text: 'text', startUs, endUs: startUs + 3_000_000 };
+}
+
+function renderPanel(): void {
+  const panel = $('overlay-panel') as HTMLElement;
+  const overlays = editor.edl?.overlays ?? [];
+  panel.textContent = '';
+  const title = document.createElement('strong');
+  title.textContent = 'text overlays';
+  panel.appendChild(title);
+
+  const add = document.createElement('button');
+  add.textContent = '+ add';
+  add.onclick = () => {
+    if (!editor.edl) return;
+    editor.edl.overlays = [...(editor.edl.overlays ?? []), defaultOverlay()];
+    editor.commit();
+    renderPanel();
+  };
+  panel.appendChild(add);
+
+  overlays.forEach((ov, i) => {
+    const row = document.createElement('div');
+    row.className = 'overlay-row';
+    const label = document.createElement('input');
+    label.type = 'text';
+    label.value = ov.text;
+    label.title = 'overlay text';
+    label.onchange = () => {
+      ov.text = label.value || 'text';
+      editor.commit();
+    };
+    const remove = document.createElement('button');
+    remove.textContent = '×';
+    remove.title = 'remove overlay';
+    remove.onclick = () => {
+      editor.edl?.overlays?.splice(i, 1);
+      editor.commit();
+      renderPanel();
+    };
+    row.append(label, remove);
+    panel.appendChild(row);
+
+    const grid = document.createElement('div');
+    grid.className = 'overlay-grid';
+    const num = (name: string, value: number, step: string, apply: (v: number) => void): HTMLInputElement => {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.step = step;
+      input.value = String(value);
+      input.title = name;
+      input.onchange = () => {
+        const v = Number(input.value);
+        if (Number.isFinite(v)) {
+          apply(v);
+          editor.commit();
+        }
+      };
+      grid.append(input);
+      return input;
+    };
+    num('start s', ov.startUs / 1e6, '0.1', (v) => { ov.startUs = Math.max(0, Math.round(v * 1e6)); });
+    num('end s', ov.endUs / 1e6, '0.1', (v) => { ov.endUs = Math.max(ov.startUs + 1000, Math.round(v * 1e6)); });
+    num('x', ov.x ?? 0.5, '0.05', (v) => { ov.x = clamp01(v); });
+    num('y', ov.y ?? 0.9, '0.05', (v) => { ov.y = clamp01(v); });
+    num('size', ov.fontSize ?? 24, '1', (v) => { ov.fontSize = Math.max(1, v); });
+    num('rot', ov.rotation ?? 0, '1', (v) => { ov.rotation = v; });
+
+    const color = document.createElement('input');
+    color.type = 'color';
+    color.value = toHex(ov.color ?? '#ffffff');
+    color.onchange = () => { ov.color = color.value; editor.commit(); };
+    grid.appendChild(color);
+
+    const align = document.createElement('select');
+    for (const a of ['left', 'center', 'right']) {
+      const opt = document.createElement('option');
+      opt.value = a;
+      opt.textContent = a;
+      align.appendChild(opt);
+    }
+    align.value = ov.align ?? 'center';
+    align.onchange = () => { ov.align = align.value as 'left' | 'center' | 'right'; editor.commit(); };
+    grid.appendChild(align);
+    panel.appendChild(grid);
+  });
+}
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+function toHex(color: string): string {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+  if (/^#[0-9a-f]{3}$/i.test(color)) {
+    return `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`;
+  }
+  return '#ffffff';
+}

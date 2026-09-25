@@ -12,7 +12,7 @@ function renderPlan(edl2, fps) {
       sourceUs: segment.fromUs + (us - segment.startUs),
       alpha: layerAlpha(segment, us)
     }));
-    frames.push({ us, layers });
+    frames.push({ us, layers, overlays: overlaysActiveAt(edl2, us) });
   }
   return frames;
 }
@@ -32,10 +32,11 @@ function layerAlpha(seg, us) {
   return alpha;
 }
 function maxEndUs(edl2) {
-  return edl2.segments.reduce(
+  const segmentEnd = edl2.segments.reduce(
     (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
     0
   );
+  return (edl2.overlays ?? []).reduce((max, ov) => Math.max(max, ov.endUs), segmentEnd);
 }
 function audioMixdown(edl2, rate) {
   return edl2.segments.filter((seg) => seg.lane.kind === "audio").map((seg) => ({
@@ -58,6 +59,11 @@ var QOV_END_MARKER = new Uint8Array([
   0,
   0
 ]);
+
+// src/overlays.ts
+function overlaysActiveAt(edl2, us) {
+  return (edl2.overlays ?? []).filter((ov) => us >= ov.startUs && us < ov.endUs);
+}
 
 // src/index.ts
 function segmentsActiveAt(edl2, us) {

@@ -1,6 +1,43 @@
 "use strict";
 
 // src/export.ts
+function renderPlan(edl, fps) {
+  const durationUs = maxEndUs(edl);
+  const frameCount = Math.max(0, Math.ceil(durationUs / 1e6 * fps));
+  const frames = [];
+  for (let i = 0; i < frameCount; i++) {
+    const us = Math.round(i * 1e6 / fps);
+    const layers = segmentsActiveAt(edl, us).filter((seg) => seg.lane.kind === "video").slice().sort((a, b) => a.lane.index - b.lane.index).map((segment) => ({
+      segment,
+      sourceUs: segment.fromUs + (us - segment.startUs),
+      alpha: layerAlpha(segment, us)
+    }));
+    frames.push({ us, layers, overlays: overlaysActiveAt(edl, us) });
+  }
+  return frames;
+}
+function layerAlpha(seg, us) {
+  let alpha = 1;
+  const span = seg.toUs - seg.fromUs;
+  const rel = us - seg.startUs;
+  if (seg.fadeInUs !== void 0 && seg.fadeInUs > 0) {
+    alpha *= Math.max(0, Math.min(1, rel / seg.fadeInUs));
+  }
+  if (seg.fadeOutUs !== void 0 && seg.fadeOutUs > 0) {
+    alpha *= Math.max(0, Math.min(1, (span - rel) / seg.fadeOutUs));
+  }
+  if (seg.transition?.kind === "crossfade" && seg.transition.us > 0) {
+    alpha *= Math.max(0, Math.min(1, (us - seg.startUs) / seg.transition.us));
+  }
+  return alpha;
+}
+function maxEndUs(edl) {
+  const segmentEnd = edl.segments.reduce(
+    (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
+    0
+  );
+  return (edl.overlays ?? []).reduce((max, ov) => Math.max(max, ov.endUs), segmentEnd);
+}
 var QOV_END_MARKER = new Uint8Array([
   255,
   0,
@@ -185,6 +222,19 @@ function validateEdl(value, sourceDurationsUs) {
   }
   return problems;
 }
+function segmentsActiveAt(edl, us) {
+  return edl.segments.filter((seg) => {
+    let endUs = seg.startUs + (seg.toUs - seg.fromUs);
+    for (const follower of edl.segments) {
+      if (follower === seg || follower.lane.kind !== seg.lane.kind || follower.lane.index !== seg.lane.index) continue;
+      if (follower.transition?.kind !== "crossfade") continue;
+      const followerOverlap = follower.startUs < endUs ? endUs - follower.startUs : 0;
+      if (followerOverlap <= 0 || followerOverlap > follower.transition.us) continue;
+      endUs = Math.max(endUs, follower.startUs + follower.transition.us);
+    }
+    return us >= seg.startUs && us < endUs;
+  });
+}
 
 // test/overlays.test.ts
 var failures = 0;
@@ -247,6 +297,19 @@ function main() {
   check(truncateLabel("exactly-10", 10) === "exactly-10", "exact fit untouched");
   const cut = truncateLabel("a-very-long-source-label", 10);
   check(cut.length === 10 && cut.endsWith("\u2026"), `over-long label truncates with an ellipsis (${cut})`);
+  const lateOv = {
+    lanes: { video: 1, audio: 0 },
+    segments: [],
+    overlays: [{ text: "late", startUs: 2e6, endUs: 25e5 }]
+  };
+  const plan = renderPlan(lateOv, 30);
+  check(plan.length === 75, `plan extends to cover the overlay end (got ${plan.length})`);
+  check((plan[0].overlays ?? []).length === 0, "no overlay on early frames");
+  check(
+    (plan[70].overlays ?? []).length === 1 && plan[70].overlays[0].text === "late",
+    "overlay active on frames inside its range"
+  );
+  check((plan[74].overlays ?? []).length === 1, "overlay active up to (not incl.) endUs");
   console.log(failures === 0 ? "OVERLAY TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }
