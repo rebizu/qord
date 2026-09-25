@@ -55,6 +55,14 @@ qord/
   tools/              # loss simulator, load generator, TS selftests
 ```
 
+## Standing code requirements
+
+- **Readability + modularization** (owner directive 2026-09-25): features
+  are implemented in their own focused modules; monolithic files are split
+  by concern BEFORE feature work lands in them (see
+  `code_styleguides/general.md` — enforced by review as a style
+  violation). Triggered by `tools/editor/page.ts` (~1.2k lines).
+
 ## Carried from qov-sp (upstream)
 
 - TypeScript: ES2020 target, strict, `moduleResolution: bundler` (per qov-sp

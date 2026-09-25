@@ -1,0 +1,62 @@
+# Plan: Editor Polish — Waveforms, Thumbnails, Text Overlays, Preview QoL
+
+Track: editor-polish_20260925 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+Owner directive (see spec NFR-1): the page monolith is split FIRST — every
+later phase lands features in their own module, never in a growing page.ts.
+
+## Phase 1: Modularize the editor page (refactor, no behavior change)
+
+- [ ] Task: Split `tools/editor/page.ts` into `tools/editor/` modules —
+      `state.ts` (EDL + selection + undo/redo wiring), `timeline.ts`
+      (ruler/lanes/segments/interaction), `preview.ts` (stage render loop),
+      `sources.ts` (catalog + probe/decode cache) — page.ts becomes a thin
+      composition shell; bundle rebuild + live page smoke test identical
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: EDL v3 overlays — core (TDD, node-tested)
+
+- [ ] Task: Write failing tests in `@qord/editor`: v3 validation (overlays
+      array: non-empty text, 0–1 fractions, z-order, v2 EDLs without
+      overlays still valid), overlay layout math (position fractions →
+      pixels, rotation, alignment anchors), label truncation math
+- [ ] Task: Implement v3 schema + validation + `overlayLayout` +
+      `truncateLabel` helpers — tests green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Overlays — preview + export (TDD)
+
+- [ ] Task: Write failing tests: renderPlan grows overlay layers for
+      playhead-covered overlays in array z-order; preview/export share the
+      same draw path (export determinism); EDL size guard still ≤ 64 KiB
+- [ ] Task: Implement export overlay compositing (`@qord/editor/export`) +
+      `tools/editor/overlays.ts` (form UI + preview canvas draw) — tests
+      green; live check: overlay visible in preview and in exported .qov
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Waveforms + filmstrip thumbnails
+
+- [ ] Task: Write failing tests: peak bucketization (bucket count, min/max
+      peaks, cache key = segment+width+zoom, invalidation on trim/zoom)
+- [ ] Task: Implement `@qord/editor` peak math + `tools/editor/waveforms.ts`
+      (draw from decoded AudioBuffers under trim bounds, debounced
+      regeneration) — tests green
+- [ ] Task: Implement `tools/editor/thumbnails.ts`: per-segment filmstrip,
+      N frames across the trim, LRU cache keyed (source, sourceUs, size),
+      serialized decode per source, skip-while-in-flight; zoom/trim
+      invalidation
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 5: Preview QoL + battery
+
+- [ ] Task: Implement `tools/editor/labels.ts` + `meters.ts` (segment
+      labels, playback RMS meters) + selection affordances (outline +
+      toolbar duration readout) — node tests for label/meter math where
+      pure
+- [ ] Task: Full battery: `pnpm -r build`, all package tests,
+      `npm run selftest`, `dotnet test server/Qord.slnx`; golden untouched;
+      /edits API unchanged; live visual pass checklist for the owner
+      (waveforms/thumbnails/overlays/QoL in the real page)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
