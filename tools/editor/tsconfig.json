@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "baseUrl": "../..",
+    "paths": {
+      "@qord/editor": [
+        "packages/editor/src/index.ts"
+      ],
+      "@qord/protocol": [
+        "packages/protocol/src/index.ts"
+      ],
+      "@qord/qov": [
+        "packages/qov/src/index.ts"
+      ],
+      "@qord/bot-media": [
+        "packages/bot-media/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "./*.ts"
+  ]
+}

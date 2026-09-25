@@ -17,8 +17,9 @@ export interface SegmentPlayer {
   /** Advances internal decode/scheduling to the timeline position `us`
    * (called on activation with the entry position, and on seeks). */
   seek(us: number): void;
-  /** Video only: paint the current frame into the composite canvas. */
-  paint(ctx: CanvasRenderingContext2D, rect: PaintRect): void;
+  /** Video only: paint the current frame into the composite canvas at the
+   * given blend alpha (fades × crossfades). */
+  paint(ctx: CanvasRenderingContext2D, rect: PaintRect, alpha?: number): void;
   dispose(): void;
 }
 
