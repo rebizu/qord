@@ -92,3 +92,12 @@ bot-media ×3, voice ×2, qov selftest, clip-player); dotnet 230/230;
 npm run selftest GREEN; golden transcript diff empty. Commit 4e4728e.
 -->
 
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 768156d
+  - High (bot-core): QordBot.close() resolved play via stop() + play()
+    guards post-await sends — close-during-play deadlock with regression
+    test (pump.test.ts)
+  - Low (file-playback): Mp3FileSource dead premature-EOS branch removed;
+    ProbeSource probed-flag sentinel; bots README token-hygiene note
+  - Live gate re-run GREEN after fixes (44.1k stereo wav, rms 0.431)

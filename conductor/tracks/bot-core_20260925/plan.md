@@ -74,3 +74,12 @@ pending await and drains the event loop. Commit 0b8f2f6.
   lines; dotnet 230/230; selftest GREEN; golden diff empty. Owner-requested
   memory: bot development documentation saved (bot-development-docs.md).
 -->
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 768156d
+  - High (bot-core): QordBot.close() resolved play via stop() + play()
+    guards post-await sends — close-during-play deadlock with regression
+    test (pump.test.ts)
+  - Low (file-playback): Mp3FileSource dead premature-EOS branch removed;
+    ProbeSource probed-flag sentinel; bots README token-hygiene note
+  - Live gate re-run GREEN after fixes (44.1k stereo wav, rms 0.431)
