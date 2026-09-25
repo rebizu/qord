@@ -39,9 +39,9 @@ gap is found.
 -->
 
 
-## Phase 2: Gate battery vs container
+## Phase 2: Gate battery vs container [checkpoint: phase2]
 
-- [ ] Task: Run the gate battery against the containerized server
+- [x] Task: Run the gate battery against the containerized server
       (localhost:8080), each tool exiting 0: `tools/gate/m4_record.ts`,
       `tools/gate/vod_live.ts`, `tools/gate/search_live.ts`,
       `tools/gate/perms_live.ts`, `tools/gate/sessions_live.ts`
@@ -49,11 +49,41 @@ gap is found.
       `tools/gate/m4_crash.ts` (SIGKILL → container restart →
       RecoverOrphans heal), bot envelope gate
       (`tools/bots/example.ts --gate`)
-- [ ] Task: Triage + fix anything the battery exposes — each fix is its own
+- [x] Task: Triage + fix anything the battery exposes — each fix is its own
       conventional commit with the failing gate as red/green evidence
       (wire changes, if any, golden fixture both sides in one commit);
       re-run the failed gate to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 2): every gate fresh-data against the
+  container, RECORDING_MAX_CONCURRENT=3:
+  - m4_record: 19/19 checks, M4 GATE GREEN
+  - sessions_live: 19/19, SESSIONS GATE GREEN (3 tracks, mid-session
+    auto-attach, all decodable)
+  - vod_live: live-tail growth observed; publisher SIGKILL → RECORDING
+    auto-finalized (END chunk FF 00×9 verified on served bytes)
+  - search: scripted probe — hits in both rooms, per-room isolation
+    (general zebra count=0), SEARCH_PROBE_OK
+  - bot gate: BOT GATE GREEN (39 envelopes bot→SFU→subscriber) AFTER the
+    handshake fix below
+  - perms_live with scripted owner companion: gate → "ERR not allowed
+    here" → promote → OK
+  - m4_crash: container SIGKILL mid-recording → restart → RecoverOrphans →
+    CRASH-RECOVERY VERIFY GREEN (60 frames decode)
+  Driver-side notes (no product defect): sessions_live defaults to port
+  8093 — needs QORD_WS=ws://127.0.0.1:8080/ws; search_live is a mint
+  helper for a browser pass (SEARCH exercised by probe); perms/vod are
+  browser-paired drivers (owner side scripted here).
+  FIX 1 (product): SfuConnection handshake consumed room broadcasts relayed
+  mid-handshake — a live publisher's PUBLISHED line satisfied the AUTH
+  wait ("AUTH refused: published"). TDD: connection.test.ts red → green;
+  protocol suite + selftest + dotnet 230/230 + pnpm -r build green.
+  Commit e2056f0.
+  FIX 2 (build): packages/editor test/export.test.ts accessed .id on the
+  EditSourceRef union without narrowing — pnpm -r build RED at HEAD.
+  Commit 865add1.
+-->
+
 
 ## Phase 3: deploy/ + README refresh + owner checklist
 
