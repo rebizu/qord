@@ -45,6 +45,8 @@ From handoff §1. The full rationale lives there; this records the choices.
 qord/
   packages/qov/       # extracted from qov-sp src/ (see reuse map)
   packages/protocol/  # client-side SFU control layer: text-line verbs, sid framing
+  packages/bot-media/ # bot audio playback: PcmSource contract + native streaming
+                      # WAV reader (bot-file-playback_20260925)
   apps/web/           # Svelte client
   apps/native/        # Electron shell (M3)
   server/             # C# .NET SFU (Qord.Sfu) + Qord.Sfu.Tests
