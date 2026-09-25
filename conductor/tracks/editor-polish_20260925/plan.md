@@ -42,15 +42,24 @@ later phase lands features in their own module, never in a growing page.ts.
   + bundle green. Commit $SHA.
 -->
 
-## Phase 3: Overlays — preview + export (TDD)
+## Phase 3: Overlays — preview + export (TDD) [checkpoint: p3]
 
-- [ ] Task: Write failing tests: renderPlan grows overlay layers for
+- [x] Task: Write failing tests: renderPlan grows overlay layers for
       playhead-covered overlays in array z-order; preview/export share the
       same draw path (export determinism); EDL size guard still ≤ 64 KiB
-- [ ] Task: Implement export overlay compositing (`@qord/editor/export`) +
+- [x] Task: Implement export overlay compositing (`@qord/editor/export`) +
       `tools/editor/overlays.ts` (form UI + preview canvas draw) — tests
       green; live check: overlay visible in preview and in exported .qov
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 3): plan test red->green (per-frame
+  z-order + duration extension). Live: text button + panel through the
+  real UI; 'POLISH v3' drawn on the cleared stage (screenshot); export
+  ran 90 frames and downloaded a 7 kB .qov (overlay extended the render
+  past zero segments). Shared draw path = drawOverlays over
+  overlayLayout in both preview and export. CANVAS LESSON: preview
+  never cleared per frame — overlays accumulated; fixed. Commit 5cea8d5.
+-->
 
 ## Phase 4: Waveforms + filmstrip thumbnails
 
