@@ -1,0 +1,9 @@
+{
+  "trackId": "editor-polish_20260925",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-25",
+  "milestone": "Editor polish: zoom-aware waveforms on audio segments, per-segment filmstrip thumbnails on video segments, EDL v3 rich text overlays (preview + baked into export), preview QoL (segment labels, level meters, selection affordances); page monolith split into focused modules first (standing modularization requirement)",
+  "dependsOn": "editor-tools_20260924 (timeline, undo/redo, zoom, EDL v2 fades), editor-export_20260924 (renderPlan/mixdown export), clip-editor_20260924 (page shell, /edits API, probe decode)",
+  "gate": "editor unit tests green (EDL v3 validation + v2 compat, overlay layout, peak bucketization, label truncation); live page: waveforms + filmstrips follow zoom/trim and survive undo/redo, overlays visible in preview and exported .qov, QoL visible; battery green (build, tests, selftest, dotnet, golden untouched, /edits unchanged)"
+}
