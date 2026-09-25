@@ -1,0 +1,9 @@
+{
+  "trackId": "bot-file-playback_20260925",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-25",
+  "milestone": "Bot audio file playback: @qord/bot-media PcmSource contract, native full-coverage streaming WAV reader (downmix + linear resample to 16 kHz), example bot --file/--source modes, mpg123-decoder as optional dep, official third-party decoder seam with docs, file-mode envelope gate",
+  "dependsOn": "bot-api_20260924 (bot accounts, example bot, envelope gate), m1-voice_20260921 (QOA audio path, MULTIRATE 16 kHz)",
+  "gate": "bot-media unit tests green (all WAV variants + resample + malformed errors); example bot --file <wav> --gate exits 0 with file-sourced envelopes; --source dynamic-import hook errors cleanly; optional MP3 recipe verified; pnpm -r build + all package tests + selftest + dotnet green; no wire/server changes"
+}

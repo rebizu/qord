@@ -1,0 +1,54 @@
+# Plan: Bot Audio File Playback — Native WAV + Official Decoder Seam
+
+Track: bot-file-playback_20260925 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+New package `packages/bot-media` follows the @qord/protocol test harness
+pattern (esbuild bundle → node, `check()` style) and joins the workspace test
+lattice via its own `pnpm test` script.
+
+## Phase 1: PcmSource contract + WAV reader core (TDD)
+
+- [ ] Task: Write failing node tests for the `PcmSource` contract and
+      `WavPcmSource` core: 16-bit PCM mono parse, stereo→mono downmix,
+      end-of-stream, malformed-header errors (tiny hand-built WAV buffers)
+- [ ] Task: Implement `packages/bot-media`: package skeleton (tsconfig,
+      package.json with test/build scripts, workspace registration),
+      `PcmSource` interface, `WavPcmSource` for 16-bit PCM (streaming
+      pull-based frames) — tests green in the same stream
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Full WAV coverage + resampler (TDD)
+
+- [ ] Task: Write failing tests: 24-bit and 32-bit int, 32-bit float,
+      WAVE_FORMAT_EXTENSIBLE, multichannel (>2) downmix, 44.1/48 kHz →
+      16 kHz linear resample (tolerance-checked against reference math),
+      truncated-data errors
+- [ ] Task: Implement the remaining decoders + downmix + `LinearResampler`
+      (pure functions, unit-tested); wire into `WavPcmSource` — tests green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Example bot --file / --source + optional MP3
+
+- [ ] Task: Extend `tools/bots/example.ts`: synth source refactored behind
+      the `PcmSource` seam; `--file <wav>` mode streams `WavPcmSource`
+      frames through the existing QOA path; clean UNPUBLISH/BYE at EOS
+- [ ] Task: `--source <module>` dynamic-import hook with a clean error
+      naming `PcmSource`; add `mpg123-decoder` to `optionalDependencies`
+      and register an `mp3:` source recipe (runtime-gated import only);
+      rebuild `example.cjs`
+- [ ] Task: Extend the `--gate` harness to file mode: file-sourced envelope
+      counting exit-0; run live against a container/dev server and record
+      evidence
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Docs + battery
+
+- [ ] Task: "Bringing your own decoder" docs: `PcmSource` invariants,
+      MP3 recipe (optional dep present → works; else clean error),
+      ffmpeg-to-WAV alternative; README/tools pointers
+- [ ] Task: Full battery: `pnpm -r build`, all package tests incl.
+      @qord/bot-media, `npm run selftest`, `dotnet test server/Qord.slnx`;
+      wire fixtures unchanged (assert no golden diff)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
