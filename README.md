@@ -146,13 +146,25 @@ docker compose logs qord        # prints the invite + bootstrap tokens once
 Open `http://<host>:8080`, claim the invite, done — recordings live in
 `deploy/data/recordings` and the database in `deploy/data/qord.db`.
 
+**What's inside** (everything below runs in the single container): text chat
+with per-room FTS5 search; persistent accounts (`name#1234`) claimed via
+invite/bootstrap tokens, plus opt-in Google sign-in; per-channel post/voice
+role gates; N-way voice and 2-rung simulcast video with a survival-mode
+toggle; screen share; admin-gated **recording sessions** (one envelope-only
+file per publisher, synced multi-track playback); browser-cut **clips** with
+public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders
+a timeline to a downloadable `.qov`; synchronized **watch-together** playback;
+and admin-minted **bots** (`bot_` tokens, voice-only, see `tools/bots/`).
+
 **Caps** (compose env, defaults shown):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RECORDING_MAX_CONCURRENT` | `2` | recordings being written at once |
+| `RECORDING_MAX_CONCURRENT` | `2` | recordings being written at once (session tracks count against this) |
 | `RECORDING_MAX_FILE_BYTES` | `1073741824` (1 GiB) | per-recording size cap (finalizes mid-stream) |
 | `RECORDING_RETENTION_DAYS` | `0` (keep forever) | background sweep deletes older completed recordings |
+| `CLIP_MAX_BYTES` | `67108864` (64 MiB) | per-clip upload cap |
+| `CLIP_RETENTION_DAYS` | `0` (keep forever) | background sweep deletes older clips |
 
 **Google sign-in on a public host** needs HTTPS and a preserved Host header:
 point your domain at the box and run the provided

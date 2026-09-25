@@ -18,6 +18,10 @@ services:
       Recording__MaxConcurrent: ${RECORDING_MAX_CONCURRENT:-2}
       Recording__MaxFileBytes: ${RECORDING_MAX_FILE_BYTES:-1073741824}
       Recording__RetentionDays: ${RECORDING_RETENTION_DAYS:-0}
+      # Client-cut clip caps (inline-clips_20260924); defaults shown.
+      # RetentionDays 0 = keep forever. MaxBytes is 64 MiB upstream.
+      Clip__MaxBytes: ${CLIP_MAX_BYTES:-67108864}
+      Clip__RetentionDays: ${CLIP_RETENTION_DAYS:-0}
       # Google sign-in (optional; leaving these unset keeps OIDC off).
       Auth__Oidc__Enabled: ${AUTH_OIDC_ENABLED:-false}
       Auth__Oidc__Issuer: ${AUTH_OIDC_ISSUER:-}

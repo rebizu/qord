@@ -1,0 +1,72 @@
+# qord fresh-eyes self-host checklist (owner-run, < 10 min)
+
+The repeatable M4-gate walkthrough: from a clean `deploy/data` to a working
+instance with two members, voice/video, a recording, a clip and a share link.
+Every step lists the command (or click) and the **expected outcome** — if a
+step doesn't produce it, the gate fails.
+
+Prereqs: Docker + docker compose, a desktop browser, and a second browser
+window (or private window) for the two-member steps.
+
+## Bring-up (~2 min after the first image build)
+
+1. **Start the stack** (from `deploy/`):
+   `docker compose up --build -d`
+   → the first build takes a few minutes; afterwards
+   `docker ps` shows `deploy-qord-1` as `Up … (healthy)` within ~15 s.
+2. **Read the one-time tokens**:
+   `docker compose logs qord | grep -E 'token|bootstrap'`
+   → one `tok_…` room invite and one `boot_…` bootstrap (one-shot) line.
+   Save both. They are printed **once** for a fresh database.
+3. **Open** `http://localhost:8080` → the login screen renders.
+4. **Claim the owner account**: choose *use an invite token*, paste the
+   `boot_…` token, pick a name → you land in `general` as `name#1234` with
+   the **owner** role (the one-shot bootstrap claim creates the owner
+   account and its standing membership).
+5. **Mint a member invite**: invites panel → mint for `general`, 1 use → an
+   `inv_…` token appears.
+
+## Two-member pass (~3 min)
+
+6. **Second window**: open `http://localhost:8080`, claim the `inv_…` token
+   with a different name → both windows show **two members** in the list.
+7. **Chat**: send a message from each window → both see both messages;
+   search (magnifier) finds them.
+8. **Voice**: join the voice channel in both windows → both member tiles
+   show speaking rings when you talk. Allow microphone when asked.
+9. **Video**: turn on the camera in one window → the other shows the tile
+   with the quality HUD; the badge reads `native` (or `160×120` after a
+   rung switch).
+
+## Record → replay → clip → share (~3 min)
+
+10. **Record**: start the camera/mic publisher, then in the recordings panel
+    press **record** on the sid → the panel shows `recording`.
+11. **Stop** after ~10 s → the row finalizes with a size and duration.
+12. **Replay + scrub**: open the recording → the player decodes; scrub the
+    timeline back and forth → picture follows the keyframe index.
+13. **Clip**: mark a range, cut → the clip appears in the panel with the
+    cutting client's duration.
+14. **Share**: open the clip's `/c/<id>` link in a NEW private window (no
+    login) → the public player plays it. Deleting the clip 404s the page.
+15. **Watch together** (optional): from the recordings panel start *watch
+    together* → the stage appears above chat in BOTH windows; play/pause/seek
+    follows the presenter.
+
+## Bots (optional, ~1 min, needs node)
+
+16. **Mint a bot** (HTTP — the web client has no bots UI):
+    `curl -X POST "http://localhost:8080/bots?token=<ses_…>" -d '{"name":"jingle","room":"general"}'`
+    → `201` with the `bot_…` token in the body, shown **once**.
+17. **Stream audio**:
+    `node tools/bots/example.cjs ws://<host>:8080/ws <bot_token>`
+    → the member list shows `jingle [bot]` and the voice panel plays the
+    synth chord.
+
+## Housekeeping
+
+- Stop: `docker compose down` (data persists in `deploy/data/`).
+- Reset everything: `docker compose down` then delete `deploy/data/`
+  (this erases accounts, recordings and clips — the tokens from step 2 die
+  with the database).
+- Caps and retention: see the env table in the README self-host section.
