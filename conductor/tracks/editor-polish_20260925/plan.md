@@ -61,18 +61,27 @@ later phase lands features in their own module, never in a growing page.ts.
   never cleared per frame — overlays accumulated; fixed. Commit 5cea8d5.
 -->
 
-## Phase 4: Waveforms + filmstrip thumbnails
+## Phase 4: Waveforms + filmstrip thumbnails [checkpoint: p4]
 
-- [ ] Task: Write failing tests: peak bucketization (bucket count, min/max
+- [x] Task: Write failing tests: peak bucketization (bucket count, min/max
       peaks, cache key = segment+width+zoom, invalidation on trim/zoom)
-- [ ] Task: Implement `@qord/editor` peak math + `tools/editor/waveforms.ts`
+- [x] Task: Implement `@qord/editor` peak math + `tools/editor/waveforms.ts`
       (draw from decoded AudioBuffers under trim bounds, debounced
       regeneration) — tests green
-- [ ] Task: Implement `tools/editor/thumbnails.ts`: per-segment filmstrip,
+- [x] Task: Implement `tools/editor/thumbnails.ts`: per-segment filmstrip,
       N frames across the trim, LRU cache keyed (source, sourceUs, size),
       serialized decode per source, skip-while-in-flight; zoom/trim
       invalidation
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 4): peaks red->green (min/max init bug
+  caught by a positive-only-signal test). Live with real recorded sources
+  (audio = WAV bot recording, video = synthetic gradient publisher): both
+  classified + probed, waveform canvas painted on the audio block,
+  filmstrip canvas painted on the video block, preview stage renders the
+  decoded frame. CLASSIFIER FIX: header audioChannels lies for video
+  publishers — first chunk type byte < 0x10 = video. Commit 54189ad.
+-->
 
 ## Phase 5: Preview QoL + battery
 
