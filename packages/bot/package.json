@@ -8,7 +8,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "esbuild test/bot.test.ts --bundle --platform=node --format=cjs --outfile=test/bot.test.cjs --log-level=warning && node test/bot.test.cjs"
+    "test": "esbuild test/bot.test.ts --bundle --platform=node --format=cjs --outfile=test/bot.test.cjs --log-level=warning && node test/bot.test.cjs && esbuild test/pump.test.ts --bundle --platform=node --format=cjs --outfile=test/pump.test.cjs --log-level=warning && node test/pump.test.cjs"
   },
   "dependencies": {
     "@qord/bot-media": "workspace:*",

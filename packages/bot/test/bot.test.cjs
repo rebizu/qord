@@ -3168,6 +3168,7 @@ var QordBot = class _QordBot {
   identity;
   options;
   pump = null;
+  playResolve = null;
   published = false;
   closed = false;
   constructor() {
@@ -3233,15 +3234,11 @@ var QordBot = class _QordBot {
     const frameSamples = Math.round(MULTIRATE.sampleRate * this.options.frameMs / 1e3);
     let frames = 0;
     await new Promise((resolve) => {
+      this.playResolve = resolve;
       this.pump = setInterval(() => {
-        if (this.pump === null) {
-          resolve();
-          return;
-        }
         const pcm = source.readFrame();
         if (pcm === null) {
-          this.stopPump();
-          resolve();
+          this.stop();
           return;
         }
         qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
@@ -3256,6 +3253,9 @@ var QordBot = class _QordBot {
   /** Stops an in-flight play() early (the promise resolves). */
   stop() {
     this.stopPump();
+    const resolve = this.playResolve;
+    this.playResolve = null;
+    resolve?.();
   }
   /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
   async close() {
@@ -3263,10 +3263,6 @@ var QordBot = class _QordBot {
     this.stopPump();
     this.unpublish();
     this.closed = true;
-    try {
-      this.connection.send(Verbs.bye());
-    } catch {
-    }
     await this.connection.close();
   }
   stopPump() {

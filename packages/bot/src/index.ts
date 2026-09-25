@@ -46,6 +46,7 @@ export class QordBot {
   private identity!: QordBotIdentity;
   private options!: Required<Pick<QordBotOptions, 'sid' | 'room' | 'frameMs' | 'speakingAnnouncer'>>;
   private pump: ReturnType<typeof setInterval> | null = null;
+  private playResolve: (() => void) | null = null;
   private published = false;
   private closed = false;
 
@@ -119,15 +120,14 @@ export class QordBot {
     const frameSamples = Math.round((MULTIRATE.sampleRate * this.options.frameMs) / 1000);
     let frames = 0;
     await new Promise<void>((resolve) => {
+      // stop() must resolve directly: clearing the interval alone would
+      // deadlock the promise (no next tick ever fires) and drain the event
+      // loop under a pending await.
+      this.playResolve = resolve;
       this.pump = setInterval(() => {
-        if (this.pump === null) {
-          resolve(); // stop() cleared the interval
-          return;
-        }
         const pcm = source.readFrame();
         if (pcm === null) {
-          this.stopPump();
-          resolve();
+          this.stop();
           return;
         }
         qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
@@ -144,6 +144,9 @@ export class QordBot {
   /** Stops an in-flight play() early (the promise resolves). */
   stop(): void {
     this.stopPump();
+    const resolve = this.playResolve;
+    this.playResolve = null;
+    resolve?.();
   }
 
   /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
@@ -152,11 +155,7 @@ export class QordBot {
     this.stopPump();
     this.unpublish();
     this.closed = true;
-    try {
-      this.connection.send(Verbs.bye());
-    } catch {
-      // socket already closing
-    }
+    // connection.close() sends BYE itself — don't duplicate it here.
     await this.connection.close();
   }
 
