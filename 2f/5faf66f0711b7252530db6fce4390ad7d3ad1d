@@ -1,0 +1,1 @@
+Phase 5 (editor-polish_20260925): live-verified — meters bar reacts to WAV playback loudness, SEL 5.0 s readout, blue selection outline, 'rec 1 · 5.0s' contrast chip label. Battery: pnpm -r build 0 errors, 19 TS suite-green lines, dotnet 230/230, selftest GREEN, golden diff empty.
