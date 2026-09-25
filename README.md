@@ -154,7 +154,8 @@ toggle; screen share; admin-gated **recording sessions** (one envelope-only
 file per publisher, synced multi-track playback); browser-cut **clips** with
 public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders
 a timeline to a downloadable `.qov`; synchronized **watch-together** playback;
-and admin-minted **bots** (`bot_` tokens, voice-only, see `tools/bots/`).
+and admin-minted **bots** (`bot_` tokens, voice-only, file playback with
+native WAV + optional MP3 — see [`tools/bots/`](./tools/bots/)).
 
 **Caps** (compose env, defaults shown):
 

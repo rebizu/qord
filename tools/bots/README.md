@@ -1,0 +1,101 @@
+# qord bots — audio playback
+
+The example bot (`example.ts` → `example.cjs`) publishes voice-channel audio
+through the **`PcmSource` contract** from [`@qord/bot-media`](../../packages/bot-media).
+Every audio source — the built-in synth, native WAV, MP3 via an optional
+decoder, or your own module — is the same pull-based interface, so the send
+path never knows where the audio came from:
+
+```
+PcmSource (16 kHz mono pull-frames) → QovEncoder.encodeAudio (QOA) → envelopes → /ws
+```
+
+## Usage
+
+```bash
+# mint a bot first (admin): POST /bots?token=<ses_…>  or  BOT_MINT name=jingle room=general
+
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token>                      # synth chord (demo, until Ctrl-C)
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.wav      # native WAV playback
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.mp3      # MP3 (needs optional decoder)
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --source my-decoder --file song.ogg
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.wav --gate <invite_token>  # live gate
+```
+
+Demo mode ends the stream itself (UNPUBLISH) when a finite source (file)
+reaches end-of-stream.
+
+## Native WAV support
+
+`WavPcmSource` reads WAV files without loading them into memory (streaming
+pull from a node fs-backed byte window) and converts everything to the
+pipeline rate (16 kHz mono):
+
+- PCM 16/24/32-bit integer and 32-bit IEEE float (`audioFormat` 3)
+- WAVE_FORMAT_EXTENSIBLE (format resolved from the SubFormat GUID)
+- mono/stereo/multichannel — channels are mean-downmixed
+- any sample rate — linear-resampled to 16 kHz (44.1/48/96 kHz typical)
+
+Malformed or truncated files throw named errors — never garbage audio.
+
+## Bringing your own decoder (MP3, Ogg, …)
+
+Anything that produces PCM can drive a bot. Two official routes:
+
+### 1. Optional MP3 decoder (bundled-optional, no repo dependency)
+
+`mpg123-decoder` is listed under `optionalDependencies` in `tools/bots`. If
+it is installed (`pnpm install` covers it), `--file song.mp3` works out of
+the box: the bot dynamically imports it at runtime, decodes streaming, and
+feeds the same `PcmSource` path. If it is NOT installed, you get a clean
+error naming the fix — the repo itself never imports it.
+
+### 2. Your own `PcmSource` module (`--source`)
+
+Write a module whose default export is a factory:
+
+```js
+// my-decoder.cjs — (file?: string) => PcmSource
+const { MPEGDecoder } = require('mpg123-decoder'); // or anything else
+
+class MySource {
+  get frames() { return -1; }              // -1 when length is unknown
+  readFrame() { /* return Float32Array(1600) or null at EOS */ }
+  close() { /* release decoder resources */ }
+}
+
+module.exports = { default: (file) => new MySource(file) };
+```
+
+```bash
+node tools/bots/example.cjs ws://127.0.0.1:8080/ws bot_… --source ./my-decoder.cjs --file song.mp3
+```
+
+**Contract invariants** (what the send path relies on):
+
+- `readFrame()` returns `Float32Array` samples at **16 kHz mono** — the
+  QOA encoder and voice pipeline rate (`MULTIRATE.sampleRate`).
+- Frames are **1600 samples (100 ms)**; the final frame may be shorter.
+- Returns **`null` at end of stream**, stably (repeat calls keep returning
+  `null`).
+- Sync by design — async/WASM decoders buffer internally and only hand
+  ready samples to `readFrame()`.
+- `close()` releases resources; it must be safe to call twice.
+
+### Fallback: convert instead of decode
+
+No decoder module? Pre-convert anything to WAV with ffmpeg and use native
+playback:
+
+```bash
+ffmpeg -i song.mp3 -ar 16000 -ac 1 song.wav
+node tools/bots/example.cjs ws://127.0.0.1:8080/ws bot_… --file song.wav
+```
+
+## Building the bundle
+
+After touching `example.ts` (or any package it embeds):
+
+```bash
+pnpm --filter @qord/bots build
+```

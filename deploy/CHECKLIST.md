@@ -61,7 +61,8 @@ window (or private window) for the two-member steps.
 17. **Stream audio**:
     `node tools/bots/example.cjs ws://<host>:8080/ws <bot_token>`
     → the member list shows `jingle [bot]` and the voice panel plays the
-    synth chord.
+    synth chord. File playback: add `--file song.wav` (native WAV;
+    MP3 needs the optional decoder — see `tools/bots/README.md`).
 
 ## Housekeeping
 
