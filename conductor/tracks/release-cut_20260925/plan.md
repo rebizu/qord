@@ -117,11 +117,25 @@ gap is found.
 -->
 
 
-## Phase 4: Gate + tag v0.5.0
+## Phase 4: Gate + tag v0.5.0 [checkpoint: phase4]
 
-- [ ] Task: Final clean-state battery: wipe `./data`, compose up fresh,
+- [x] Task: Final clean-state battery: wipe `./data`, compose up fresh,
       full gate battery re-run green; plus `npm run selftest`,
       `dotnet test server/Qord.slnx`, `pnpm -r build` all green
-- [ ] Task: Cut annotated tag `v0.5.0` on the final green commit
+- [x] Task: Cut annotated tag `v0.5.0` on the final green commit
       (no code changes in the tagging step)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 4):
+  - image REBUILT at HEAD (includes e2056f0 handshake fix + 865add1 editor
+    fix) so the tagged artifact is the verified artifact.
+  - final battery (/tmp/final_battery.sh, fresh data per gate, exit 0 all):
+    m4_record M4 GATE GREEN · sessions_live SESSIONS GATE GREEN · vod_live
+    kill-finalize END=true · search probe OK · bot gate 39 envelopes GREEN ·
+    perms OK/ERR/OK enforcement matrix · m4_crash CRASH-RECOVERY VERIFY
+    GREEN. ***** FINAL BATTERY GREEN *****
+  - local suites: selftest GREEN · pnpm -r build 0 errors · dotnet 230/230.
+  - annotated tag v0.5.0 cut on the final commit (tree == battery-verified
+    tree).
+-->
+
