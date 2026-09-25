@@ -25,15 +25,22 @@ checkpoints, git notes). All paths repo-relative.
 -->
 
 
-## Phase 2: play()/stop()/close() pump (TDD)
+## Phase 2: play()/stop()/close() pump (TDD) [checkpoint: p2]
 
-- [ ] Task: Write failing tests: play() emits PUBLISH then CONFIG, pumps a
+- [x] Task: Write failing tests: play() emits PUBLISH then CONFIG, pumps a
       scripted PcmSource on the frame cadence (timer-driven), sends
       SPEAKING on/off, sends UNPUBLISH at EOS, resolves; stop() halts the
       pump mid-stream; close() idempotent; play() after close rejected
-- [ ] Task: Implement the encode pump (QovEncoder + QovStreamSender +
+- [x] Task: Implement the encode pump (QovEncoder + QovStreamSender +
       SpeakingAnnouncer wiring) — tests green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 2): 10 pump checks green — wire order,
+envelope flow, source close, stop-early unpublishes, BYE-once (duplicate
+removed: SfuConnection.close owns BYE), announcer disable. DESIGN FINDING:
+stop() resolves the play promise directly; interval-clear-only deadlocks a
+pending await and drains the event loop. Commit 0b8f2f6.
+-->
 
 ## Phase 3: Example rewrite + live regression
 
