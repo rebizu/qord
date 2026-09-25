@@ -92,8 +92,9 @@ export class QordBot {
   }
 
   /** Publishes the audio sid and pumps `source` through the QOA path until
-   * end-of-stream (or `stop()`). Resolves when playback ends. */
-  async play(source: PcmSource): Promise<void> {
+   * end-of-stream (or `stop()`). Resolves with the number of QOA frames
+   * encoded when playback ends. */
+  async play(source: PcmSource): Promise<number> {
     if (this.closed) throw new Error('bot is closed');
     if (this.pump) throw new Error('play() already running');
     const { sid } = this.options;
@@ -139,6 +140,7 @@ export class QordBot {
     if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
     // End-of-stream unpublish — finite sources end themselves.
     this.unpublish();
+    return frames;
   }
 
   /** Stops an in-flight play() early (the promise resolves). */
