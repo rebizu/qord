@@ -1,0 +1,1 @@
+Phase 3 (bot-core_20260925): live regression all GREEN vs container — synth 39 env rms 0.102, 44.1k stereo wav rms 0.431, mp3 (optional decoder) rms 0.088, external module rms 0.212. ORDER TRAP: SUBSCRIBE needs the sid live — the gate listener must attach AFTER play() sends PUBLISH (synchronously before its first await). Off-by-one: gate frame count is STREAM_MS/100 - 2.
