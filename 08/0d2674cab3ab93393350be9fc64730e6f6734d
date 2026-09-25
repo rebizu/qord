@@ -1,0 +1,1 @@
+Phase 2 (bot-file-playback_20260925): red = LinearResampler unresolvable; green = 15 new checks (resampler DC-exactness, 16k±2 output count, 440 Hz tone preservation across 48k/44.1k and awkward chunk boundaries; 24/32-bit int + float + EXTENSIBLE parse; 4ch downmix; named errors). Package chain: core 14 + wide 15 green; tsc strict clean; pnpm -r build clean.
