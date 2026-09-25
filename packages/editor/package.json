@@ -8,7 +8,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "esbuild test/editor.test.ts --bundle --platform=node --format=cjs --outfile=test/editor.test.cjs --log-level=warning && node test/editor.test.cjs && esbuild test/playback.test.ts --bundle --platform=node --format=cjs --outfile=test/playback.test.cjs --log-level=warning && node test/playback.test.cjs && esbuild test/export.test.ts --bundle --platform=node --format=cjs --outfile=test/export.test.cjs --log-level=warning && node test/export.test.cjs"
+    "test": "esbuild test/editor.test.ts --bundle --platform=node --format=cjs --outfile=test/editor.test.cjs --log-level=warning && node test/editor.test.cjs && esbuild test/playback.test.ts --bundle --platform=node --format=cjs --outfile=test/playback.test.cjs --log-level=warning && node test/playback.test.cjs && esbuild test/export.test.ts --bundle --platform=node --format=cjs --outfile=test/export.test.cjs --log-level=warning && node test/export.test.cjs && esbuild test/overlays.test.ts --bundle --platform=node --format=cjs --outfile=test/overlays.test.cjs --log-level=warning && node test/overlays.test.cjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

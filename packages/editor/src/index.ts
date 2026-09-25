@@ -12,6 +12,8 @@ export * from './playback';
 export * from './snap';
 export * from './history';
 export * from './export';
+import { validateOverlays, type TextOverlay } from './overlays';
+export * from './overlays';
 
 /** A timeline source: a recorded sid file (by recording id) or a client-cut
  * clip (by share id). Durations live with the source catalog, not here. */
@@ -71,6 +73,10 @@ function clamp01(n: number): number {
 export interface EditDecisions {
   lanes: { video: number; audio: number };
   segments: EditSegment[];
+  /** EDL v3 (editor-polish_20260925): timed text overlays. Optional — v2
+   * EDLs without the field validate and render unchanged. Array order is
+   * z-order (last drawn on top). */
+  overlays?: TextOverlay[];
 }
 
 /** Stable key for the source-catalog duration map. */
@@ -174,6 +180,9 @@ export function validateEdl(
       problems.push('crossfade longer than the incoming segment');
     }
     occupied.set(laneKey, [...(occupied.get(laneKey) ?? []), seg]);
+  }
+  if (edl.overlays !== undefined) {
+    problems.push(...validateOverlays(edl.overlays));
   }
   return problems;
 }

@@ -43,6 +43,53 @@ var QOV_END_MARKER = new Uint8Array([
   0
 ]);
 
+// src/overlays.ts
+function isFiniteNonNegative(n) {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
+var ALIGNS = ["left", "center", "right"];
+function validateOverlays(value) {
+  const problems = [];
+  if (!Array.isArray(value)) return ["overlays is not an array"];
+  const overlays = value;
+  for (const ov of overlays) {
+    if (!ov || typeof ov !== "object") {
+      problems.push("overlay is not an object");
+      continue;
+    }
+    if (typeof ov.text !== "string" || ov.text.trim().length === 0) {
+      problems.push("overlay text must be a non-empty string");
+      continue;
+    }
+    if (!isFiniteNonNegative(ov.startUs) || !isFiniteNonNegative(ov.endUs) || ov.startUs >= ov.endUs) {
+      problems.push(`overlay range invalid for '${ov.text.slice(0, 20)}'`);
+      continue;
+    }
+    for (const field of ["x", "y"]) {
+      const v = ov[field];
+      if (v !== void 0 && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1)) {
+        problems.push(`overlay ${field} must be a fraction in [0,1]`);
+      }
+    }
+    if (ov.fontSize !== void 0 && !(typeof ov.fontSize === "number" && Number.isFinite(ov.fontSize) && ov.fontSize > 0)) {
+      problems.push("overlay fontSize must be a positive number");
+    }
+    if (ov.color !== void 0 && typeof ov.color !== "string") {
+      problems.push("overlay color must be a string");
+    }
+    if (ov.align !== void 0 && !ALIGNS.includes(ov.align)) {
+      problems.push(`overlay align must be one of ${ALIGNS.join("/")}`);
+    }
+    if (ov.rotation !== void 0 && !(typeof ov.rotation === "number" && Number.isFinite(ov.rotation))) {
+      problems.push("overlay rotation must be a finite number");
+    }
+    if (ov.fontFamily !== void 0 && typeof ov.fontFamily !== "string") {
+      problems.push("overlay fontFamily must be a string");
+    }
+  }
+  return problems;
+}
+
 // src/index.ts
 function crossfadeAlpha(seg, us) {
   if (!seg.transition || seg.transition.us <= 0) return 1;
@@ -66,7 +113,7 @@ function clamp01(n) {
 function sourceKey(source) {
   return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
 }
-function isFiniteNonNegative(n) {
+function isFiniteNonNegative2(n) {
   return typeof n === "number" && Number.isFinite(n) && n >= 0;
 }
 function validateEdl(value, sourceDurationsUs) {
@@ -107,7 +154,7 @@ function validateEdl(value, sourceDurationsUs) {
       problems.push("clip share id invalid");
       continue;
     }
-    if (!isFiniteNonNegative(seg.fromUs) || !isFiniteNonNegative(seg.toUs) || !isFiniteNonNegative(seg.startUs)) {
+    if (!isFiniteNonNegative2(seg.fromUs) || !isFiniteNonNegative2(seg.toUs) || !isFiniteNonNegative2(seg.startUs)) {
       problems.push("segment times must be non-negative finite numbers");
       continue;
     }
@@ -118,7 +165,7 @@ function validateEdl(value, sourceDurationsUs) {
     const span = seg.toUs - seg.fromUs;
     for (const [field, value2] of [["fadeInUs", seg.fadeInUs], ["fadeOutUs", seg.fadeOutUs]]) {
       if (value2 === void 0) continue;
-      if (!isFiniteNonNegative(value2) || value2 > span) {
+      if (!isFiniteNonNegative2(value2) || value2 > span) {
         problems.push(`${field} must be within the segment span`);
       } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
         problems.push("fadeIn + fadeOut exceed the segment span");
@@ -137,7 +184,7 @@ function validateEdl(value, sourceDurationsUs) {
         overlapUs = Math.max(overlapUs, otherEnd - seg.startUs);
       }
     }
-    const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative(seg.transition.us) ? seg.transition.us : 0;
+    const declared = seg.transition?.kind === "crossfade" && isFiniteNonNegative2(seg.transition.us) ? seg.transition.us : 0;
     if (seg.transition !== void 0 && (seg.transition.kind !== "crossfade" || declared <= 0)) {
       problems.push("unknown transition kind");
     }
@@ -148,6 +195,9 @@ function validateEdl(value, sourceDurationsUs) {
       problems.push("crossfade longer than the incoming segment");
     }
     occupied.set(laneKey, [...occupied.get(laneKey) ?? [], seg]);
+  }
+  if (edl.overlays !== void 0) {
+    problems.push(...validateOverlays(edl.overlays));
   }
   return problems;
 }
