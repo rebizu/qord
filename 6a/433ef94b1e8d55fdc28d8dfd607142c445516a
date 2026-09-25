@@ -1,0 +1,1 @@
+Phase 1 addendum: sendMedia widened (Uint8Array | ArrayBuffer) — TS 5.9 BufferSource/ArrayBufferView generics reject ArrayBufferLike-backed views; caught by packages/bot being the first consumer of the send path under tsc strict.
