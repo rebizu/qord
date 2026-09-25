@@ -1,0 +1,1 @@
+Review (editor-polish_20260925): findings = vacuous sparse-bucket assertion (fixed with real expectations), dead code removed, peak computation chunked off the render path (sync fast-path for short trims, regression verified live). Fix commit e2dfa5a.
