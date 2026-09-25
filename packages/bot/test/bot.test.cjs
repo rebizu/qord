@@ -3167,7 +3167,6 @@ var QordBot = class _QordBot {
   connection;
   identity;
   options;
-  rawOptions;
   pump = null;
   published = false;
   closed = false;
@@ -3178,7 +3177,6 @@ var QordBot = class _QordBot {
    * bots are voice-only, and everything downstream depends on the flag. */
   static async connect(options) {
     const bot = new _QordBot();
-    bot.rawOptions = options;
     bot.options = {
       sid: options.sid ?? 7,
       room: options.room ?? "general",

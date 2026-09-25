@@ -45,7 +45,6 @@ export class QordBot {
   private connection!: SfuConnection;
   private identity!: QordBotIdentity;
   private options!: Required<Pick<QordBotOptions, 'sid' | 'room' | 'frameMs' | 'speakingAnnouncer'>>;
-  private rawOptions!: QordBotOptions;
   private pump: ReturnType<typeof setInterval> | null = null;
   private published = false;
   private closed = false;
@@ -57,7 +56,6 @@ export class QordBot {
    * bots are voice-only, and everything downstream depends on the flag. */
   static async connect(options: QordBotOptions): Promise<QordBot> {
     const bot = new QordBot();
-    bot.rawOptions = options;
     bot.options = {
       sid: options.sid ?? 7,
       room: options.room ?? 'general',
@@ -104,7 +102,7 @@ export class QordBot {
     this.connection.send(Verbs.publish(sid, 'audio'));
     const qov = new QovEncoder(160, 120, 30, 1, 0, 0x10, false, undefined, undefined, 1, MULTIRATE.sampleRate, false, false);
     qov.writeHeader();
-    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes()).toString('base64')));
+    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes() as Uint8Array<ArrayBuffer>).toString('base64')));
     const sender = new QovStreamSender((packet) =>
       this.connection.sendMedia(writeMediaEnvelope(sid, 1, packet)),
     );

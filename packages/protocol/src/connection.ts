@@ -84,7 +84,7 @@ export class SfuConnection {
     this.send(Verbs.msg(text));
   }
 
-  sendMedia(envelope: ArrayBuffer): void {
+  sendMedia(envelope: Uint8Array | ArrayBuffer): void {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN)
       throw new Error('connection is not open');
