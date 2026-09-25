@@ -1,0 +1,1 @@
+Phase 4 (bot-file-playback_20260925): docs shipped; full battery green — pnpm -r build 0 errors, ALL TS suites green (editor, protocol incl connection/auth/clips/watch, bot-media core+wide+filewindow, voice, qov selftest, clip-player), dotnet 230/230, npm selftest GREEN, golden transcript untouched (git diff empty).
