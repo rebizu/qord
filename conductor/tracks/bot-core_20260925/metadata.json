@@ -1,0 +1,9 @@
+{
+  "trackId": "bot-core_20260925",
+  "type": "Refactor",
+  "status": "new",
+  "createdAt": "2026-09-25",
+  "milestone": "QordBot library: extract bot wiring (nameless join + AUTH correction, publish+CONFIG, timer-driven PcmSource pump, speaking announcer, EOS unpublish, close) into new @qord/bot package; example becomes thin CLI; fake-socket unit tests; zero behavior change",
+  "dependsOn": "bot-file-playback_20260925 (PcmSource seam, example bot), bot-api_20260924 (bot identity rules)",
+  "gate": "bot unit tests green (handshake line sequence, publish/CONFIG order, pump cadence, EOS unpublish, stop/close idempotence, non-bot rejection); all four example gates live exit 0; pnpm -r build + all package tests + selftest + dotnet green; golden diff empty"
+}
