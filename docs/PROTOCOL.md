@@ -1,0 +1,180 @@
+# qord wire protocol reference
+
+The human-readable contract behind `packages/protocol` (TS) and
+`server/Qord.Sfu/Protocol` (C#). Both implementations are pinned to the
+same golden transcript (`tools/golden/control-transcript.json`) — **any
+verb/framing change must update both sides plus the fixture in the same
+commit.** When this document and the code disagree, the code wins; fix the
+doc in the same commit.
+
+## Transport
+
+Everything runs over one WebSocket at `/ws`. Two frame kinds are
+multiplexed on the same socket:
+
+- **Text frames** — control lines (UTF-8, `\n`-terminated).
+- **Binary frames** — media envelopes (see [Media envelopes](#media-envelopes)).
+
+The server **never parses media payloads** (the envelope-only rule): it
+reads only the envelope routing prefix and the 20-byte QOVP header for
+fan-out, and copies payload bytes untouched. Keyframe awareness comes from
+`KEYFRAME` control lines, never from payload inspection.
+
+## Control-line grammar
+
+```
+VERB <positional>... <key>=<value>...
+```
+
+- UTF-8 text, one line per `\n`, verb first (uppercase `[A-Z]` token).
+- Positional args (no `=`) and `k=v` args may mix; a `k=v` value that can
+  contain spaces or non-ASCII (chat text, names, search queries) is
+  URI-escaped with `encodeURIComponent` (C# `Uri.EscapeDataString`).
+- Missing required `k=v` args produce an `ERR` reply — never a session
+  abort. Malformed lines are likewise answered with `ERR` where a verb can
+  be recovered, and dropped otherwise; only protocol-level corruption
+  closes the socket.
+- Storage conflicts (e.g. UNIQUE races) surface as `ERR`, never aborts.
+
+### Handshake
+
+A fresh session sends `JOIN` then `AUTH` (multi-token and order-free):
+
+```
+JOIN general name=alice
+AUTH ses_abc123            → OK + IDENT user=1 name=alice discrim=1234 role=member
+```
+
+- `ses_…` — account session; identity + requires standing room membership
+  (the `JOIN`ed room). A refused room membership keeps the identity so a
+  follow-up invite `AUTH` attaches it.
+- `inv_…` / legacy `tok_…` — invite: grants standing membership in one
+  room, burns a use.
+- `bot_…` — bot token: identity + membership, replies `IDENT … role=bot`.
+  Bots connect `JOIN`-nameless; the placeholder→account correction is
+  announced as `JOINED name=… bot=1`.
+- `boot_…` — one-shot bootstrap token (fresh DB only): the first claim
+  becomes the **owner**.
+- Anonymous flow (no `AUTH`): bare `OK`, no `IDENT`; such senders stay
+  unattributed (`sender_uid = 0`) in history.
+
+## Client → server verbs
+
+| Verb | Args | Gate | Purpose |
+|---|---|---|---|
+| `JOIN` | `room` [positional], `name=` (optional) | — | enter a room; nameless allowed (identity attaches at AUTH) |
+| `AUTH` | `token` (positional) | — | authenticate; see handshake above |
+| `MSG` | `text=` | session, `post_min` | chat message (bots refused) |
+| `PRESENCE` | `muted=` `deafened=` | session | voice state broadcast |
+| `SPEAKING` | `state=on\|off` | session | speaking indicator |
+| `PUBLISH` | `sid` [positional], `media=audio\|video`, `rung=1\|2` (video requires), `kind=screen` (optional) | session, `voice_min` for audio; bots: one audio sid only, video refused | start publishing a media track |
+| `UNPUBLISH` | `sid` | publisher | stop a track |
+| `SUBSCRIBE` | `sid`, `rung=auto\|1\|2` | member (voice_min for audio sid) | subscribe; re-SUBSCRIBE on a subscribed sid updates the rung in place |
+| `UNSUBSCRIBE` | `sid` | subscriber | stop receiving |
+| `KEYFRAME` | `sid=` `frame_id=` | publisher | announce a keyframe (relayed to that sid's subscribers) |
+| `KEYFRAMEREQ` | `sid=` | subscriber | request a keyframe (≤1/s token bucket) |
+| `CONFIG` | `sid=` `data=` (base64 QOV file header) | publisher | attach stream header (drives decoders and recording attach) |
+| `REPORT` | `sid=` `loss=` `rtt=` `buf=` | subscriber | merged worst-loss / max-rtt / min-buf, relayed ≤1/500 ms |
+| `TOKEN` | `room=` | — | mint a legacy room token |
+| `CLAIM` | `invite=` `name=` `room=` [`discrim=`] | — | exchange an invite for an account + `ses_` session |
+| `INVITE_MINT` | `room=` `uses=` [`expires_ms=`] | admin | create invite (`max_uses<0` = unlimited) |
+| `INVITE_LIST` / `INVITE_REVOKE` | — / `token=` | admin | invite management |
+| `SESSION_REVOKE` | `token=` | none (possession revokes) | logout / kill a `ses_` token server-side |
+| `BOT_MINT` | `name=` `room=` | admin | mint a voice-only bot; reply carries the `bot_` token **once** |
+| `BOT_LIST` / `BOT_REVOKE` | — / `id=` | admin | bot management (ids are the **account** id) |
+| `RECORD_START` / `RECORD_STOP` | `sid=` | admin, attributed account | per-sid recording (caps apply) |
+| `RECORDINGS` | `room=` | member | list room recordings |
+| `SEARCH` | `room=` `q=` [`limit=`] | session, joined room | FTS5 chat search; hyphenated/odd queries fall back to quoted-phrase |
+| `SETTINGS` | `room=` | member | read channel thresholds; reply carries `you=` (own role) |
+| `SETTINGS_SET` | `room=` `post=` `voice=` | effective room admin | set post/voice gates |
+| `ROOM_ROLE` | `room=` `user=` `role=` | effective room admin | grant/revoke room role (`role=member` = no row) |
+| `ROOM_ROLES` | `room=` | member | list room role grants |
+| `SESSION_START` / `SESSION_STOP` | `room=` | admin | recording session (snapshots live PUBS; one per room) |
+| `SESSIONS` | `room=` | member | list recording sessions |
+| `WATCH_START` / `WATCH_TS` / `WATCH_STOP` / `WATCH_TAKE` | `rec=`, `pos=` `state=`, — / `to=` | member | watch-together playback control |
+| `BYE` | — | — | leave (session kept) |
+
+## Server → client lines
+
+Two shapes exist: **direct replies** (answer a verb on that socket) and
+**room broadcasts** (relayed to every member, sender included). Listing
+rows use their own verb (`RECORDING_ROW`, `SEARCH_ROW`, `BOT_ROW`,
+`INVITE`, `ROOM_ROLE_ROW`, `SESSION_ROW`) so a stateless parser can tell
+them from broadcasts. Count headers precede rows
+(`RECORDINGS count=N`, `BOTS count=N`, `INVITES count=N`, `SEARCHED
+count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
+
+| Line | Kind | Carries |
+|---|---|---|
+| `OK` / `ERR reason=` | reply | ERR never aborts the session |
+| `IDENT user= name= discrim= role=` | reply to AUTH | role: `owner\|admin\|member\|bot` |
+| `CLAIMED user= name= discrim= role= session=ses_…` | reply to CLAIM | the session token |
+| `TOKEN token=…` | reply to TOKEN | legacy room token |
+| `JOINED name= [user=] [discrim=] [bot=1]` | broadcast | identity fields only for claimed accounts |
+| `LEFT name=` | broadcast | — |
+| `MSG from= ts= text= [user=]` | broadcast | `user=` only for claimed accounts |
+| `MEMBERS names=a,b` | reply to JOIN | presence backfill note: joins only (M1 note) |
+| `PUBS entries=name:sid:media[:rung][:kind],…` | reply | current publications |
+| `PUBLISHED name= sid= media= [rung=] [kind=screen]` | broadcast | mirrors PUBLISH |
+| `UNPUBLISHED name= sid= media= [rung=] [kind=]` | broadcast | subscribers fall back to a peer's surviving rung (survival invariant) |
+| `VIEWERS sid= count=` | broadcast | subscriber count refresh |
+| `PRESENCE name= muted= deafened=` | broadcast | voice state |
+| `SPEAKING name= state=on\|off` | broadcast | — |
+| `KEYFRAME sid= frame_id=` | relay | publisher → subscribers |
+| `CONFIG sid= data=` | relay | QOV file header (base64) |
+| `RECORDING rec= sid= state=started\|stopped` | broadcast | sender included; a publisher hard-disconnect relays `stopped` |
+| `RECORDINGS count=N` + `RECORDING_ROW rec= room= publisher=name%23discrim started_ms= ended_ms= size= state= [sess=]` | listing | `sess=0` = standalone |
+| `CLIP clip= rec= state=minted\|deleted` | broadcast | HTTP upload/delete side effect |
+| `SEARCHED count=N` + `SEARCH_ROW msg= room= from= ts= text=` | listing | best-first |
+| `SETTINGS room= post_min= voice_min= you=` | reply **then** per-recipient broadcast | each member's copy carries their own role; OK precedes the relay |
+| `ROOM_ROLE room= user= role=` | broadcast | change notice |
+| `ROOM_ROLES count=N` + `ROOM_ROLE_ROW user= name= role=` | listing | — |
+| `SESSION_STARTED sess= room= recorded=` / `SESSION_STOPPED sess= room=` | direct reply | precede the fire-and-forget relays |
+| `SESSION sess= room= state=started\|stopped` | broadcast | whole-room notice |
+| `SESSIONS count=N` + `SESSION_ROW sess= room= started_ms= ended_ms= recordings= state=` | listing | — |
+| `INVITES count=N` + `INVITE token= room= max_uses= uses= expires_ms= [revoked=]` | listing | invites are stored plaintext (sessions/bots are hashed) |
+| `BOTS count=N` + `BOT_ROW id= name= room= created_ms= revoked=` | listing | never carries tokens |
+| `BOT id= name= discrim= room= token=bot_…` | reply to BOT_MINT | token shown once |
+| `WATCH rec= pos= state= by= at=` / `WATCH_TAKEN by= at=` / `WATCH_STOP rec=` | broadcast | watch-together |
+
+## Media envelopes
+
+Binary frame layout:
+
+```
+[u8 sid][u8 mediaType][QOVP packet — untouched]
+```
+
+The QOVP header is the 20-byte big-endian v2 header from the QOV-S
+streaming spec (see the [QOV documentation](https://github.com/rebizu/qov-sp)):
+magic `QOVP`, packet type, seq, frame id, fragment id/count, payload size.
+The SFU routes on sid + fragment metadata only; clients reassemble via
+`QovStreamReceiver` (audio batches split by `[u16 BE length]` bodies).
+Receive flags on audio chunks select the decoder: OPUS (WebCodecs) vs
+flags `0` (QOA, pure-TS `QoaDecoder`).
+
+## HTTP surface (no WebSocket verbs)
+
+- `GET /auth/methods` — always mapped; `{"providers":[]}` when OIDC off.
+- `GET /auth/oidc/login`, `GET /auth/oidc/callback` — opt-in OIDC
+  handshake (302 flow; sessions carry **no room grant**).
+- `GET/HEAD /recordings/{id}?token=ses_…` — range-served recording bytes
+  (room membership required). Note: HEAD is mapped explicitly.
+- `POST/GET /recordings/{id}/clips`, `DELETE /clips/{id}` — browser-cut
+  clip blobs (opaque bytes + self-reported `duration_ms`).
+- `GET /clips/{share}/bytes` and `/meta` — public share pages
+  (`/c/<id>`); the 8-char Crockford share id is the key, no session.
+- `POST/GET/DELETE /bots?token=<admin ses_>` — bot admin surface.
+- `/edits` CRUD — clip-editor EDLs (pure JSON metadata, ≤ 64 KiB,
+  stored verbatim).
+
+## Change discipline
+
+- Additive optional `k=v` fields are the safe change shape (`sess=` on
+  `RECORDING_ROW`, `bot=1` on `JOINED` followed this rule).
+- New verbs or changed framing → update `packages/protocol`,
+  `server/Qord.Sfu/Protocol`, and `tools/golden/control-transcript.json`
+  in one commit; both sides' transcript tests enforce it.
+- Relay ordering gotchas to preserve: OK-first before per-recipient
+  SETTINGS relays; `SESSION_STARTED` before session relays; `RECORDING
+  stopped` before `UNPUBLISHED` on disconnect.

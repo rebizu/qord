@@ -70,6 +70,8 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 4. **Protocol contract lives twice** (TS `packages/protocol`, C# `server/`).
    Drift is caught by golden control-line transcript tests — when you change a
    verb or framing, change both sides plus the fixture in the same commit.
+   `docs/PROTOCOL.md` is the human-readable reference; keep it in the same
+   commit when verbs change.
 5. **Extracted `packages/qov` code stays verbatim** relative to qov-sp unless a
    gate forces a change; qov-sp is the conformance source of truth (handoff §6).
 

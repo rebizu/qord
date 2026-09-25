@@ -183,4 +183,17 @@ pnpm --filter @qord/web dev # web dev server (proxies /ws and /auth to :8080)
 ```
 
 Architecture and agent guidance: [AGENTS.md](./AGENTS.md); founding document:
-[handoff.md](./handoff.md).
+[handoff.md](./handoff.md). Further documentation:
+
+- [docs/PROTOCOL.md](./docs/PROTOCOL.md) — wire protocol reference
+  (control-line verbs, media envelopes, HTTP surface) for building bots
+  and alternative clients
+- [docs/OPERATIONS.md](./docs/OPERATIONS.md) — running an instance:
+  configuration reference, data layout, backup/restore, upgrades
+- [CHANGELOG.md](./CHANGELOG.md) — what shipped in each version
+
+## License
+
+[BSD 3-Clause](./LICENSE). The media path is built on the QOV format
+family — documentation and reference implementations live in the
+[QOV project (qov-sp)](https://github.com/rebizu/qov-sp).
