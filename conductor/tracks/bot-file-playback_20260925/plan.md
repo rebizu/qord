@@ -73,12 +73,22 @@ Commit 080d267.
 -->
 
 
-## Phase 4: Docs + battery
+## Phase 4: Docs + battery [checkpoint: p4]
 
-- [ ] Task: "Bringing your own decoder" docs: `PcmSource` invariants,
+- [x] Task: "Bringing your own decoder" docs: `PcmSource` invariants,
       MP3 recipe (optional dep present → works; else clean error),
       ffmpeg-to-WAV alternative; README/tools pointers
-- [ ] Task: Full battery: `pnpm -r build`, all package tests incl.
+- [x] Task: Full battery: `pnpm -r build`, all package tests incl.
       @qord/bot-media, `npm run selftest`, `dotnet test server/Qord.slnx`;
       wire fixtures unchanged (assert no golden diff)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 4): tools/bots/README.md shipped (usage,
+contract invariants, MP3 optional-dep recipe, --source module example with
+CJS/ESM interop note, ffmpeg fallback, build command); README "what's
+inside" + deploy/CHECKLIST.md step 17 updated. Battery: pnpm -r build 0
+errors; all TS suites green (editor ×3, protocol ×6 incl connection,
+bot-media ×3, voice ×2, qov selftest, clip-player); dotnet 230/230;
+npm run selftest GREEN; golden transcript diff empty. Commit 4e4728e.
+-->
+
