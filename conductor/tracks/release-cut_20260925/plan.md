@@ -85,21 +85,37 @@ gap is found.
 -->
 
 
-## Phase 3: deploy/ + README refresh + owner checklist
+## Phase 3: deploy/ + README refresh + owner checklist [checkpoint: phase3]
 
-- [ ] Task: `deploy/docker-compose.yml`: add `Clip__MaxBytes` /
+- [x] Task: `deploy/docker-compose.yml`: add `Clip__MaxBytes` /
       `Clip__RetentionDays` env knobs with current defaults; verify no
       other server knob (grep `GetValue`/`GetSection`) is missing from the
       documented surface
-- [ ] Task: README self-host section: document the post-M4 surface (clips +
+- [x] Task: README self-host section: document the post-M4 surface (clips +
       `/c` shares, bots, recording sessions, editor, watch-together,
       search), fix stale copy, verify the printed-token instructions still
       match container behavior
-- [ ] Task: Write `deploy/CHECKLIST.md`: numbered owner-run fresh-eyes pass
+- [x] Task: Write `deploy/CHECKLIST.md`: numbered owner-run fresh-eyes pass
       from clean `./data` (tokens → 2-window chat → voice → video →
       record → replay/scrub → clip → `/c` share → editor → export → bot
       mint), each step command + expected outcome, <10 min target
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 3):
+  - knob sweep: server config surface is Recording:*, Clip:*, Auth:Oidc:* —
+    compose now carries all three groups (Clip__MaxBytes 67108864 /
+    Clip__RetentionDays 0 defaults match Program.cs); docker compose config
+    validates.
+  - README: "what's inside" paragraph lists the post-M4 surface; caps table
+    gains CLIP_MAX_BYTES / CLIP_RETENTION_DAYS; invite/bootstrap token
+    instructions match observed container logs.
+  - CHECKLIST.md: 17 numbered steps, command + expected outcome each,
+    claim-boot-first ordering (bootstrap claim = owner + standing
+    membership, verified live in the Phase 1 probe); bots step is HTTP
+    (no bots UI exists — verified against apps/web).
+  Commit ef6621d.
+-->
+
 
 ## Phase 4: Gate + tag v0.5.0
 
