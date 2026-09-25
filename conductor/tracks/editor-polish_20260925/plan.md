@@ -83,14 +83,29 @@ later phase lands features in their own module, never in a growing page.ts.
   publishers — first chunk type byte < 0x10 = video. Commit 54189ad.
 -->
 
-## Phase 5: Preview QoL + battery
+## Phase 5: Preview QoL + battery [checkpoint: p5]
 
-- [ ] Task: Implement `tools/editor/labels.ts` + `meters.ts` (segment
+- [x] Task: Implement `tools/editor/labels.ts` + `meters.ts` (segment
       labels, playback RMS meters) + selection affordances (outline +
       toolbar duration readout) — node tests for label/meter math where
       pure
-- [ ] Task: Full battery: `pnpm -r build`, all package tests,
+- [x] Task: Full battery: `pnpm -r build`, all package tests,
       `npm run selftest`, `dotnet test server/Qord.slnx`; golden untouched;
       /edits API unchanged; live visual pass checklist for the owner
       (waveforms/thumbnails/overlays/QoL in the real page)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 5): rmsWindow node-tested (constant/
+  sub-range/clamp/silence/empty). Live: meters react to WAV playback,
+  SEL readout, selection outline, contrast-chip labels (screenshots).
+  Battery: pnpm -r build 0 errors; 19 TS suite-green; dotnet 230/230;
+  selftest GREEN; golden diff empty. Commit 2f5faf6.
+
+  OWNER VISUAL CHECKLIST (real mic/camera, owner-run):
+  [ ] waveforms follow zoom + trim and survive undo/redo
+  [ ] filmstrips follow zoom + trim; hover feels responsive
+  [ ] overlay text visible at correct times in preview; exported .qov
+      shows identical overlays when replayed
+  [ ] meters track real voice loudness; labels readable over bright video
+  [ ] overall layout judgment (owner catches UI bugs in screenshots)
+-->
