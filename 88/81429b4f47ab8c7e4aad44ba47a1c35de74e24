@@ -1,0 +1,1 @@
+Phase 1 (bot-core_20260925): red = unresolved src; green = 6 handshake checks (nameless JOIN grammar JOIN <room> without name=, AUTH then separate IDENT announcement per real server order, role=bot identity exposure, member rejection with named error + no PUBLISH, anonymous rejection). Fixture lesson: AUTH is answered OK-first, IDENT is a separate event line.
