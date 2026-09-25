@@ -7,14 +7,24 @@ checkpoints, git notes). All paths repo-relative.
 Owner directive (see spec NFR-1): the page monolith is split FIRST — every
 later phase lands features in their own module, never in a growing page.ts.
 
-## Phase 1: Modularize the editor page (refactor, no behavior change)
+## Phase 1: Modularize the editor page (refactor, no behavior change) [checkpoint: p1]
 
-- [ ] Task: Split `tools/editor/page.ts` into `tools/editor/` modules —
+- [x] Task: Split `tools/editor/page.ts` into `tools/editor/` modules —
       `state.ts` (EDL + selection + undo/redo wiring), `timeline.ts`
       (ruler/lanes/segments/interaction), `preview.ts` (stage render loop),
       `sources.ts` (catalog + probe/decode cache) — page.ts becomes a thin
       composition shell; bundle rebuild + live page smoke test identical
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 1): page.ts 1172 -> 372 lines; modules
+  sources 188 / players 161 / state 73 / timeline 258 / preview 42 /
+  export 186. NEW strict typecheck (tools/editor/tsconfig.json, chained
+  into build:editor) exposed 3 latent issues, fixed: EncodedAudioChunkInit
+  'format' is not a member (opus-decode runtime bug), SegmentPlayer.paint
+  missing the alpha param implementations always passed, AudioTrack
+  ArrayBuffer typing. Live /edit/1 smoke green (dev hook, no error box).
+  Commit fff5161.
+-->
 
 ## Phase 2: EDL v3 overlays — core (TDD, node-tested)
 
