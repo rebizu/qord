@@ -1,4 +1,4 @@
-// ../packages/protocol/src/line.ts
+// ../../packages/protocol/src/line.ts
 var ControlLineFormatError = class extends Error {
 };
 function parseControlLine(text) {
@@ -437,7 +437,7 @@ function decodeArg(value) {
   return decodeURIComponent(value);
 }
 
-// ../packages/protocol/src/envelope.ts
+// ../../packages/protocol/src/envelope.ts
 var QOVP_HEADER_SIZE = 20;
 var ENVELOPE_PREFIX_BYTES = 2;
 function writeMediaEnvelope(sid, mediaType, qovpPacket) {
@@ -450,8 +450,8 @@ function writeMediaEnvelope(sid, mediaType, qovpPacket) {
   return out;
 }
 
-// ../packages/protocol/src/connection.ts
-var SfuConnection = class {
+// ../../packages/protocol/src/connection.ts
+var SfuConnection = class _SfuConnection {
   constructor(options) {
     this.options = options;
   }
@@ -459,12 +459,14 @@ var SfuConnection = class {
   socket = null;
   pendingLines = [];
   lineWaiters = [];
+  /** Direct replies only — handshake waits never match room broadcasts. */
+  static REPLY_KINDS = /* @__PURE__ */ new Set(["ok", "err", "ident", "claimed"]);
   events = new SfuEvent();
   media = new SfuEvent();
   status = new SfuEvent();
   async connect() {
     this.status.emit("connecting");
-    const socket = new WebSocket(this.options.url);
+    const socket = (this.options.socketFactory ?? ((url) => new WebSocket(url)))(this.options.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     const opened = new Promise((resolve, reject) => {
@@ -524,6 +526,7 @@ var SfuConnection = class {
   }
   onLine(ev) {
     this.events.emit(ev);
+    if (!_SfuConnection.REPLY_KINDS.has(ev.kind)) return;
     const waiter = this.lineWaiters.shift();
     if (waiter) {
       clearTimeout(waiter.timer);
@@ -534,8 +537,10 @@ var SfuConnection = class {
   }
   /** Resolves on the next server line (internal handshake helper). */
   waitForLine(timeoutMs = 5e3) {
-    const queued = this.pendingLines.shift();
-    if (queued) return Promise.resolve(queued);
+    while (this.pendingLines.length > 0) {
+      const queued = this.pendingLines.shift();
+      if (_SfuConnection.REPLY_KINDS.has(queued.kind)) return Promise.resolve(queued);
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const index = this.lineWaiters.findIndex((w) => w.resolve === resolve);
@@ -563,7 +568,7 @@ var SfuEvent = class {
   }
 };
 
-// ../packages/protocol/src/auth.ts
+// ../../packages/protocol/src/auth.ts
 function awaitIdent(connection, timeoutMs = 5e3) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -579,7 +584,7 @@ function awaitIdent(connection, timeoutMs = 5e3) {
   });
 }
 
-// ../packages/voice/src/index.ts
+// ../../packages/voice/src/index.ts
 var MULTIRATE = {
   sampleRate: 16e3,
   /** One 20 ms Opus frame at 16 kHz. */
@@ -617,7 +622,7 @@ var SpeakingAnnouncer = class {
   }
 };
 
-// ../packages/qov/src/qov-types.ts
+// ../../packages/qov/src/qov-types.ts
 var QOV_FLAG_HAS_ALPHA = 1;
 var QOV_FLAG_HAS_MOTION = 2;
 var QOV_FLAG_HAS_INDEX = 4;
@@ -670,7 +675,7 @@ function chromaPlaneDims(colorspace, width, height) {
   return { w: Math.ceil(width / 2), h: Math.ceil(height / 2) };
 }
 
-// ../packages/qov/src/lz4.ts
+// ../../packages/qov/src/lz4.ts
 function lz4Compress(input) {
   const inputSize = input.length;
   if (inputSize === 0) {
@@ -767,7 +772,7 @@ function match4(data, pos1, pos2) {
   return data[pos1] === data[pos2] && data[pos1 + 1] === data[pos2 + 1] && data[pos1 + 2] === data[pos2 + 2] && data[pos1 + 3] === data[pos2 + 3];
 }
 
-// ../packages/qov/src/range-coder.ts
+// ../../packages/qov/src/range-coder.ts
 var RC_TOP = 1 << 24;
 var RC_STEP = 32;
 var RC_LIMIT = 1 << 16;
@@ -827,7 +832,7 @@ function rangeEncode(input) {
   return Uint8Array.from(out);
 }
 
-// ../packages/qov/src/color-utils.ts
+// ../../packages/qov/src/color-utils.ts
 var KR = 0.299;
 var KG = 0.587;
 var KB = 0.114;
@@ -968,7 +973,7 @@ function rgbaToYuv444Planes(pixels, width, height, hasAlpha) {
   return { yPlane, uPlane, vPlane, aPlane };
 }
 
-// ../packages/qov/src/dct.ts
+// ../../packages/qov/src/dct.ts
 var PI = Math.PI;
 var ZIGZAG = [
   0,
@@ -1207,7 +1212,7 @@ function inverseDCTRaw(coeffs, out) {
   }
 }
 
-// ../packages/qov/src/exp-golomb.ts
+// ../../packages/qov/src/exp-golomb.ts
 var BitWriter = class {
   bytes = [];
   acc = 0;
@@ -1239,7 +1244,7 @@ var BitWriter = class {
   }
 };
 
-// ../packages/qov/src/dct-decode.ts
+// ../../packages/qov/src/dct-decode.ts
 function intraPred(plane, w, h, x0, y0) {
   let lsum = 0, tsum = 0;
   let lcount = 0, tcount = 0;
@@ -1265,7 +1270,7 @@ function intraPred(plane, w, h, x0, y0) {
   return 128;
 }
 
-// ../packages/qov/src/motion.ts
+// ../../packages/qov/src/motion.ts
 var BLOCK_SIZE = 16;
 var MAX_VECTOR = 127;
 function clamp(v, lo, hi) {
@@ -1519,7 +1524,7 @@ function compensateFrame(prev, w, h, mv, out) {
   }
 }
 
-// ../packages/qov/src/qoa.ts
+// ../../packages/qov/src/qoa.ts
 var QOA_SLICE_LEN = 20;
 var QOA_SLICES_PER_FRAME = 256;
 var QOA_FRAME_LEN = QOA_SLICES_PER_FRAME * QOA_SLICE_LEN;
@@ -1658,7 +1663,7 @@ var QOA_DEQUANT_TAB = [
   [1536, -1536, 5120, -5120, 9216, -9216, 14336, -14336]
 ];
 
-// ../packages/qov/src/qov-encoder.ts
+// ../../packages/qov/src/qov-encoder.ts
 var GrowableBuffer = class {
   chunks = [];
   currentChunk;
@@ -2965,7 +2970,7 @@ var QovEncoder = class {
   }
 };
 
-// ../packages/qov/src/qov-streaming.ts
+// ../../packages/qov/src/qov-streaming.ts
 var QOVP_MAGIC = 1364153936;
 var QOVP_VERSION = 2;
 var QOVP_HEADER_SIZE2 = 20;
@@ -3165,7 +3170,7 @@ var QovStreamSender = class {
   }
 };
 
-// bots/example.ts
+// example.ts
 var AUDIO_MEDIA_TYPE = 1;
 var BOT_SID = 7;
 var STREAM_MS = 4e3;

@@ -34,6 +34,7 @@ TestResults/
 
 # compose runtime data (db + recordings) never enters git or image builds
 deploy/data/
+deploy/data.pre-v05.bak/
 
 # native connect gate bundle
 native_connect.cjs
