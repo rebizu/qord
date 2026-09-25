@@ -3493,8 +3493,10 @@ var QordBot = class _QordBot {
       }, this.options.frameMs);
     });
     source.close();
-    if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
-    this.unpublish();
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+      this.unpublish();
+    }
     return frames;
   }
   /** Stops an in-flight play() early (the promise resolves). */
@@ -3507,7 +3509,7 @@ var QordBot = class _QordBot {
   /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
   async close() {
     if (this.closed) return;
-    this.stopPump();
+    this.stop();
     this.unpublish();
     this.closed = true;
     await this.connection.close();
@@ -3621,7 +3623,6 @@ var Mp3FileSource = class _Mp3FileSource {
   readFrame() {
     while (this.emit.length < PCM_SOURCE_RATE / 10 && !this.eof) this.pump();
     if (this.emit.length === 0) {
-      if (this.resampler && !this.eof) return null;
       if (this.resampler) {
         this.resampler.flush((s) => this.emit.push(s));
         this.resampler = null;
@@ -3674,11 +3675,15 @@ var ProbeSource = class {
   frames;
   pulled = 0;
   firstFrameRms = 0;
+  probed = false;
   readFrame() {
     const f = this.inner.readFrame();
     if (f !== null) {
       this.pulled++;
-      if (this.firstFrameRms === 0 && f.length > 0) this.firstFrameRms = computeRms(f);
+      if (!this.probed && f.length > 0) {
+        this.probed = true;
+        this.firstFrameRms = computeRms(f);
+      }
     }
     return f;
   }

@@ -123,6 +123,16 @@ async function main(): Promise<number> {
     check(playError !== null && /closed/.test(playError), `play() after close rejected (${playError})`);
   }
 
+  // --- close() during active play() resolves the play promise (review fix)
+  {
+    const { bot, socket } = await connectedBot();
+    const playing = bot.play(new ScriptedSource(1_000_000));
+    await new Promise((r) => setTimeout(r, 30));
+    await bot.close(); // must not deadlock the pending play()
+    await playing;
+    check(socket.sent.includes('UNPUBLISH 7'), 'close-during-play unpublishes and resolves');
+  }
+
   // --- speakingAnnouncer: false emits no SPEAKING lines
   {
     const { bot, socket } = await connectedBot({ speakingAnnouncer: false });

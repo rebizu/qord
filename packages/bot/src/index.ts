@@ -137,9 +137,13 @@ export class QordBot {
       }, this.options.frameMs);
     });
     source.close();
-    if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
-    // End-of-stream unpublish — finite sources end themselves.
-    this.unpublish();
+    // close() may have torn the socket down while this await was pending —
+    // its own unpublish already ran; only speak/unpublish on a live socket.
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+      // End-of-stream unpublish — finite sources end themselves.
+      this.unpublish();
+    }
     return frames;
   }
 
@@ -154,7 +158,8 @@ export class QordBot {
   /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
   async close(): Promise<void> {
     if (this.closed) return;
-    this.stopPump();
+    this.stop(); // resolves an in-flight play() — stopPump() alone would
+                 // deadlock a pending await (same trap stop() fixed)
     this.unpublish();
     this.closed = true;
     // connection.close() sends BYE itself — don't duplicate it here.

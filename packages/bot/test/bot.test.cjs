@@ -3211,7 +3211,8 @@ var QordBot = class _QordBot {
     return this.identity;
   }
   /** Publishes the audio sid and pumps `source` through the QOA path until
-   * end-of-stream (or `stop()`). Resolves when playback ends. */
+   * end-of-stream (or `stop()`). Resolves with the number of QOA frames
+   * encoded when playback ends. */
   async play(source) {
     if (this.closed) throw new Error("bot is closed");
     if (this.pump) throw new Error("play() already running");
@@ -3247,8 +3248,11 @@ var QordBot = class _QordBot {
       }, this.options.frameMs);
     });
     source.close();
-    if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
-    this.unpublish();
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+      this.unpublish();
+    }
+    return frames;
   }
   /** Stops an in-flight play() early (the promise resolves). */
   stop() {
@@ -3260,7 +3264,7 @@ var QordBot = class _QordBot {
   /** Idempotent teardown: unpublish (if published) + BYE + socket close. */
   async close() {
     if (this.closed) return;
-    this.stopPump();
+    this.stop();
     this.unpublish();
     this.closed = true;
     await this.connection.close();

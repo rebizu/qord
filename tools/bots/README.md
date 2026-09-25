@@ -122,6 +122,13 @@ the stream for everyone). Options: `sid` (default 7), `room` (default
 (`role !== 'bot'`) — bots are voice-only, and everything downstream relies
 on the flag.
 
+## Token hygiene
+
+The CLI takes the `bot_` token as an argument, which makes it visible in
+`ps` output — fine for a dev tool (the token is one-time and revocable via
+`BOT_REVOKE` / `DELETE /bots/<id>`); dedicated bot processes should read it
+from an environment variable or file instead.
+
 ## Building the bundle
 
 After touching `example.ts` (or any package it embeds):

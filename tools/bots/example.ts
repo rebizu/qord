@@ -137,7 +137,6 @@ class Mp3FileSource implements PcmSource {
   readFrame(): Float32Array | null {
     while (this.emit.length < PCM_SOURCE_RATE / 10 && !this.eof) this.pump();
     if (this.emit.length === 0) {
-      if (this.resampler && !this.eof) return null;
       // end of stream: flush what the resampler held back
       if (this.resampler) {
         this.resampler.flush((s) => this.emit.push(s));
@@ -196,6 +195,7 @@ class ProbeSource implements PcmSource {
   readonly frames: number;
   pulled = 0;
   firstFrameRms = 0;
+  private probed = false;
   constructor(private readonly inner: PcmSource) {
     this.frames = inner.frames;
   }
@@ -203,7 +203,10 @@ class ProbeSource implements PcmSource {
     const f = this.inner.readFrame();
     if (f !== null) {
       this.pulled++;
-      if (this.firstFrameRms === 0 && f.length > 0) this.firstFrameRms = computeRms(f);
+      if (!this.probed && f.length > 0) {
+        this.probed = true;
+        this.firstFrameRms = computeRms(f);
+      }
     }
     return f;
   }
