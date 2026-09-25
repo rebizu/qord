@@ -1,0 +1,9 @@
+{
+  "trackId": "release-cut_20260925",
+  "type": "Chore",
+  "status": "new",
+  "createdAt": "2026-09-25",
+  "milestone": "Release-cut v0.5.0: container re-verification of the self-host kit after the post-M4 feature sprint (bots, clips, edits, sessions, search, watch, perms), deploy/README refresh, owner-run fresh-eyes checklist, first repo tag",
+  "dependsOn": "m4-vod-selfhost_20260922 (deploy/ kit, gate tools), bot-api_20260924 (bot gate), clip-editor_20260924 + editor-tools_20260924 + editor-export_20260924 (editor bundles in webdist)",
+  "gate": "Image builds at HEAD and boots from clean ./data with tokens printed; full gate battery (m4_record, m4_crash, sessions_live, vod_live, search_live, perms_live, bot gate) exits 0 against the CONTAINER; post-M4 static surface present in the image; compose carries Clip__*; README matches real surface; CHECKLIST.md walks to a working instance; clean-data battery re-run green + selftest/dotnet/pnpm green; annotated tag v0.5.0 on the final commit"
+}
