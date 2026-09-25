@@ -12,12 +12,17 @@ export interface SfuConnectionOptions {
   room: string;
   name: string;
   token: string;
+  /** Overridable for node tests; defaults to the global WebSocket. */
+  socketFactory?: (url: string) => WebSocket;
 }
 
 export class SfuConnection {
   private socket: WebSocket | null = null;
   private pendingLines: ServerEvent[] = [];
   private lineWaiters: Array<{ resolve: (ev: ServerEvent) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
+
+  /** Direct replies only — handshake waits never match room broadcasts. */
+  static readonly REPLY_KINDS = new Set(['ok', 'err', 'ident', 'claimed']);
 
   readonly events: SfuEvent<ServerEvent> = new SfuEvent();
   readonly media: SfuEvent<ArrayBuffer> = new SfuEvent();
@@ -27,7 +32,7 @@ export class SfuConnection {
 
   async connect(): Promise<void> {
     this.status.emit('connecting');
-    const socket = new WebSocket(this.options.url);
+    const socket = (this.options.socketFactory ?? ((url: string) => new WebSocket(url)))(this.options.url);
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
 
@@ -100,6 +105,10 @@ export class SfuConnection {
 
   private onLine(ev: ServerEvent): void {
     this.events.emit(ev);
+    // A broadcast relayed mid-handshake (a live publisher's PUBLISHED while
+    // the joiner's AUTH is in flight) must never satisfy waitForLine — the
+    // handshake matches direct replies only (release-cut battery, 2026-09-25).
+    if (!SfuConnection.REPLY_KINDS.has(ev.kind)) return;
     const waiter = this.lineWaiters.shift();
     if (waiter) {
       clearTimeout(waiter.timer);
@@ -113,8 +122,12 @@ export class SfuConnection {
 
   /** Resolves on the next server line (internal handshake helper). */
   private waitForLine(timeoutMs = 5000): Promise<ServerEvent> {
-    const queued = this.pendingLines.shift();
-    if (queued) return Promise.resolve(queued);
+    while (this.pendingLines.length > 0) {
+      const queued = this.pendingLines.shift()!;
+      if (SfuConnection.REPLY_KINDS.has(queued.kind)) return Promise.resolve(queued);
+      // Stale broadcast queued before a waiter existed; already delivered
+      // to events — skipped, never consumed as a reply.
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const index = this.lineWaiters.findIndex((w) => w.resolve === resolve);
