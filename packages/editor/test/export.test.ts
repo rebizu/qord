@@ -12,6 +12,11 @@ function check(cond: boolean, label: string): void {
   }
 }
 
+/** Narrow the source union for assertions — every EDL here uses recordings. */
+function srcId(source: EditDecisions['segments'][number]['source']): number {
+  return source.kind === 'recording' ? source.id : -1;
+}
+
 const edl: EditDecisions = {
   lanes: { video: 2, audio: 1 },
   segments: [
@@ -38,14 +43,14 @@ function main(): number {
   check(plan[0]!.layers.length === 1, 't=0: base video + nothing else');
   const mid = plan[50]!; // t = 2.0s
   check(mid.layers.length === 2, 't=2.0s: both video layers active (audio rides the mixdown)');
-  const baseMid = mid.layers.find((l) => l.segment.source.id === 1)!;
+  const baseMid = mid.layers.find((l) => srcId(l.segment.source) === 1)!;
   check(baseMid.alpha === 1, 'base past its fades is opaque');
   check(baseMid.sourceUs === 2_000_000, 'source position maps 1:1 for a from=0 trim');
-  const pipMid = mid.layers.find((l) => l.segment.source.id === 2)!;
+  const pipMid = mid.layers.find((l) => srcId(l.segment.source) === 2)!;
   check(pipMid.sourceUs === 1_500_000, 'PiP source maps through its trim offset');
   check(pipMid.alpha === 1, 'PiP past its crossfade window is opaque');
   const at150 = plan[37]!; // t = 1.48s
-  const pipEarly = at150.layers.find((l) => l.segment.source.id === 2)!;
+  const pipEarly = at150.layers.find((l) => srcId(l.segment.source) === 2)!;
   check(pipEarly !== undefined && pipEarly.alpha > 0 && pipEarly.alpha < 1,
     'PiP alpha ramps inside its crossfade window');
   const baseAt200 = plan[5]!; // t = 0.2s, inside the 1s fade-in
