@@ -8,17 +8,36 @@ Verification track: the "tests" are mostly the existing gate harness — new
 checks are written before the behavior they verify (red → green) wherever a
 gap is found.
 
-## Phase 1: Image rebuild + container smoke
+## Phase 1: Image rebuild + container smoke [checkpoint: phase1]
 
-- [ ] Task: Build the image at HEAD from a clean context
+- [x] Task: Build the image at HEAD from a clean context
       (`cd deploy && docker compose build`), start it with a fresh
       `./data`, and verify boot: bootstrap + invite tokens printed once in
       `docker compose logs qord`, healthcheck green, `/auth/methods` answers
-- [ ] Task: Static-surface spot checks inside the image: `/` (web client),
+- [x] Task: Static-surface spot checks inside the image: `/` (web client),
       `/clips-player.js`, `/auth/oidc/complete.html`, editor bundles at
       dist root, `/c/<share>` page — compare against what the dev tree
       serves; record any missing asset as a defect for Phase 2
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 1):
+  - previous image (2026-09-23) replaced: deploy-qord rebuilt at HEAD
+    (binary dated build day; stale container torn down, old data moved to
+    deploy/data.pre-v05.bak, NOT deleted).
+  - fresh ./data boot: healthy in <10s; logs print room invite tok_… and
+    one-shot bootstrap boot_… exactly once; /auth/methods 200.
+  - post-M4 code proof: WS probe (JOIN -> AUTH ses_ -> AUTH tok_ attach ->
+    BOT_MINT) returned BOT — bot-api verbs compiled in (single-file
+    compression makes binary grep unreliable; M4-era RECORD_START greps 0
+    on a known-good binary).
+  - static parity: image webdist == dev dist (assets/, auth/oidc/
+    complete.html, clips/player.html, clips-player.js, editor.html,
+    editor.js, index.html). HTTP: / 200, /auth/oidc/complete.html 200,
+    /clips-player.js 200, /editor.js 200, /editor.html 200.
+  - dynamic routes: /edits POST+GET live (owner attribution name#discrim);
+    /edit/1 serves editor shell 200; unknown edit/share ids 404 by design.
+-->
+
 
 ## Phase 2: Gate battery vs container
 
