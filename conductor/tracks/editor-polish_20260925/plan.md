@@ -111,7 +111,7 @@ later phase lands features in their own module, never in a growing page.ts.
 -->
 
 ## Phase: Review Fixes
-- [x] Task: Apply review suggestions <SHA>
+- [x] Task: Apply review suggestions e2dfa5a
   - Medium: vacuous sparse-bucket assertion replaced with real expectations
   - Medium: peak computation chunked (≤2 M-sample slices, microtask yields)
     off the render path for long trims; sync fast-path keeps short trims
