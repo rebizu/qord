@@ -15,14 +15,12 @@ export class SegmentVideoPlayer implements SegmentPlayer {
   private readonly media: SourceMedia;
   private readonly offscreen: OffscreenCanvas;
   private readonly octx: OffscreenCanvasRenderingContext2D;
-  private mediaUs: number;
   private decoding = false;
   private latest: ImageData | null = null;
 
   constructor(segment: EditSegment, media: SourceMedia) {
     this.segment = segment;
     this.media = media;
-    this.mediaUs = segment.fromUs;
     const header = media.decoder.getHeader();
     const w = header?.width ?? 160;
     const h = header?.height ?? 120;

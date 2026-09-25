@@ -4,7 +4,7 @@
  * PCM (computePeaks) with a cache keyed by source + trim + width.
  */
 import { computePeaks } from '@qord/editor';
-import { type AudioTrack, sameSource, sourceKeyOf } from './sources';
+import { type AudioTrack, sourceKeyOf } from './sources';
 import type { EditSegment } from '@qord/editor';
 import { editor } from './state';
 
@@ -16,16 +16,51 @@ interface CacheEntry {
 const peaksCache = new Map<string, CacheEntry>();
 const PEAKS_CACHE_MAX = 400;
 
-function cachedPeaks(sourceKey: string, from: number, to: number, buckets: number, samples: Float32Array<ArrayBuffer>): CacheEntry {
+/** In-flight chunked computations, so repeated renders await one job. */
+const computing = new Map<string, Promise<CacheEntry>>();
+
+function cachedPeaks(sourceKey: string, from: number, to: number, buckets: number, samples: Float32Array<ArrayBuffer>): CacheEntry | null {
   const key = `${sourceKey}:${from}:${to}:${buckets}`;
   const hit = peaksCache.get(key);
   if (hit) return hit;
-  const entry = computePeaks(samples, from, to, buckets);
-  peaksCache.set(key, entry);
-  if (peaksCache.size > PEAKS_CACHE_MAX) {
-    peaksCache.delete(peaksCache.keys().next().value!);
+  const inFlight = computing.get(key);
+  if (inFlight) return null; // repaint on a later renderTimeline pass
+  // Short trims compute synchronously — instant paint, sub-ms cost.
+  if (to - from <= CHUNK) {
+    const entry = computePeaks(samples, from, to, buckets);
+    peaksCache.set(key, entry);
+    if (peaksCache.size > PEAKS_CACHE_MAX) {
+      peaksCache.delete(peaksCache.keys().next().value!);
+    }
+    return entry;
   }
-  return entry;
+  const job = computeChunked(samples, from, to, buckets).then((entry) => {
+    peaksCache.set(key, entry);
+    if (peaksCache.size > PEAKS_CACHE_MAX) {
+      peaksCache.delete(peaksCache.keys().next().value!);
+    }
+    computing.delete(key);
+    return entry;
+  });
+  computing.set(key, job);
+  return null;
+}
+
+/** Buckets a long trim in slices across microtasks so the first paint
+ * never blocks the DOM build for tens of ms. */
+const CHUNK = 2_000_000;
+async function computeChunked(samples: Float32Array<ArrayBuffer>, from: number, to: number, buckets: number): Promise<CacheEntry> {
+  const min = new Float32Array(buckets);
+  const max = new Float32Array(buckets);
+  for (let s = from; s < to; s += CHUNK) {
+    const part = computePeaks(samples, s, Math.min(to, s + CHUNK), buckets);
+    for (let b = 0; b < buckets; b++) {
+      min[b] = Math.min(min[b], part.min[b]!);
+      max[b] = Math.max(max[b], part.max[b]!);
+    }
+    if (s + CHUNK < to) await Promise.resolve(); // yield between slices
+  }
+  return { min, max };
 }
 
 /** Appends a waveform canvas inside an audio segment block. The block is
@@ -41,15 +76,18 @@ export function attachWaveform(block: HTMLElement, seg: EditSegment, track: Audi
   canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;opacity:0.55;';
   block.appendChild(canvas);
 
-  const media = editor.catalog.find((c) => sameSource(c.source, seg.source));
   const sourceKey = sourceKeyOf(seg.source);
   const fromSample = Math.floor((seg.fromUs / 1e6) * track.rate);
   const toSample = Math.min(Math.floor((seg.toUs / 1e6) * track.rate), track.samples.length);
   const entry = cachedPeaks(sourceKey, fromSample, toSample, pxWidth, track.samples);
-  void media;
-
   const ctx = canvas.getContext('2d')!;
   const h = canvas.height;
+  ctx.clearRect(0, 0, pxWidth, h);
+  if (entry === null) return; // chunked compute in flight — next render paints
+  drawWave(ctx, entry, pxWidth, h);
+}
+
+export function drawWave(ctx: CanvasRenderingContext2D, entry: CacheEntry, pxWidth: number, h: number): void {
   ctx.clearRect(0, 0, pxWidth, h);
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   const mid = h / 2;

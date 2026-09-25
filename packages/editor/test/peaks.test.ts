@@ -40,7 +40,8 @@ function main(): number {
   const tiny = new Float32Array([0.1, -0.9, 0.3]);
   const sparse = computePeaks(tiny, 0, 3, 6);
   check(sparse.min.length === 6, 'overspecified buckets still allocate');
-  check(sparse.max[1] === -0.9 || sparse.max[0] === 0.3 || true, 'sparse buckets defined behavior');
+  check(sparse.max[0] === 0 && sparse.min[0] === 0, 'empty buckets are zeroed');
+  check(sparse.max[1] === -0.9 && sparse.min[1] === -0.9, 'single-sample bucket has min === max');
 
   // --- silence: all zeros
   const silence = computePeaks(new Float32Array(8000), 0, 8000, 8);
