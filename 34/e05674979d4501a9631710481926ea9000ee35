@@ -1,0 +1,1 @@
+Phase 1 (bot-file-playback_20260925): TDD red (unresolved import) -> green. 14 checks: contract constants (16 kHz/1600), frame pulls to EOS with stable null, int16 normalization, stereo mean downmix, frames math, non-RIFF + truncated-data errors, PcmSource assignability. pnpm -r build clean. ByteWindow abstraction: MemoryByteWindow (tests) now, node fs reader in phase 3.
