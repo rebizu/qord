@@ -109,3 +109,11 @@ later phase lands features in their own module, never in a growing page.ts.
   [ ] meters track real voice loudness; labels readable over bright video
   [ ] overall layout judgment (owner catches UI bugs in screenshots)
 -->
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions <SHA>
+  - Medium: vacuous sparse-bucket assertion replaced with real expectations
+  - Medium: peak computation chunked (≤2 M-sample slices, microtask yields)
+    off the render path for long trims; sync fast-path keeps short trims
+    instant (regression checked live)
+  - Low: dead code removed (void media, mediaUs field)
