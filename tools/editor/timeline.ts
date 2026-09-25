@@ -9,6 +9,7 @@ import {
   snapTargets,
   snapThresholdUs,
   timelineDurationUs,
+  truncateLabel,
   type EditDecisions,
   type EditPlaybackClock,
   type EditPlaybackDirector,
@@ -119,6 +120,9 @@ export function syncToolButtons(clock: EditPlaybackClock | null): void {
   }
   split.disabled = !splittable;
   remove.disabled = !sel;
+  // Selection affordance: trim duration readout in the toolbar.
+  const selDur = document.getElementById('sel-dur');
+  if (selDur) selDur.textContent = sel ? `sel ${( (sel.toUs - sel.fromUs) / 1e6).toFixed(1)} s` : '';
 }
 
 /** Razor: replaces the selected segment with two segments cut at the
@@ -157,8 +161,15 @@ function segmentBlock(
 ): HTMLElement {
   const block = document.createElement('div');
   block.className = `block${seg.lane.kind === 'audio' ? ' audio' : ''}${seg === editor.selected ? ' selected' : ''}`;
-  const label = seg.source.kind === 'recording' ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
-  block.textContent = label;
+  const srcLabel = seg.source.kind === 'recording' ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
+  const durS = ((seg.toUs - seg.fromUs) / 1e6).toFixed(1);
+  const label = document.createElement('span');
+  label.className = 'seg-label';
+  // Readable over any filmstrip/waveform: dark chip behind light text.
+  label.style.cssText = 'position:relative;background:rgba(0,0,0,0.6);color:#e8e8e8;' +
+    'padding:1px 5px;border-radius:4px;font-size:11px;';
+  label.textContent = truncateLabel(`${srcLabel} · ${durS}s`, 22);
+  block.appendChild(label);
   const position = (): void => {
     block.style.left = `${(seg.startUs / duration) * 100}%`;
     block.style.width = `${((seg.toUs - seg.fromUs) / duration) * 100}%`;
@@ -168,8 +179,12 @@ function segmentBlock(
   // Click selects (the editing target for split/remove); the × chip removes.
   block.onclick = (): void => {
     editor.selected = seg;
-    for (const b of document.querySelectorAll('.block')) b.classList.remove('selected');
+    for (const b of document.querySelectorAll('.block')) {
+      b.classList.remove('selected');
+      (b as HTMLElement).style.boxShadow = '';
+    }
     block.classList.add('selected');
+    block.style.boxShadow = '0 0 0 2px #4da3ff';
     syncToolButtons(clock);
   };
   const remove = document.createElement('button');

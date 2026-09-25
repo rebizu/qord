@@ -38,3 +38,20 @@ export function computePeaks(
   }
   return { min, max };
 }
+
+/** RMS over a sub-range — the playback level-meter primitive. */
+export function rmsWindow(
+  samples: Float32Array,
+  fromSample: number,
+  toSample: number,
+): number {
+  const start = Math.max(0, fromSample);
+  const end = Math.min(samples.length, toSample);
+  if (end <= start) return 0;
+  let sum = 0;
+  for (let i = start; i < end; i++) {
+    const v = samples[i]!;
+    sum += v * v;
+  }
+  return Math.sqrt(sum / (end - start));
+}

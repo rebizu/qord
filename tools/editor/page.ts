@@ -30,6 +30,7 @@ import { renderTimeline, setZoom, splitSelected, deleteSelected, syncToolButtons
 import { startFrameLoop } from './preview';
 import { runExport } from './export';
 import { wireOverlayUI } from './overlays';
+import { wireMeters } from './meters';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -125,6 +126,7 @@ async function main(): Promise<void> {
   renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
   wireTransport();
   wireOverlayUI();
+  wireMeters();
   wireSave(edl, token, editId);
 
   status('probing sources…');
@@ -234,6 +236,15 @@ editor.commit = commitHistory;
 
 function wireTransport(): void {
   startFrameLoop();
+
+  // Selection duration readout (next to the timeline duration).
+  const dockDur = document.getElementById('dock-dur');
+  if (dockDur && !document.getElementById('sel-dur')) {
+    const selDur = document.createElement('span');
+    selDur.id = 'sel-dur';
+    selDur.style.cssText = 'margin-left:10px;color:#8a93a3;';
+    dockDur.after(selDur);
+  }
 
   $('btn-play').onclick = () => { void editor.audioCtx?.resume(); editor.clock?.play(); };
   $('btn-stop').onclick = () => { editor.clock?.pause(); editor.clock?.seek(editor.clock.position); };

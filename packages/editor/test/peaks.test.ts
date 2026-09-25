@@ -1,6 +1,6 @@
 // Waveform peak tests (editor-polish_20260925 phase 4): the pure
 // bucketization math that turns decoded PCM into min/max envelope buckets.
-import { computePeaks, type WaveformPeaks } from '../src/index';
+import { computePeaks, rmsWindow, type WaveformPeaks } from '../src/index';
 
 let failures = 0;
 function check(cond: boolean, label: string): void {
@@ -49,6 +49,14 @@ function main(): number {
   // --- degenerate range: empty peaks
   const empty: WaveformPeaks = computePeaks(tiny, 2, 2, 4);
   check(empty.min.length === 4 && empty.max.every((v) => v === 0), 'empty range yields zeroed buckets');
+
+  // --- rmsWindow: meter primitive
+  const half = new Float32Array(16_000).fill(0.5);
+  check(Math.abs(rmsWindow(half, 0, 16_000) - 0.5) < 1e-6, 'RMS of a 0.5 constant is 0.5');
+  check(rmsWindow(half, 8_000, 16_000) === 0.5, 'RMS respects the sub-range');
+  check(rmsWindow(half, 15_000, 99_000) === 0.5, 'RMS clamps toSample to the buffer length');
+  check(rmsWindow(new Float32Array(100), 0, 100) === 0, 'silence RMS is 0');
+  check(rmsWindow(new Float32Array(0), 0, 10) === 0, 'empty buffer RMS is 0');
 
   console.log(failures === 0 ? 'PEAKS TESTS GREEN' : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;

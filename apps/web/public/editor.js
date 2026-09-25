@@ -1014,6 +1014,11 @@
       fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
     };
   }
+  function truncateLabel(label, maxChars) {
+    if (label.length <= maxChars) return label;
+    if (maxChars <= 1) return "\u2026";
+    return label.slice(0, maxChars - 1) + "\u2026";
+  }
 
   // packages/editor/src/peaks.ts
   function computePeaks(samples, fromSample, toSample, buckets) {
@@ -1035,6 +1040,17 @@
       max[b] = hi === -Infinity ? 0 : hi;
     }
     return { min, max };
+  }
+  function rmsWindow(samples, fromSample, toSample) {
+    const start = Math.max(0, fromSample);
+    const end = Math.min(samples.length, toSample);
+    if (end <= start) return 0;
+    let sum = 0;
+    for (let i = start; i < end; i++) {
+      const v = samples[i];
+      sum += v * v;
+    }
+    return Math.sqrt(sum / (end - start));
   }
 
   // packages/editor/src/index.ts
@@ -5300,6 +5316,8 @@
     }
     split.disabled = !splittable;
     remove.disabled = !sel;
+    const selDur = document.getElementById("sel-dur");
+    if (selDur) selDur.textContent = sel ? `sel ${((sel.toUs - sel.fromUs) / 1e6).toFixed(1)} s` : "";
   }
   function splitSelected() {
     if (!editor.edl || !editor.clock || !editor.selected) return;
@@ -5327,8 +5345,13 @@
   function segmentBlock(seg, edl, clock, duration, timeline) {
     const block = document.createElement("div");
     block.className = `block${seg.lane.kind === "audio" ? " audio" : ""}${seg === editor.selected ? " selected" : ""}`;
-    const label = seg.source.kind === "recording" ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
-    block.textContent = label;
+    const srcLabel = seg.source.kind === "recording" ? `rec ${seg.source.id}` : `clip ${seg.source.shareId}`;
+    const durS = ((seg.toUs - seg.fromUs) / 1e6).toFixed(1);
+    const label = document.createElement("span");
+    label.className = "seg-label";
+    label.style.cssText = "position:relative;background:rgba(0,0,0,0.6);color:#e8e8e8;padding:1px 5px;border-radius:4px;font-size:11px;";
+    label.textContent = truncateLabel(`${srcLabel} \xB7 ${durS}s`, 22);
+    block.appendChild(label);
     const position = () => {
       block.style.left = `${seg.startUs / duration * 100}%`;
       block.style.width = `${(seg.toUs - seg.fromUs) / duration * 100}%`;
@@ -5336,8 +5359,12 @@
     position();
     block.onclick = () => {
       editor.selected = seg;
-      for (const b of document.querySelectorAll(".block")) b.classList.remove("selected");
+      for (const b of document.querySelectorAll(".block")) {
+        b.classList.remove("selected");
+        b.style.boxShadow = "";
+      }
       block.classList.add("selected");
+      block.style.boxShadow = "0 0 0 2px #4da3ff";
       syncToolButtons(clock);
     };
     const remove = document.createElement("button");
@@ -5584,6 +5611,55 @@
     return "#ffffff";
   }
 
+  // tools/editor/meters.ts
+  var meterCanvas = null;
+  function wireMeters() {
+    if (meterCanvas) return;
+    const pos = document.getElementById("pos");
+    if (!pos) return;
+    const canvas = document.createElement("canvas");
+    canvas.id = "level-meters";
+    canvas.width = 60;
+    canvas.height = 18;
+    canvas.style.cssText = "vertical-align:middle;margin-left:8px;";
+    pos.after(canvas);
+    meterCanvas = canvas;
+  }
+  function drawMeters(us) {
+    const canvas = meterCanvas;
+    const edl = editor.edl;
+    if (!canvas || !edl) return;
+    const ctx = canvas.getContext("2d");
+    const laneCount = Math.max(1, edl.lanes.audio);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let lane = 0; lane < laneCount; lane++) {
+      let rms = 0;
+      for (const seg of segmentsActiveAt(edl, us)) {
+        if (seg.lane.kind !== "audio" || seg.lane.index !== lane) continue;
+        const entry = editor.catalog.find((c) => sameSource(c.source, seg.source));
+        const track = entry?.media.audio;
+        if (!track) continue;
+        const usInSeg = us - seg.startUs + seg.fromUs;
+        const center = Math.floor(usInSeg / 1e6 * track.rate);
+        const win = Math.floor(track.rate * 0.05);
+        const env = rmsWindow(track.samples, center - win / 2, center + win / 2);
+        const rel = us - seg.startUs;
+        const span = seg.toUs - seg.fromUs;
+        let gain = 1;
+        if (seg.fadeInUs) gain *= Math.min(1, Math.max(0, rel / seg.fadeInUs));
+        if (seg.fadeOutUs) gain *= Math.min(1, Math.max(0, (span - rel) / seg.fadeOutUs));
+        rms = Math.max(rms, env * gain);
+      }
+      const y = lane * (canvas.height / laneCount);
+      const barH = canvas.height / laneCount - 2;
+      ctx.fillStyle = "#22252b";
+      ctx.fillRect(0, y + 1, canvas.width, barH);
+      const w = Math.min(1, rms * 2.5) * canvas.width;
+      ctx.fillStyle = w > canvas.width * 0.85 ? "#e05555" : "#4da3ff";
+      ctx.fillRect(0, y + 1, w, barH);
+    }
+  }
+
   // tools/editor/preview.ts
   var $3 = (id) => {
     const el = document.getElementById(id);
@@ -5604,6 +5680,7 @@
           }
         }
         drawOverlays(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
+        drawMeters(us);
         $3("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
         const playhead = document.getElementById("playhead");
         if (playhead) {
@@ -5848,6 +5925,7 @@
     renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
     wireTransport();
     wireOverlayUI();
+    wireMeters();
     wireSave(edl, token, editId);
     status2("probing sources\u2026");
     for (const row of recordings.rows()) {
@@ -5951,6 +6029,13 @@
   editor.commit = commitHistory;
   function wireTransport() {
     startFrameLoop();
+    const dockDur = document.getElementById("dock-dur");
+    if (dockDur && !document.getElementById("sel-dur")) {
+      const selDur = document.createElement("span");
+      selDur.id = "sel-dur";
+      selDur.style.cssText = "margin-left:10px;color:#8a93a3;";
+      dockDur.after(selDur);
+    }
     $5("btn-play").onclick = () => {
       void editor.audioCtx?.resume();
       editor.clock?.play();

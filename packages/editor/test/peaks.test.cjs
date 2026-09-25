@@ -35,6 +35,17 @@ function computePeaks(samples, fromSample, toSample, buckets) {
   }
   return { min, max };
 }
+function rmsWindow(samples, fromSample, toSample) {
+  const start = Math.max(0, fromSample);
+  const end = Math.min(samples.length, toSample);
+  if (end <= start) return 0;
+  let sum = 0;
+  for (let i = start; i < end; i++) {
+    const v = samples[i];
+    sum += v * v;
+  }
+  return Math.sqrt(sum / (end - start));
+}
 
 // test/peaks.test.ts
 var failures = 0;
@@ -75,6 +86,12 @@ function main() {
   check(silence.min.every((v) => v === 0) && silence.max.every((v) => v === 0), "silence is all zeros");
   const empty = computePeaks(tiny, 2, 2, 4);
   check(empty.min.length === 4 && empty.max.every((v) => v === 0), "empty range yields zeroed buckets");
+  const half = new Float32Array(16e3).fill(0.5);
+  check(Math.abs(rmsWindow(half, 0, 16e3) - 0.5) < 1e-6, "RMS of a 0.5 constant is 0.5");
+  check(rmsWindow(half, 8e3, 16e3) === 0.5, "RMS respects the sub-range");
+  check(rmsWindow(half, 15e3, 99e3) === 0.5, "RMS clamps toSample to the buffer length");
+  check(rmsWindow(new Float32Array(100), 0, 100) === 0, "silence RMS is 0");
+  check(rmsWindow(new Float32Array(0), 0, 10) === 0, "empty buffer RMS is 0");
   console.log(failures === 0 ? "PEAKS TESTS GREEN" : `${failures} FAILURES`);
   return failures === 0 ? 0 : 1;
 }
