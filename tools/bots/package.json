@@ -1,0 +1,22 @@
+{
+  "name": "@qord/bots",
+  "version": "0.1.0",
+  "private": true,
+  "description": "qord example bot (tools/bots): PcmSource-driven audio publisher — synth, native WAV, optional MP3 (mpg123-decoder), or any user-installed @qord/bot-media decoder module.",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild example.ts --bundle --platform=node --format=cjs --outfile=example.cjs --log-level=warning"
+  },
+  "dependencies": {
+    "@qord/bot-media": "workspace:*",
+    "@qord/protocol": "workspace:*",
+    "@qord/qov": "workspace:*",
+    "@qord/voice": "workspace:*"
+  },
+  "optionalDependencies": {
+    "mpg123-decoder": "^1.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

@@ -1,3 +1,26 @@
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
 // ../../packages/protocol/src/line.ts
 var ControlLineFormatError = class extends Error {
 };
@@ -455,7 +478,6 @@ var SfuConnection = class _SfuConnection {
   constructor(options) {
     this.options = options;
   }
-  options;
   socket = null;
   pendingLines = [];
   lineWaiters = [];
@@ -602,8 +624,6 @@ var SpeakingAnnouncer = class {
     this.holdWindows = holdWindows;
     this.maxStreak = maxStreak;
   }
-  holdWindows;
-  maxStreak;
   speaking = false;
   silentStreak = 0;
   feed(speakingNow) {
@@ -1549,8 +1569,6 @@ var QoaEncoder = class {
       this.lms[c].weights[3] = 1 << 14;
     }
   }
-  channels;
-  samplerate;
   lms;
   encodeFrame(samples) {
     const channels = this.channels;
@@ -3170,7 +3188,227 @@ var QovStreamSender = class {
   }
 };
 
+// ../../packages/bot-media/src/pcmsource.ts
+var PCM_SOURCE_RATE = 16e3;
+var FRAME_SAMPLES = 1600;
+
+// ../../packages/bot-media/src/resample.ts
+var LinearResampler = class {
+  constructor(fromRate, toRate) {
+    this.fromRate = fromRate;
+    this.toRate = toRate;
+    if (!(fromRate > 0) || !(toRate > 0)) throw new Error("resampler rates must be positive");
+    this.step = fromRate / toRate;
+  }
+  step;
+  last = null;
+  /** Fractional position between last and next input sample, in input samples. */
+  pos = 0;
+  /** Feed native-rate samples; emissions go to the callback. */
+  push(samples, emit) {
+    for (let i = 0; i < samples.length; i++) {
+      const cur = samples[i];
+      if (this.last === null) {
+        this.last = cur;
+        emit(cur);
+        this.pos = this.step;
+        continue;
+      }
+      while (this.pos <= 1) {
+        emit(this.last + (cur - this.last) * this.pos);
+        this.pos += this.step;
+      }
+      this.last = cur;
+      this.pos -= 1;
+    }
+  }
+  /** End of input: hold the final sample for any remaining sub-step. */
+  flush(emit) {
+    if (this.last !== null && this.pos <= 1) {
+      emit(this.last);
+      this.pos += this.step;
+    }
+    this.last = null;
+  }
+};
+
+// ../../packages/bot-media/src/wav.ts
+var TAG = (bytes, off) => String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+var FORMAT_PCM = 1;
+var FORMAT_FLOAT = 3;
+var FORMAT_EXTENSIBLE = 65534;
+function parseHeader(win) {
+  const head = win.read(0, Math.min(12, win.size));
+  if (head.length < 12 || TAG(head, 0) !== "RIFF" || TAG(head, 8) !== "WAVE") {
+    throw new Error("not a WAV file (RIFF/WAVE magic missing)");
+  }
+  let off = 12;
+  let fmt2 = null;
+  let dataStart = -1;
+  let dataBytes = -1;
+  while (off + 8 <= win.size) {
+    const idBytes = win.read(off, off + 8);
+    const id = TAG(idBytes, 0);
+    const chunkSize = new DataView(idBytes.buffer, idBytes.byteOffset + 4, 4).getUint32(0, true);
+    const body = off + 8;
+    if (id === "fmt ") {
+      const fmtBytes = win.read(body, Math.min(body + Math.min(chunkSize, 64), win.size));
+      if (fmtBytes.length < 16) throw new Error("WAV fmt chunk truncated");
+      const dv = new DataView(fmtBytes.buffer, fmtBytes.byteOffset, fmtBytes.byteLength);
+      let audioFormat = dv.getUint16(0, true);
+      if (audioFormat === FORMAT_EXTENSIBLE) {
+        if (fmtBytes.length < 40) throw new Error("WAVE_FORMAT_EXTENSIBLE fmt chunk truncated");
+        audioFormat = dv.getUint16(24, true);
+      }
+      fmt2 = {
+        audioFormat,
+        channels: dv.getUint16(2, true),
+        sampleRate: dv.getUint32(4, true),
+        bitsPerSample: dv.getUint16(14, true)
+      };
+    } else if (id === "data") {
+      dataStart = body;
+      dataBytes = chunkSize;
+    }
+    off = body + chunkSize + chunkSize % 2;
+  }
+  if (fmt2 === null) throw new Error("WAV fmt chunk missing");
+  if (dataStart < 0) throw new Error("WAV data chunk missing");
+  return { ...fmt2, dataStart, dataBytes };
+}
+var WavPcmSource = class {
+  constructor(win) {
+    this.win = win;
+    this.fmt = parseHeader(win);
+    if (this.fmt.audioFormat !== FORMAT_PCM && this.fmt.audioFormat !== FORMAT_FLOAT) {
+      throw new Error(`unsupported WAV encoding ${this.fmt.audioFormat} (readers cover PCM 16/24/32-bit and 32-bit float)`);
+    }
+    if (this.fmt.audioFormat === FORMAT_FLOAT ? this.fmt.bitsPerSample !== 32 : ![16, 24, 32].includes(this.fmt.bitsPerSample)) {
+      throw new Error(`unsupported WAV bit depth ${this.fmt.bitsPerSample} for format ${this.fmt.audioFormat}`);
+    }
+    if (this.fmt.channels < 1 || this.fmt.channels > 8) {
+      throw new Error(`unsupported WAV channel count ${this.fmt.channels}`);
+    }
+    this.bytesPerFrame = this.fmt.bitsPerSample / 8 * this.fmt.channels;
+    this.resampler = this.fmt.sampleRate === PCM_SOURCE_RATE ? null : new LinearResampler(this.fmt.sampleRate, PCM_SOURCE_RATE);
+    this.nextByte = this.fmt.dataStart;
+  }
+  fmt;
+  bytesPerFrame;
+  /** Byte offset of the next unread sample inside the window. */
+  nextByte;
+  /** Native-rate mono samples decoded but not yet fed to the resampler. */
+  native = [];
+  /** 16 kHz samples produced by the resampler, awaiting frame assembly. */
+  emitQ = [];
+  resampler;
+  flushed = false;
+  closed = false;
+  /** Mono sample count after downmix/resample (approximate at odd rates). */
+  get frames() {
+    const sampleFrames = Math.floor(this.fmt.dataBytes / this.bytesPerFrame);
+    const mono = this.resampler ? Math.round(sampleFrames * PCM_SOURCE_RATE / this.fmt.sampleRate) : sampleFrames;
+    return Math.ceil(mono / FRAME_SAMPLES);
+  }
+  /** Decodes window bytes to native-rate mono samples (mean downmix). */
+  decodeInto(out) {
+    const dataEnd = this.fmt.dataStart + this.fmt.dataBytes;
+    if (this.nextByte >= dataEnd) return;
+    if (this.nextByte >= this.win.size && this.win.size < dataEnd) {
+      throw new Error("WAV data chunk truncated (header declares more bytes than the file holds)");
+    }
+    const remaining = Math.min(dataEnd, this.win.size) - this.nextByte;
+    const want = Math.min(remaining, FRAME_SAMPLES * this.bytesPerFrame * 4);
+    const bytes = this.win.read(this.nextByte, this.nextByte + want);
+    this.nextByte += bytes.length;
+    const usable = bytes.length - bytes.length % this.bytesPerFrame;
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, usable);
+    const ch = this.fmt.channels;
+    const bits = this.fmt.bitsPerSample;
+    const float = this.fmt.audioFormat === FORMAT_FLOAT;
+    for (let off = 0; off < usable; off += this.bytesPerFrame) {
+      let acc = 0;
+      for (let c = 0; c < ch; c++) {
+        const o = off + c * (bits / 8);
+        acc += float ? dv.getFloat32(o, true) : bits === 16 ? dv.getInt16(o, true) / 32768 : bits === 24 ? signExtend24(dv, o) / 8388608 : dv.getInt32(o, true) / 2147483648;
+      }
+      out.push(acc / ch);
+    }
+  }
+  /** Guarantees emitQ has fresh material or signals true end-of-data. */
+  produce() {
+    if (this.emitQ.length > 0) return true;
+    if (this.nextByte < this.fmt.dataStart + this.fmt.dataBytes) {
+      this.native.length = 0;
+      this.decodeInto(this.native);
+      const emit = (s) => {
+        this.emitQ.push(s);
+      };
+      if (this.resampler) this.resampler.push(this.native, emit);
+      else for (const s of this.native) emit(s);
+      if (this.emitQ.length > 0) return true;
+    }
+    if (!this.flushed) {
+      this.flushed = true;
+      if (this.resampler) this.resampler.flush((s) => this.emitQ.push(s));
+      if (this.emitQ.length > 0) return true;
+    }
+    return false;
+  }
+  readFrame() {
+    if (this.closed) return null;
+    const out = new Float32Array(FRAME_SAMPLES);
+    let written = 0;
+    while (written < FRAME_SAMPLES && this.produce()) {
+      while (written < FRAME_SAMPLES && this.emitQ.length > 0) {
+        out[written++] = this.emitQ.shift();
+      }
+    }
+    if (written === 0) {
+      this.closed = true;
+      return null;
+    }
+    if (written < FRAME_SAMPLES && !this.produce()) this.closed = true;
+    return written === FRAME_SAMPLES ? out : out.subarray(0, written);
+  }
+  close() {
+    this.closed = true;
+    this.emitQ.length = 0;
+    this.native.length = 0;
+  }
+};
+function signExtend24(dv, off) {
+  const b0 = dv.getUint8(off);
+  const b1 = dv.getUint8(off + 1);
+  const b2 = dv.getUint8(off + 2);
+  let v = b2 << 16 | b1 << 8 | b0;
+  if (b2 & 128) v -= 16777216;
+  return v;
+}
+
+// ../../packages/bot-media/src/node.ts
+var fs = __toESM(require("node:fs"), 1);
+var FileByteWindow = class {
+  fd;
+  size;
+  constructor(path) {
+    this.fd = fs.openSync(path, "r");
+    this.size = fs.fstatSync(this.fd).size;
+  }
+  read(start, end) {
+    const clampedEnd = Math.min(end, this.size);
+    const length = Math.max(0, clampedEnd - start);
+    const buf = new Uint8Array(length);
+    if (length > 0) fs.readSync(this.fd, buf, 0, length, start);
+    return buf;
+  }
+  close() {
+    fs.closeSync(this.fd);
+  }
+};
+
 // example.ts
+var fs2 = __toESM(require("node:fs"), 1);
 var AUDIO_MEDIA_TYPE = 1;
 var BOT_SID = 7;
 var STREAM_MS = 4e3;
@@ -3184,24 +3422,149 @@ function check(cond, label) {
     console.log(`FAIL  ${label}`);
   }
 }
-function synthFrame(phase, samples) {
-  const data = new Float32Array(samples);
-  for (let i = 0; i < samples; i++) {
-    const t = (phase + i) / MULTIRATE.sampleRate;
-    data[i] = 0.12 * Math.sin(2 * Math.PI * 440 * t) + 0.08 * Math.sin(2 * Math.PI * 660 * t);
+var SynthSource = class {
+  frames = -1;
+  phase = 0;
+  readFrame() {
+    const data = new Float32Array(PCM_SOURCE_RATE / 10);
+    for (let i = 0; i < data.length; i++) {
+      const t = (this.phase + i) / MULTIRATE.sampleRate;
+      data[i] = 0.12 * Math.sin(2 * Math.PI * 440 * t) + 0.08 * Math.sin(2 * Math.PI * 660 * t);
+    }
+    this.phase += data.length;
+    return data;
   }
-  return data;
+  close() {
+  }
+};
+var Mp3FileSource = class _Mp3FileSource {
+  frames = -1;
+  resampler = null;
+  emit = [];
+  decoder = null;
+  eof = false;
+  constructor() {
+  }
+  static async open(path) {
+    const modName = "mpg123-decoder";
+    let mod;
+    try {
+      mod = await import(modName);
+    } catch {
+      throw new Error(
+        `MP3 playback needs the optional decoder: run 'pnpm add mpg123-decoder' in tools/bots (or use a .wav file). Third-party decoders implement the @qord/bot-media PcmSource contract.`
+      );
+    }
+    const src = new _Mp3FileSource();
+    const MPEGDecoder = mod.MPEGDecoder;
+    const decoder = new MPEGDecoder();
+    await decoder.ready;
+    src.decoder = decoder;
+    src.file = path;
+    return src;
+  }
+  file = "";
+  filePos = 0;
+  fileBytes = new Uint8Array(0);
+  /** Feeds the next file chunk to the decoder, downmixing + resampling. */
+  pump() {
+    if (this.fileBytes.length === 0) {
+      const size = fs2.statSync(this.file).size;
+      if (this.filePos >= size) {
+        this.eof = true;
+        return;
+      }
+      const len = Math.min(65536, size - this.filePos);
+      const buf = Buffer.alloc(len);
+      const fd = fs2.openSync(this.file, "r");
+      fs2.readSync(fd, buf, 0, len, this.filePos);
+      fs2.closeSync(fd);
+      this.filePos += len;
+      this.fileBytes = buf;
+    }
+    const res = this.decoder.decode(this.fileBytes);
+    this.fileBytes = new Uint8Array(0);
+    if (res.samplesDecoded === 0) {
+      this.eof = true;
+      return;
+    }
+    const ch = res.channelData.length;
+    const mono = new Float32Array(res.samplesDecoded);
+    for (let i = 0; i < res.samplesDecoded; i++) {
+      let acc = 0;
+      for (let c = 0; c < ch; c++) acc += res.channelData[c][i];
+      mono[i] = acc / ch;
+    }
+    if (!this.resampler) this.resampler = new LinearResampler(res.sampleRate, PCM_SOURCE_RATE);
+    this.resampler.push(mono, (s) => this.emit.push(s));
+  }
+  readFrame() {
+    while (this.emit.length < PCM_SOURCE_RATE / 10 && !this.eof) this.pump();
+    if (this.emit.length === 0) {
+      if (this.resampler && !this.eof) return null;
+      if (this.resampler) {
+        this.resampler.flush((s) => this.emit.push(s));
+        this.resampler = null;
+      }
+      if (this.emit.length === 0) {
+        this.decoder?.free();
+        this.decoder = null;
+        return null;
+      }
+    }
+    const out = new Float32Array(Math.min(PCM_SOURCE_RATE / 10, this.emit.length));
+    for (let i = 0; i < out.length; i++) out[i] = this.emit.shift();
+    return out;
+  }
+  close() {
+    this.decoder?.free();
+    this.decoder = null;
+    this.emit = [];
+  }
+};
+async function createSource(opts) {
+  if (opts.sourceModule) {
+    const modName = opts.sourceModule;
+    let imported;
+    try {
+      imported = await import(modName);
+    } catch {
+      throw new Error(
+        `cannot load decoder module '${modName}' \u2014 install it first (npm/pnpm install ${modName}); it must default-export (file?: string) => PcmSource`
+      );
+    }
+    const outer = imported.default ?? imported;
+    const factory = typeof outer === "function" ? outer : outer?.default;
+    if (typeof factory !== "function") {
+      throw new Error(`${modName} must default-export (file?: string) => PcmSource`);
+    }
+    return factory(opts.file);
+  }
+  if (opts.file) {
+    if (opts.file.toLowerCase().endsWith(".mp3")) return Mp3FileSource.open(opts.file);
+    return new WavPcmSource(new FileByteWindow(opts.file));
+  }
+  return new SynthSource();
 }
 async function main() {
-  const url = process.argv[2] ?? "ws://127.0.0.1:8080/ws";
-  const botToken = process.argv[3] ?? "";
-  const gateMode = process.argv[4] === "--gate";
-  const inviteToken = gateMode ? process.argv[5] ?? "" : "";
+  const argv = process.argv.slice(2);
+  const url = argv[0] ?? "ws://127.0.0.1:8080/ws";
+  const botToken = argv[1] ?? "";
+  const opts = {};
+  let gateMode = false;
+  let inviteToken = "";
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === "--gate") [gateMode, inviteToken] = [true, argv[++i] ?? ""];
+    else if (argv[i] === "--file") opts.file = argv[++i];
+    else if (argv[i] === "--source") opts.sourceModule = argv[++i];
+  }
   if (!botToken.startsWith("bot_")) {
-    console.error("usage: example.cjs <ws-url> <bot_token> [--gate <invite_token>]");
+    console.error("usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--gate <invite_token>]");
     return 2;
   }
-  console.log(`qord example bot \u2192 ${url}`);
+  const source = await createSource(opts);
+  const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}` : opts.file ?? "synth";
+  console.log(`qord example bot \u2192 ${url} (source: ${sourceLabel})`);
   const bot = new SfuConnection({ url, room: "general", name: "", token: botToken });
   const ident = awaitIdent(bot);
   await bot.connect();
@@ -3221,15 +3584,27 @@ async function main() {
   const speakingOn = announcer.feed(true);
   if (speakingOn === "on") bot.send(Verbs.speaking(true));
   const frameSamples = Math.round(MULTIRATE.sampleRate * FRAME_MS / 1e3);
-  let phase = 0;
   let framesSent = 0;
-  let windowsFramed = 0;
+  let firstFrameRms = 0;
+  let sourceDone = false;
   const timer = setInterval(() => {
-    const pcm = synthFrame(phase, frameSamples);
-    phase += frameSamples;
-    qov.encodeAudio(pcm, Math.round(phase * (1e6 / MULTIRATE.sampleRate)));
+    if (sourceDone) return;
+    const pcm = source.readFrame();
+    if (pcm === null) {
+      sourceDone = true;
+      if (!gateMode) {
+        console.log("source ended \u2014 unpublishing");
+        bot.send(Verbs.speaking(false));
+        bot.send(Verbs.unpublish(BOT_SID));
+        clearInterval(timer);
+        source.close();
+        process.exit(0);
+      }
+      return;
+    }
+    if (framesSent === 0) firstFrameRms = computeRms(pcm);
+    qov.encodeAudio(pcm, Math.round(framesSent * frameSamples * (1e6 / MULTIRATE.sampleRate)));
     sender.flushAudioBatch();
-    windowsFramed++;
     framesSent++;
   }, FRAME_MS);
   if (!gateMode) {
@@ -3247,18 +3622,28 @@ async function main() {
   listener.send(Verbs.subscribe(BOT_SID, "auto"));
   await new Promise((r) => setTimeout(r, STREAM_MS));
   clearInterval(timer);
+  const expectedPackets = source.frames < 0 ? GATE_MIN_PACKETS : Math.min(GATE_MIN_PACKETS, source.frames);
   check(
-    packets.length >= GATE_MIN_PACKETS,
-    `listener received ${packets.length} audio envelopes from sid ${BOT_SID} (\u2265 ${GATE_MIN_PACKETS})`
+    packets.length >= expectedPackets,
+    `listener received ${packets.length} audio envelopes from sid ${BOT_SID} (\u2265 ${expectedPackets})`
   );
-  check(framesSent >= STREAM_MS / FRAME_MS - 2, `bot framed ${framesSent} QOA frames`);
-  const rms = computeRms(synthFrame(0, frameSamples));
-  check(rms > 4e-3, `synth audio is audible (rms ${rms.toFixed(3)})`);
+  check(
+    framesSent >= Math.min(STREAM_MS / FRAME_MS - 2, source.frames < 0 ? Infinity : source.frames),
+    `bot framed ${framesSent} QOA frames from the ${sourceLabel} source`
+  );
+  check(firstFrameRms > 4e-3, `source audio is audible (first-frame rms ${firstFrameRms.toFixed(3)})`);
   bot.send(Verbs.speaking(false));
   clearInterval(timer);
+  source.close();
   await listener.close();
   await bot.close();
   console.log(failures === 0 ? "BOT GATE GREEN" : `${failures} FAILURES`);
   return failures;
 }
-void main().then((code) => process.exit(code));
+void main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error("bot failed:", e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
+);
