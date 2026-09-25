@@ -42,14 +42,22 @@ stop() resolves the play promise directly; interval-clear-only deadlocks a
 pending await and drains the event loop. Commit 0b8f2f6.
 -->
 
-## Phase 3: Example rewrite + live regression
+## Phase 3: Example rewrite + live regression [checkpoint: p3]
 
-- [ ] Task: Rewrite `tools/bots/example.ts` as a thin CLI over QordBot:
+- [x] Task: Rewrite `tools/bots/example.ts` as a thin CLI over QordBot:
       same flags, same checks/output, sources composed via bot-media;
       rebuild example.cjs
-- [ ] Task: Live regression against a container: synth, `--file` WAV,
+- [x] Task: Live regression against a container: synth, `--file` WAV,
       `--file` MP3, `--source` module gates all exit 0 (record evidence)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 3): all four gates live-GREEN vs container
+  (synth 39 env rms 0.102; 44.1k stereo wav rms 0.431; mp3 optional-decoder
+  rms 0.088; external module rms 0.212). ORDER TRAP: SUBSCRIBE needs the
+  sid live — gate listener attaches AFTER play() (PUBLISH+CONFIG go out
+  synchronously before play's first await). play() returns the encoded-
+  frame count; gate frame check is STREAM_MS/100 - 2. Commit 362ea70.
+-->
 
 ## Phase 4: Docs + battery
 
