@@ -27,15 +27,25 @@ clean. Commit 34e0567.
 -->
 
 
-## Phase 2: Full WAV coverage + resampler (TDD)
+## Phase 2: Full WAV coverage + resampler (TDD) [checkpoint: p2]
 
-- [ ] Task: Write failing tests: 24-bit and 32-bit int, 32-bit float,
+- [x] Task: Write failing tests: 24-bit and 32-bit int, 32-bit float,
       WAVE_FORMAT_EXTENSIBLE, multichannel (>2) downmix, 44.1/48 kHz →
       16 kHz linear resample (tolerance-checked against reference math),
       truncated-data errors
-- [ ] Task: Implement the remaining decoders + downmix + `LinearResampler`
+- [x] Task: Implement the remaining decoders + downmix + `LinearResampler`
       (pure functions, unit-tested); wire into `WavPcmSource` — tests green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 2): red = LinearResampler unresolvable;
+green = 15 wide checks (DC-exact linear interpolation, 16k±2 output count,
+440 Hz tone preserved through 48k/44.1k resample and awkward chunk sizes;
+24-bit /2^23, 32-bit /2^31, IEEE float passthrough, EXTENSIBLE SubFormat
+GUID parse, 4-channel mean downmix; named errors for 8-bit and truncated
+24-bit). Core 14 + wide 15 green; tsc strict + pnpm -r build clean.
+Commit 080d267.
+-->
+
 
 ## Phase 3: Example bot --file / --source + optional MP3
 
