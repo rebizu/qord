@@ -4,14 +4,26 @@ Track: bot-core_20260925 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: @qord/bot package + QordBot handshake (TDD)
+## Phase 1: @qord/bot package + QordBot handshake (TDD) [checkpoint: p1]
 
-- [ ] Task: Write failing node tests with an injected fake socket:
+- [x] Task: Write failing node tests with an injected fake socket:
       connect() sends nameless JOIN then AUTH, resolves identity with
       role=bot, rejects non-bot identity; line sequence asserted exactly
-- [ ] Task: Implement `packages/bot` skeleton (package.json/tsconfig, deps:
+- [x] Task: Implement `packages/bot` skeleton (package.json/tsconfig, deps:
       protocol, qov, voice, bot-media) + `QordBot.connect()` — tests green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 1): red = unresolved src; green = 6
+  handshake checks: nameless JOIN is `JOIN <room>` (no name=), AUTH is
+  answered OK-first with IDENT as a separate event line (fixture had to
+  match real server order), identity exposure incl. role, member rejection
+  with named error + never publishes, anonymous rejection. Strict-mode
+  addendum: SfuConnection.sendMedia widened to Uint8Array | ArrayBuffer —
+  TS 5.9 BufferSource generics reject ArrayBufferLike-backed views; @qord/bot
+  is the first send-path consumer under tsc. pnpm -r build 0 errors, bot +
+  protocol suites green. Commits 8881429, 6a433ef.
+-->
+
 
 ## Phase 2: play()/stop()/close() pump (TDD)
 
