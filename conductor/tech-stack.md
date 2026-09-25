@@ -47,6 +47,8 @@ qord/
   packages/protocol/  # client-side SFU control layer: text-line verbs, sid framing
   packages/bot-media/ # bot audio playback: PcmSource contract + native streaming
                       # WAV reader (bot-file-playback_20260925)
+  packages/bot/       # QordBot core: handshake, publish+CONFIG, PcmSource pump
+                      # (bot-core_20260925)
   apps/web/           # Svelte client
   apps/native/        # Electron shell (M3)
   server/             # C# .NET SFU (Qord.Sfu) + Qord.Sfu.Tests

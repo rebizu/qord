@@ -92,6 +92,36 @@ ffmpeg -i song.mp3 -ar 16000 -ac 1 song.wav
 node tools/bots/example.cjs ws://127.0.0.1:8080/ws bot_… --file song.wav
 ```
 
+## Writing your own bot (QordBot API)
+
+The wiring every voice bot needs lives in [`@qord/bot`](../../packages/bot)
+— the example CLI is just a composition over it:
+
+```js
+import { QordBot } from '@qord/bot';
+import { WavPcmSource, FileByteWindow } from '@qord/bot-media';
+
+const bot = await QordBot.connect({ url: 'ws://<host>:8080/ws', token: 'bot_…' });
+console.log(`signed in as ${bot.id.name}#${bot.id.discrim}`);
+
+const frames = await bot.play(new WavPcmSource(new FileByteWindow('song.wav')));
+// play(): PUBLISH + CONFIG → timer-driven pump → SPEAKING on/off → UNPUBLISH at EOS
+//         resolves with the encoded-frame count; bot.stop() ends it early.
+
+await bot.close(); // idempotent: unpublish + BYE
+```
+
+`QordBot` gets right, once, the two traps that historically bit hand-rolled
+bots: the **nameless join** (joining with a name suppresses the identity
+correction, so rooms never learn `bot=1`) and the **timer-driven pump**
+(interval, never rAF — background tabs suspend rAF and would silently stop
+the stream for everyone). Options: `sid` (default 7), `room` (default
+`general`), `frameMs` (default 100), `speakingAnnouncer` (default on).
+
+`connect()` rejects with a named error when the token is not a bot
+(`role !== 'bot'`) — bots are voice-only, and everything downstream relies
+on the flag.
+
 ## Building the bundle
 
 After touching `example.ts` (or any package it embeds):
