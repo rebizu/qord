@@ -26,15 +26,21 @@ later phase lands features in their own module, never in a growing page.ts.
   Commit fff5161.
 -->
 
-## Phase 2: EDL v3 overlays — core (TDD, node-tested)
+## Phase 2: EDL v3 overlays — core (TDD, node-tested) [checkpoint: p2]
 
-- [ ] Task: Write failing tests in `@qord/editor`: v3 validation (overlays
+- [x] Task: Write failing tests in `@qord/editor`: v3 validation (overlays
       array: non-empty text, 0–1 fractions, z-order, v2 EDLs without
       overlays still valid), overlay layout math (position fractions →
       pixels, rotation, alignment anchors), label truncation math
-- [ ] Task: Implement v3 schema + validation + `overlayLayout` +
+- [x] Task: Implement v3 schema + validation + `overlayLayout` +
       `truncateLabel` helpers — tests green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 2): 21 overlay checks green (v2 compat,
+  validation rules, active-at z-order, pixel layout with height-scaled
+  fontSize, null when inactive, truncation). All 4 editor suites + tsc
+  + bundle green. Commit $SHA.
+-->
 
 ## Phase 3: Overlays — preview + export (TDD)
 
