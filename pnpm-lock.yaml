@@ -64,6 +64,18 @@ importers:
         specifier: ^6.0.0
         version: 6.4.3(@types/node@22.20.4)(jiti@2.7.0)
 
+  packages/bot-media:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.2
+      esbuild:
+        specifier: ^0.24.0
+        version: 0.24.2
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   packages/clip-player:
     dependencies:
       '@qord/protocol':

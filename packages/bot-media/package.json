@@ -1,0 +1,18 @@
+{
+  "name": "@qord/bot-media",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Audio file playback sources for qord bots: the PcmSource contract (16 kHz mono pull-frames feeding the QOA encode path) plus a native streaming WAV reader (bot-file-playback_20260925). Framework-free, node-tested; third-party decoders (MP3 etc.) implement the same contract.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "esbuild test/botmedia.test.ts --bundle --platform=node --format=cjs --outfile=test/botmedia.test.cjs --log-level=warning && node test/botmedia.test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}
