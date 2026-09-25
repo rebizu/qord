@@ -111,6 +111,17 @@ export class SourceMedia {
     const header = decoder.getHeader();
     const stats = decoder.getFileStats();
     media.durationUs = Math.round(stats?.duration ?? 0);
+    // Lane discriminator: the header alone lies — video publishers declare
+    // audio channels in their header even for video-only streams (the
+    // encoder always initializes audio params). The first chunk's type byte
+    // is the truth: video chunk types live below 0x10 (AUDIO).
+    if (stats && stats.chunks.length > 0) {
+      const firstByte = await media.readBytes(stats.chunks[0]!.offset, 1);
+      if (firstByte && firstByte[0]! < CHUNK_AUDIO) {
+        media.mediaKind = 'video';
+        return media;
+      }
+    }
     if (header && header.audioChannels > 0) {
       media.mediaKind = 'audio';
       media.audio = await media.readAudioTrack();
@@ -173,6 +184,26 @@ export function sameSource(a: EditSourceRef, b: EditSourceRef): boolean {
 
 export function sourceKeyOf(source: EditSourceRef): string {
   return source.kind === 'recording' ? `recording:${source.id}` : `clip:${source.shareId}`;
+}
+
+/** Binary-searches the chunk index whose timestamp is the newest ≤ us. */
+export function frameIndexAt(
+  stats: { chunks: Array<{ timestamp: number }> },
+  us: number,
+): number {
+  let lo = 0;
+  let hi = stats.chunks.length - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (stats.chunks[mid]!.timestamp <= us) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
 }
 
 export function waitUntil(cond: () => boolean, ms: number): Promise<void> {

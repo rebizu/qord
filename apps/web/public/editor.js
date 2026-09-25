@@ -1015,6 +1015,28 @@
     };
   }
 
+  // packages/editor/src/peaks.ts
+  function computePeaks(samples, fromSample, toSample, buckets) {
+    const min = new Float32Array(buckets);
+    const max = new Float32Array(buckets);
+    if (buckets <= 0 || toSample <= fromSample) return { min, max };
+    const span = toSample - fromSample;
+    for (let b = 0; b < buckets; b++) {
+      const start = fromSample + Math.floor(b * span / buckets);
+      const end = fromSample + Math.floor((b + 1) * span / buckets);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = start; i < end; i++) {
+        const v = samples[i];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      min[b] = lo === Infinity ? 0 : lo;
+      max[b] = hi === -Infinity ? 0 : hi;
+    }
+    return { min, max };
+  }
+
   // packages/editor/src/index.ts
   function crossfadeAlpha(seg, us) {
     if (!seg.transition || seg.transition.us <= 0) return 1;
@@ -1460,17 +1482,17 @@
     const out = [];
     let low = 0;
     let range = 4294967295;
-    let cache = 0;
+    let cache2 = 0;
     let cacheSize = 1;
     const shiftLow = () => {
       if (low % 4294967296 < 4278190080 || low >= 4294967296) {
         const carry = Math.floor(low / 4294967296);
-        let temp = cache;
+        let temp = cache2;
         do {
           out.push(temp + carry & 255);
           temp = 255;
         } while (--cacheSize !== 0);
-        cache = Math.floor(low / 16777216) & 255;
+        cache2 = Math.floor(low / 16777216) & 255;
       }
       cacheSize++;
       low = low % 4294967296 * 256 % 4294967296;
@@ -4888,6 +4910,13 @@
       const header = decoder.getHeader();
       const stats = decoder.getFileStats();
       media.durationUs = Math.round(stats?.duration ?? 0);
+      if (stats && stats.chunks.length > 0) {
+        const firstByte = await media.readBytes(stats.chunks[0].offset, 1);
+        if (firstByte && firstByte[0] < CHUNK_AUDIO) {
+          media.mediaKind = "video";
+          return media;
+        }
+      }
       if (header && header.audioChannels > 0) {
         media.mediaKind = "audio";
         media.audio = await media.readAudioTrack();
@@ -4931,6 +4960,21 @@
   function sourceKeyOf(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
   }
+  function frameIndexAt(stats, us) {
+    let lo = 0;
+    let hi = stats.chunks.length - 1;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = lo + hi >> 1;
+      if (stats.chunks[mid].timestamp <= us) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
   function waitUntil(cond, ms) {
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + ms;
@@ -4964,28 +5008,12 @@
       this.mediaUs = us;
       void this.decodeTo(us);
     }
-    frameIndexAt(us) {
-      const stats = this.media.decoder.getFileStats();
-      if (!stats) return 0;
-      let lo = 0;
-      let hi = stats.chunks.length - 1;
-      let best = 0;
-      while (lo <= hi) {
-        const mid = lo + hi >> 1;
-        if (stats.chunks[mid].timestamp <= us) {
-          best = mid;
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      return best;
-    }
     async decodeTo(us) {
       if (this.decoding) return;
       this.decoding = true;
       try {
-        const target = this.frameIndexAt(us);
+        const stats = this.media.decoder.getFileStats();
+        const target = stats ? frameIndexAt(stats, us) : 0;
         const frame = await this.media.decoder.decodeFrame(target);
         if (frame) {
           const w = this.offscreen.width;
@@ -5077,6 +5105,120 @@
       this.stopSource();
     }
   };
+
+  // tools/editor/waveforms.ts
+  var peaksCache = /* @__PURE__ */ new Map();
+  var PEAKS_CACHE_MAX = 400;
+  function cachedPeaks(sourceKey2, from, to, buckets, samples) {
+    const key = `${sourceKey2}:${from}:${to}:${buckets}`;
+    const hit = peaksCache.get(key);
+    if (hit) return hit;
+    const entry = computePeaks(samples, from, to, buckets);
+    peaksCache.set(key, entry);
+    if (peaksCache.size > PEAKS_CACHE_MAX) {
+      peaksCache.delete(peaksCache.keys().next().value);
+    }
+    return entry;
+  }
+  function attachWaveform(block, seg, track, duration) {
+    const innerWidth = editor.tracksInner?.clientWidth ?? 0;
+    if (innerWidth <= 0) return;
+    const pxWidth = Math.max(1, Math.round((seg.toUs - seg.fromUs) / duration * innerWidth));
+    const canvas = document.createElement("canvas");
+    canvas.width = pxWidth;
+    canvas.height = 40;
+    canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;opacity:0.55;";
+    block.appendChild(canvas);
+    const media = editor.catalog.find((c) => sameSource(c.source, seg.source));
+    const sourceKey2 = sourceKeyOf(seg.source);
+    const fromSample = Math.floor(seg.fromUs / 1e6 * track.rate);
+    const toSample = Math.min(Math.floor(seg.toUs / 1e6 * track.rate), track.samples.length);
+    const entry = cachedPeaks(sourceKey2, fromSample, toSample, pxWidth, track.samples);
+    void media;
+    const ctx = canvas.getContext("2d");
+    const h = canvas.height;
+    ctx.clearRect(0, 0, pxWidth, h);
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    const mid = h / 2;
+    for (let x = 0; x < pxWidth; x++) {
+      const lo = Math.max(-1, entry.min[x]);
+      const hi = Math.min(1, entry.max[x]);
+      const top = mid - hi * (mid - 2);
+      const bottom = mid - lo * (mid - 2);
+      ctx.fillRect(x, top, 1, Math.max(1, bottom - top));
+    }
+  }
+
+  // tools/editor/thumbnails.ts
+  var THUMB_W = 48;
+  var cache = /* @__PURE__ */ new Map();
+  var CACHE_MAX = 300;
+  var pending = /* @__PURE__ */ new Map();
+  function cachePut(key, entry) {
+    cache.set(key, entry);
+    if (cache.size > CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      cache.delete(oldest);
+    }
+  }
+  function attachThumbnails(block, seg, media, duration) {
+    const innerWidth = editor.tracksInner?.clientWidth ?? 0;
+    if (innerWidth <= 0) return;
+    const pxWidth = Math.max(1, Math.round((seg.toUs - seg.fromUs) / duration * innerWidth));
+    const thumbH = 42;
+    const canvas = document.createElement("canvas");
+    canvas.width = pxWidth;
+    canvas.height = thumbH;
+    canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;";
+    block.appendChild(canvas);
+    const sourceKey2 = sourceKeyOf(seg.source);
+    const stats = media.decoder.getFileStats();
+    if (!stats) return;
+    const count = Math.ceil(pxWidth / THUMB_W);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#101216";
+    ctx.fillRect(0, 0, pxWidth, thumbH);
+    for (let i = 0; i < count; i++) {
+      const frac = (i + 0.5) / count;
+      const sourceUs = seg.fromUs + Math.round(frac * (seg.toUs - seg.fromUs));
+      const key = `${sourceKey2}:${sourceUs}:${thumbH}`;
+      const hit = cache.get(key);
+      if (hit?.canvas) {
+        ctx.drawImage(hit.canvas, i * THUMB_W, 0);
+        continue;
+      }
+      if (hit) continue;
+      cachePut(key, { canvas: null });
+      const target = frameIndexAt(stats, sourceUs);
+      const job = (async () => {
+        const prev = pending.get(sourceKey2) ?? Promise.resolve();
+        await prev;
+        const frame = await media.decoder.decodeFrame(target);
+        if (!frame) return;
+        const thumb = document.createElement("canvas");
+        thumb.width = THUMB_W;
+        thumb.height = thumbH;
+        const tctx = thumb.getContext("2d");
+        const header = media.decoder.getHeader();
+        const fw = header?.width ?? 160;
+        const fh = header?.height ?? 120;
+        const scale = Math.max(THUMB_W / fw, thumbH / fh);
+        const dw = fw * scale;
+        const dh = fh * scale;
+        const tmp = new OffscreenCanvas(fw, fh);
+        const t = tmp.getContext("2d");
+        t.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), fw, fh), 0, 0);
+        tctx.drawImage(tmp, (THUMB_W - dw) / 2, (thumbH - dh) / 2, dw, dh);
+        cachePut(key, { canvas: thumb });
+        if (canvas.isConnected) {
+          ctx.drawImage(thumb, i * THUMB_W, 0);
+        }
+      })();
+      pending.set(sourceKey2, job.finally(() => {
+        if (pending.get(sourceKey2) === job) pending.delete(sourceKey2);
+      }));
+    }
+  }
 
   // tools/editor/timeline.ts
   var $ = (id) => {
@@ -5256,6 +5398,12 @@
     rightHandle.className = "handle right";
     block.appendChild(leftHandle);
     block.appendChild(rightHandle);
+    const catalogEntry = editor.catalog.find((c) => sameSource(c.source, seg.source));
+    if (seg.lane.kind === "audio" && catalogEntry?.media.audio) {
+      attachWaveform(block, seg, catalogEntry.media.audio, duration);
+    } else if (seg.lane.kind === "video" && catalogEntry) {
+      attachThumbnails(block, seg, catalogEntry.media, duration);
+    }
     return block;
   }
   window.addEventListener("editor-add-source", (ev) => {
@@ -5503,16 +5651,16 @@
       const layer = async (source, sourceUs) => {
         const media = mediaOf(source);
         if (!media) return false;
-        let cache = decodeCache.get(sourceKeyOf(source));
-        if (!cache) {
+        let cache2 = decodeCache.get(sourceKeyOf(source));
+        if (!cache2) {
           const header2 = media.decoder.getHeader();
           const off = new OffscreenCanvas(header2?.width ?? 160, header2?.height ?? 120);
-          cache = {
+          cache2 = {
             off,
             octx: off.getContext("2d"),
             decodedIndex: -1
           };
-          decodeCache.set(sourceKeyOf(source), cache);
+          decodeCache.set(sourceKeyOf(source), cache2);
         }
         const stats = media.decoder.getFileStats();
         if (!stats) return false;
@@ -5528,11 +5676,11 @@
             hi = mid - 1;
           }
         }
-        if (cache.decodedIndex === best) return true;
+        if (cache2.decodedIndex === best) return true;
         const frame = await media.decoder.decodeFrame(best);
         if (!frame) return false;
-        cache.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), cache.off.width, cache.off.height), 0, 0);
-        cache.decodedIndex = best;
+        cache2.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), cache2.off.width, cache2.off.height), 0, 0);
+        cache2.decodedIndex = best;
         return true;
       };
       const rects = paintRects(edl, width, height);
@@ -5549,10 +5697,10 @@
         cctx.fillRect(0, 0, width, height);
         for (const layerDef of frame.layers) {
           if (await layer(layerDef.segment.source, layerDef.sourceUs)) {
-            const cache = decodeCache.get(sourceKeyOf(layerDef.segment.source));
+            const cache2 = decodeCache.get(sourceKeyOf(layerDef.segment.source));
             const rect = rects[layerDef.segment.lane.index];
             cctx.globalAlpha = layerDef.alpha;
-            cctx.drawImage(cache.off, rect.x, rect.y, rect.width, rect.height);
+            cctx.drawImage(cache2.off, rect.x, rect.y, rect.width, rect.height);
             cctx.globalAlpha = 1;
           }
         }

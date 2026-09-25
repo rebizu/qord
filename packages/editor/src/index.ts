@@ -13,6 +13,7 @@ export * from './snap';
 export * from './history';
 export * from './export';
 import { validateOverlays, type TextOverlay } from './overlays';
+export * from './peaks';
 export * from './overlays';
 
 /** A timeline source: a recorded sid file (by recording id) or a client-cut

@@ -6,7 +6,7 @@
  * WebAudio with fade/crossfade envelopes.
  */
 import type { EditSegment, SegmentPlayer, PaintRect } from '@qord/editor';
-import { type AudioTrack, type SourceMedia } from './sources';
+import { frameIndexAt, type AudioTrack, type SourceMedia } from './sources';
 
 /** Video: decodes toward the mapped source position, paints the latest frame
  * (in-flight guard — a slow decode never paints out of order). */
@@ -35,29 +35,12 @@ export class SegmentVideoPlayer implements SegmentPlayer {
     void this.decodeTo(us);
   }
 
-  private frameIndexAt(us: number): number {
-    const stats = this.media.decoder.getFileStats();
-    if (!stats) return 0;
-    let lo = 0;
-    let hi = stats.chunks.length - 1;
-    let best = 0;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (stats.chunks[mid]!.timestamp <= us) {
-        best = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return best;
-  }
-
   private async decodeTo(us: number): Promise<void> {
     if (this.decoding) return;
     this.decoding = true;
     try {
-      const target = this.frameIndexAt(us);
+      const stats = this.media.decoder.getFileStats();
+      const target = stats ? frameIndexAt(stats, us) : 0;
       const frame = await this.media.decoder.decodeFrame(target);
       if (frame) {
         const w = this.offscreen.width;

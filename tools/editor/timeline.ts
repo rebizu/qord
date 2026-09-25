@@ -14,8 +14,10 @@ import {
   type EditPlaybackDirector,
   type EditSegment,
 } from '@qord/editor';
-import { durationsOf, type CatalogSource } from './sources';
+import { durationsOf, sameSource, type CatalogSource } from './sources';
 import { editor, magnet, commitHistory, syncHistoryButtons, ZOOMS } from './state';
+import { attachWaveform } from './waveforms';
+import { attachThumbnails } from './thumbnails';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -231,6 +233,14 @@ function segmentBlock(
   rightHandle.className = 'handle right';
   block.appendChild(leftHandle);
   block.appendChild(rightHandle);
+
+  // Media visuals: waveforms on audio, filmstrips on video (async fill).
+  const catalogEntry = editor.catalog.find((c) => sameSource(c.source, seg.source));
+  if (seg.lane.kind === 'audio' && catalogEntry?.media.audio) {
+    attachWaveform(block, seg, catalogEntry.media.audio, duration);
+  } else if (seg.lane.kind === 'video' && catalogEntry) {
+    attachThumbnails(block, seg, catalogEntry.media, duration);
+  }
   return block;
 }
 
