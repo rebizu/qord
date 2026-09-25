@@ -47,19 +47,31 @@ Commit 080d267.
 -->
 
 
-## Phase 3: Example bot --file / --source + optional MP3
+## Phase 3: Example bot --file / --source + optional MP3 [checkpoint: p3]
 
-- [ ] Task: Extend `tools/bots/example.ts`: synth source refactored behind
+- [x] Task: Extend `tools/bots/example.ts`: synth source refactored behind
       the `PcmSource` seam; `--file <wav>` mode streams `WavPcmSource`
       frames through the existing QOA path; clean UNPUBLISH/BYE at EOS
-- [ ] Task: `--source <module>` dynamic-import hook with a clean error
+- [x] Task: `--source <module>` dynamic-import hook with a clean error
       naming `PcmSource`; add `mpg123-decoder` to `optionalDependencies`
       and register an `mp3:` source recipe (runtime-gated import only);
       rebuild `example.cjs`
-- [ ] Task: Extend the `--gate` harness to file mode: file-sourced envelope
+- [x] Task: Extend the `--gate` harness to file mode: file-sourced envelope
       counting exit-0; run live against a container/dev server and record
       evidence
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 3): all gates live against the container.
+  synth regression 40 envelopes GREEN; --file 44.1 kHz stereo WAV
+  (downmix+resample) 40 envelopes rms 0.431 GREEN — first fixture was
+  anti-phase stereo, which the mean downmix correctly silences;
+  --file MP3 via optional mpg123-decoder 39 envelopes rms 0.088 GREEN;
+  --source external cjs module 39 envelopes rms 0.212 GREEN; missing
+  module -> clean named error, exit 1. tools/bots is now a real workspace
+  package (@qord/bots) with workspace deps + optionalDependencies.
+  Demo mode ends with UNPUBLISH at EOS. Commit dc75595.
+-->
+
 
 ## Phase 4: Docs + battery
 
