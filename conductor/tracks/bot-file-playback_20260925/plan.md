@@ -8,16 +8,24 @@ New package `packages/bot-media` follows the @qord/protocol test harness
 pattern (esbuild bundle → node, `check()` style) and joins the workspace test
 lattice via its own `pnpm test` script.
 
-## Phase 1: PcmSource contract + WAV reader core (TDD)
+## Phase 1: PcmSource contract + WAV reader core (TDD) [checkpoint: p1]
 
-- [ ] Task: Write failing node tests for the `PcmSource` contract and
+- [x] Task: Write failing node tests for the `PcmSource` contract and
       `WavPcmSource` core: 16-bit PCM mono parse, stereo→mono downmix,
       end-of-stream, malformed-header errors (tiny hand-built WAV buffers)
-- [ ] Task: Implement `packages/bot-media`: package skeleton (tsconfig,
+- [x] Task: Implement `packages/bot-media`: package skeleton (tsconfig,
       package.json with test/build scripts, workspace registration),
       `PcmSource` interface, `WavPcmSource` for 16-bit PCM (streaming
       pull-based frames) — tests green in the same stream
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+<!-- checkpoint evidence (Phase 1): red = unresolved ../src/index; green =
+14/14 checks (contract constants, EOS pulls, int16 normalization, stereo
+mean downmix, frames math incl. no double-division by channels, non-RIFF
+rejection, truncated-data throw, PcmSource assignability); pnpm -r build
+clean. Commit 34e0567.
+-->
+
 
 ## Phase 2: Full WAV coverage + resampler (TDD)
 
