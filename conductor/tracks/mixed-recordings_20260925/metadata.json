@@ -1,0 +1,9 @@
+{
+  "trackId": "mixed-recordings_20260925",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-25",
+  "milestone": "Mixed audio+video recordings: one .qov carries interleaved audio+video on ONE sid — bot --mixed mode proves the format, browser camera becomes a combined publisher (honest CONFIG, survival unaffected), probe gains the 'mixed' kind, and editor/SessionPlayer/clip player/watch stage consume both media from one file; recorder + wire untouched (envelope-only)",
+  "dependsOn": "m4-vod-selfhost_20260922 (recorder), recording-mixing_20260924 (SessionPlayer), clip-editor_20260924 + editor-polish_20260925 (probe/lanes), bot-file-playback_20260925 (bot sources)",
+  "gate": "classifier tests green (mixed only with both chunk kinds); bot --mixed gate exits 0 with BOTH envelope kinds and the recorded file decodes with both media; combined browser sid records a mixed file (survival unaffected); editor places both segments from one source and plays/exports picture+sound; SessionPlayer + clip player + watch stage play mixed files; full battery green; golden diff empty"
+}
