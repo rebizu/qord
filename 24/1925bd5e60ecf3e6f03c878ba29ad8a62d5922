@@ -1,0 +1,5 @@
+Review Fixes (editor-followups_20260928): textarea row-click guard
+(focus loss on every click into the multi-line editor), module-level
+wired flag (replaces the DOM-flag double assertion), gate awaits
+Page.enable. Gate 16/16 green post-fix; editor suite + typecheck
+clean. Reviewer-confirmed 2026-09-28.
