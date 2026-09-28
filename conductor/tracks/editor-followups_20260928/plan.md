@@ -18,14 +18,14 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Canvas handles (browser interaction, CDP-verified)
 
-- [ ] Task: New `tools/editor/overlay-handles.ts`: selection state +
+- [x] Task: New `tools/editor/overlay-handles.ts`: selection state +
       click hit-test, drag (x/y clamp + commit on release), rotation
       handle, font-size handle, handle rendering in the preview loop,
       panel highlight/scroll sync, Escape deselect, Delete removes the
-      selected overlay only when no segment is selected; no page.ts growth
-- [ ] Task: CDP interaction check (real browser): add overlay → drag →
+      selected overlay only when no segment is selected; no page.ts growth `ea6c8ca`
+- [x] Task: CDP interaction check (real browser): add overlay → drag →
       rotate → resize via dispatched pointer events; assert EDL changes
-      via the __qordEditor hook; screenshots reviewed before presenting
+      via the __qordEditor hook; screenshots reviewed before presenting `ea6c8ca`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Multi-line text end-to-end
