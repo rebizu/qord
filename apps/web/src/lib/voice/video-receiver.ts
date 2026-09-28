@@ -13,6 +13,7 @@ import type { SfuConnection } from '@qord/protocol';
 import { QovStreamReceiver, QovStreamingDecoder, type StreamDataSource } from '@qord/qov';
 
 const VIDEO_MEDIA_TYPE = 0;
+const AUDIO_MEDIA_TYPE = 1;
 
 export interface VideoTileStats {
   rung: 1 | 2;
@@ -36,6 +37,7 @@ export interface PeerVideo {
 }
 
 interface SidState {
+  sid: number;
   peer: PeerVideo;
   rung: 1 | 2;
   receiver: QovStreamReceiver;
@@ -73,8 +75,17 @@ export class VideoReceiver {
   private reportTimer: number | null = null;
   private rafId: number | null = null;
   private frameSeq = 0;
+  /** Combined publishes (mixed-recordings_20260925) ride their mic audio on
+   * the video sid: audio chunks surfacing from a subscribed sid are handed
+   * here (the session wires the VoiceReceiver's playback machinery). */
+  private audioSink: ((sid: number, chunk: Uint8Array) => void) | null = null;
 
   constructor(private readonly connection: SfuConnection) {}
+
+  /** Wires live audio playback for combined sids (idempotent). */
+  setAudioSink(sink: (sid: number, chunk: Uint8Array) => void): void {
+    this.audioSink = sink;
+  }
 
   /** Subscribes to a peer's video rung and renders into the canvas. */
   subscribe(peer: PeerVideo, rung: 1 | 2, canvas: HTMLCanvasElement): void {
@@ -85,6 +96,7 @@ export class VideoReceiver {
 
     const ctx = canvas.getContext('2d')!;
     const state: SidState = {
+      sid,
       peer,
       rung,
       receiver: new QovStreamReceiver(
@@ -327,7 +339,10 @@ export class VideoReceiver {
 
   private onMedia(data: ArrayBuffer): void {
     const bytes = new Uint8Array(data);
-    if (bytes.length < 2 || bytes[1] !== VIDEO_MEDIA_TYPE) return;
+    // Combined sids carry both media: video envelopes (0) render, audio
+    // envelopes (1) route to the sink. Audio-only sids never reach here —
+    // the VoiceReceiver owns them and drops what it didn't subscribe to.
+    if (bytes.length < 2 || (bytes[1] !== VIDEO_MEDIA_TYPE && bytes[1] !== AUDIO_MEDIA_TYPE)) return;
     const state = this.sids.get(bytes[0]!);
     if (!state) return;
 
@@ -365,7 +380,12 @@ export class VideoReceiver {
   }
 
   private onChunk(state: SidState, chunk: Uint8Array, isAudio: boolean): void {
-    void isAudio; // video-only subscription
+    // Combined sid audio: playback through the sink, never the video buffer
+    // (audio chunks in the decoder stream are legal but unplayable here).
+    if (isAudio) {
+      this.audioSink?.(state.sid, chunk);
+      return;
+    }
     if (state.writePos + chunk.length > state.buffer.length) return; // capacity guard
     state.buffer.set(chunk, state.writePos);
     state.writePos += chunk.length;

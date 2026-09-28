@@ -52,8 +52,9 @@ export interface MixedVideoSource {
 }
 
 const QOV_PACKET_VIDEO = 0x00;
+/** Envelope mediaType byte — the browser convention (0 video, 1 audio). */
+const ENVELOPE_MEDIA_VIDEO = 0;
 const ENVELOPE_MEDIA_AUDIO = 1;
-const ENVELOPE_MEDIA_VIDEO = 2;
 
 export class QordBot {
   private connection!: SfuConnection;

@@ -3164,8 +3164,8 @@ var SpeakingAnnouncer = class {
 
 // src/index.ts
 var QOV_PACKET_VIDEO = 0;
+var ENVELOPE_MEDIA_VIDEO = 0;
 var ENVELOPE_MEDIA_AUDIO = 1;
-var ENVELOPE_MEDIA_VIDEO = 2;
 var QordBot = class _QordBot {
   connection;
   identity;
@@ -3487,7 +3487,7 @@ async function main() {
     check(audio >= 5, `audio packets flowed (${audio})`);
     check(socket.binary.every((p) => p[0] === 7), "every envelope rides sid 7");
     check(
-      socket.binary.every((p) => packetKind(p) === VIDEO_PACKET ? p[1] === 2 : p[1] === 1),
+      socket.binary.every((p) => packetKind(p) === VIDEO_PACKET ? p[1] === 0 : p[1] === 1),
       "mediaType byte matches the packet kind"
     );
     await bot.close();

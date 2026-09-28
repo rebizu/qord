@@ -156,6 +156,21 @@ export class VoiceSession {
       const url = `${proto}://${location.host}/ws`;
       const connection = new SfuConnection({ url, room: `vc:${chatRoom}`, name, token });
       await connection.connect();
+      // Attach the account identity to the voice session (mixed-recordings
+      // _20260925): the recorder refuses anonymous publishers, so an
+      // unattributed voice sid records nothing. Multi-token AUTH: the
+      // session AUTH may be refused for missing vc membership, but the
+      // server KEEPS the resolved identity on the socket — publishes carry
+      // the account from here on. A stale/revoked session stays anonymous.
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('qord.session') : null;
+      if (stored) {
+        try {
+          await connection.authWithToken(stored);
+        } catch {
+          // refused: identity kept server-side (or the session is dead —
+          // either way the socket is still token-authenticated and usable).
+        }
+      }
       this.voiceConnection = connection;
 
       // Participant state from the backfill + live events.
@@ -221,15 +236,30 @@ export class VoiceSession {
     this.update({ status: 'idle', participants: [], screenViewers: 0, stats: { ...this.state.stats } });
   }
 
-  /** Publishes the video rung sids (survival: low rung only — the native
-   * sid is simply not published, honest PUBS), then starts capture+encode. */
+  /** Publishes the camera topology: non-survival = ONE combined video sid
+   * (mixed-recordings_20260925) whose encode loop interleaves the mic — the
+   * recorded file is the person, picture + sound in one; survival keeps the
+   * video-only low rung with the mic on its own audio sid. */
   async cameraOn(): Promise<void> {
     if (this.videoSender || !this.voiceConnection) return;
     try {
       const survival = this.state.survival;
-      const rung1 = survival ? 0 : await this.publishMedia('video', 1);
-      const rung2 = await this.publishMedia('video', 2);
-      this.videoSender = new VideoSender(this.voiceConnection, { sids: [rung1, rung2] });
+      if (survival) {
+        const rung2 = await this.publishMedia('video', 2);
+        this.videoSender = new VideoSender(this.voiceConnection, { sids: [0, rung2] });
+      } else {
+        const combined = await this.publishMedia('video', 1);
+        this.videoSender = new VideoSender(this.voiceConnection, { sids: [combined, 0], combined: true });
+        // The mic leaves its own audio sid: transmitted windows are handed
+        // to the combined stream, and the (now silent) audio sid goes away —
+        // one recordable sid per person.
+        this.sender?.setSink((packet, ts) => this.videoSender?.feedAudio(packet, ts));
+        this.voiceConnection.send(Verbs.unpublish(this.mySid));
+        this.audioSidSuspended = true;
+        // Viewers of a combined sid hear the mic through the video tile's
+        // subscription — the receiver routes audio chunks to this playback.
+        this.videoReceiver?.setAudioSink((sid, chunk) => this.receiver?.onCombinedChunk(sid, chunk));
+      }
       await this.videoSender.start();
       this.update({ cameraOn: true, error: '' });
     } catch (e) {
@@ -246,8 +276,24 @@ export class VoiceSession {
     for (const sid of this.publishedVideoSids.splice(0)) {
       this.voiceConnection?.send(Verbs.unpublish(sid));
     }
+    if (this.audioSidSuspended) {
+      this.sender?.setSink(null);
+      // Fresh audio sid for the mic (the suspended one was unpublished);
+      // peers re-subscribe via the PUBLISHED event.
+      try {
+        this.mySid = await this.publishMedia('audio');
+        this.sender?.updateSid(this.mySid);
+      } catch {
+        // connection closing — leave() tears the rest down
+      }
+      this.audioSidSuspended = false;
+    }
     this.update({ cameraOn: false });
   }
+
+  /** True while the combined camera publish owns the mic (the audio sid is
+   * unpublished and the VoiceSender redirects into the video stream). */
+  private audioSidSuspended = false;
 
   private publishedVideoSids: number[] = [];
   private publishedScreenSids: number[] = [];
@@ -303,17 +349,13 @@ export class VoiceSession {
     this.update({ survival: on });
     this.videoReceiver?.setSurvival(on);
 
-    // Send-side live switch, camera and screen independently.
+    // Send-side switch. The camera's combined publish is a different
+    // topology (one sid + mic interleaved), so it is torn down and rebuilt
+    // in the survival shape (video-only low rung, mic back on the audio
+    // sid) — cameraOff/cameraOn read the new survival state. Screen keeps
+    // its live in-place switch (video-only both ways).
     if (this.videoSender) {
-      if (on && this.publishedVideoSids.length > 0) {
-        const native = this.publishedVideoSids[0]; // rung 1 was published first
-        this.voiceConnection?.send(Verbs.unpublish(native));
-        this.publishedVideoSids = this.publishedVideoSids.filter((s) => s !== native);
-      }
-      this.videoSender.setSurvival(on);
-      if (!on) {
-        void this.republishNative(this.videoSender);
-      }
+      void this.cameraOff().then(() => this.cameraOn());
     }
     if (this.screenSender) {
       if (on && this.publishedScreenSids.length > 0) {
@@ -330,11 +372,6 @@ export class VoiceSession {
 
   /** Re-publishes a native rung sid for a live sender after survival turns
    * off: fresh sid, fresh CONFIG, forced keyframe so subscribers resolve. */
-  private async republishNative(sender: VideoSender): Promise<void> {
-    const sid = await this.publishMedia('video', 1);
-    sender.retargetNative(sid);
-  }
-
   private async republishNativeScreen(sender: ScreenSender): Promise<void> {
     const sid = await this.publishMedia('video', 1, 'screen');
     sender.retargetNative(sid);
@@ -408,6 +445,10 @@ export class VoiceSession {
   }
 
   private trackPeerVideo(name: string, sid: number, rung: 1 | 2, kind: 'camera' | 'screen'): void {
+    // Every video sid gets combined-audio playback machinery: a combined
+    // camera sid carries the mic; video-only sids simply never produce
+    // audio chunks for it.
+    this.receiver?.ensureCombined(sid);
     const key = this.peerKey(name, kind);
     let peer = this.peerVideos.get(key);
     if (!peer) {

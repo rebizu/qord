@@ -52,6 +52,15 @@ export class VoiceSender {
   private readonly announcer = new SpeakingAnnouncer();
   private unsubscribe: (() => void) | null = null;
   private speaking = false;
+  /** The audio sid this sender transmits on — mutable because the combined
+   * camera path suspends the original and a fresh one is allocated when the
+   * combined publish tears down. */
+  private sid: number;
+  /** When set, transmitted (gate-open) Opus windows are handed here instead
+   * of this sender's own sid — the combined video publisher interleaves
+   * them into its stream. DTX/PTT gating and speaking announcements are
+   * unaffected: they happen before the sink branch. */
+  private sink: ((packet: Uint8Array, timestampUs: number) => void) | null = null;
 
   readonly stats: VoiceSenderStats = {
     windowsFramed: 0,
@@ -65,6 +74,7 @@ export class VoiceSender {
     private readonly connection: SfuConnection,
     private readonly options: VoiceSenderOptions,
   ) {
+    this.sid = options.sid;
     this.gate.enabled = options.dtx;
     this.loss = new LossSim(options.lossRate ?? 0);
     this.streamSender = new QovStreamSender((packet) => this.sendEnvelope(packet));
@@ -160,7 +170,27 @@ export class VoiceSender {
     }
     const packet = new Uint8Array(chunk.byteLength);
     chunk.copyTo(packet);
+    if (this.sink) {
+      this.sink(packet, chunk.timestamp);
+      return;
+    }
     this.qov.encodeAudioOpus(packet, chunk.timestamp);
+  }
+
+  /** Redirects transmitted audio into the combined video publisher (mixed-
+   * recordings_20260925); null restores this sender's own sid. */
+  setSink(sink: ((packet: Uint8Array, timestampUs: number) => void) | null): void {
+    if (sink) {
+      this.sink = sink;
+      this.streamSender.flushAudioBatch(); // nothing pending goes out stale
+      return;
+    }
+    this.sink = null;
+  }
+
+  /** Points the sender at a freshly (re)published audio sid. */
+  updateSid(sid: number): void {
+    this.sid = sid;
   }
 
   setDtx(enabled: boolean): void {
@@ -195,6 +225,6 @@ export class VoiceSender {
       this.stats.packetsDroppedByLoss++;
       return;
     }
-    this.connection.sendMedia(writeMediaEnvelope(this.options.sid, AUDIO_MEDIA_TYPE, packet));
+    this.connection.sendMedia(writeMediaEnvelope(this.sid, AUDIO_MEDIA_TYPE, packet));
   }
 }

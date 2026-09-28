@@ -15,6 +15,10 @@ import { QOV_CHUNK_AUDIO_FLAG_OPUS } from '@qord/qov';
 const AUDIO_MEDIA_TYPE = 1;
 
 interface RemoteStream {
+  /** Combined-sid stream (mixed-recordings): its audio envelopes arrive via
+   * the VideoReceiver's subscription + audioSink — the media listener here
+   * must skip them or the audio would play twice. */
+  combined?: boolean;
   receiver: QovStreamReceiver;
   decoder: AudioDecoder;
   /** Pure-TS QOA path (bot-api_20260924): bot streams emit QOA-flagged
@@ -50,7 +54,31 @@ export class VoiceReceiver {
   async subscribe(sid: number): Promise<void> {
     if (this.streams.has(sid)) return;
     this.connection.send(Verbs.subscribe(sid, 'auto'));
+    this.installStream(sid);
+  }
 
+  /** Playback machinery for a COMBINED video sid (mixed-recordings_20260925):
+   * the mic audio rides the publisher's video sid, which the VideoReceiver
+   * is subscribed to — so this installs the decode/playback path WITHOUT
+   * sending SUBSCRIBE (a second SUBSCRIBE would clobber the video rung
+   * record server-side). */
+  ensureCombined(sid: number): void {
+    if (this.streams.has(sid)) return;
+    this.installStream(sid);
+    this.streams.get(sid)!.combined = true;
+  }
+
+  /** Decodes + schedules one audio chunk from a combined sid (the
+   * VideoReceiver's audioSink hands these over). */
+  onCombinedChunk(sid: number, chunk: Uint8Array): void {
+    this.onChunk(sid, chunk, true);
+  }
+
+  /** Creates the per-sid playback machinery (gain, clock, decoders,
+   * reassembler) and registers it. Wire-level subscribe is the caller's
+   * decision — audio sids subscribe here, combined sids ride the video
+   * subscription. */
+  private installStream(sid: number): void {
     const gain = this.ctx.createGain();
     gain.connect(this.master);
     const clock = new PlaybackClock(40);
@@ -106,7 +134,7 @@ export class VoiceReceiver {
     const envelope = readMediaEnvelope(new Uint8Array(data));
     if (!envelope || envelope.mediaType !== AUDIO_MEDIA_TYPE) return;
     const stream = this.streams.get(envelope.sid);
-    if (!stream) return;
+    if (!stream || stream.combined) return;
     this.stats.packetsReceived++;
     stream.receiver.handlePacket(new Uint8Array(data).subarray(2));
   }

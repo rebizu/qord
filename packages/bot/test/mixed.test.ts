@@ -143,8 +143,8 @@ async function main(): Promise<number> {
     check(video >= 5, `video packets flowed (${video})`);
     check(audio >= 5, `audio packets flowed (${audio})`);
     check(socket.binary.every((p) => p[0] === 7), 'every envelope rides sid 7');
-    // Honest media bytes: video packets stamped 2, audio stamped 1.
-    check(socket.binary.every((p) => packetKind(p) === VIDEO_PACKET ? p[1] === 2 : p[1] === 1),
+    // Honest media bytes per the browser convention: video 0, audio 1.
+    check(socket.binary.every((p) => packetKind(p) === VIDEO_PACKET ? p[1] === 0 : p[1] === 1),
       'mediaType byte matches the packet kind');
     await bot.close();
   }
