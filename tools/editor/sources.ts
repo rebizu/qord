@@ -80,10 +80,14 @@ export function concatFloat32(parts: Float32Array<ArrayBuffer>[]): Float32Array<
   return all;
 }
 
-/** One probed source file: the header decides the lane kind (the audio
- * sender writes channels/rate; video headers carry none), the index carries
- * chunk timestamps, and audio files pre-decode to PCM. Decoders are shared
- * per source — decodeFrame(index) is position-free. */
+/** One probed source file. The lane kind is CONTENT-classified
+ * (mixed-recordings_20260925): `classifyMedia` scans the chunk types across
+ * the whole index — `mixed` requires evidence of BOTH media, because the
+ * header alone lies (video publishers declare audio channels even for
+ * video-only streams). The index also carries chunk timestamps, and audio
+ * AND mixed files pre-decode their audio to PCM (Opus passthrough via
+ * WebCodecs, native QOA via the pure-TS decoder). Decoders are shared per
+ * source — decodeFrame(index) is position-free. */
 export class SourceMedia {
   readonly decoder: QovStreamingDecoder;
   private readonly source: HttpRangeDataSource;

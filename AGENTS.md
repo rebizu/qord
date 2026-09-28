@@ -504,3 +504,47 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   64 kbps where other apps freeze", badges "survival 160×120" / "survival
   low" (kind-aware). The device visual pass (tiles + real send switch)
   is owner-run like the M2/M3 checks.
+
+## Mixed recordings notes (added after mixed-recordings_20260925)
+
+- ONE mixed sid per person: non-survival cameraOn publishes a single video
+  sid whose encode loop interleaves gated Opus mic windows
+  (VideoSender `combined` + `feedAudio`; VoiceSender.setSink redirects
+  transmitted windows AFTER DTX/PTT gating, so suppression stays honest).
+  The standalone audio sid is unpublished on cameraOn and re-allocated on
+  cameraOff. Survival keeps its video-only low rung + separate audio sid
+  (the topology is torn down and rebuilt — screen share keeps the old
+  in-place switch).
+- Honest-CONFIG rule for combined publishers: the CONFIG header must carry
+  the real dims AND real audio fields (audioChannels/audioRate) — the
+  editor probe classifies by the index's chunk types (`classifyMedia` in
+  @qord/editor: `mixed` requires evidence of BOTH; the header alone lies),
+  but players extract the audio track only when the header declares it.
+- Envelope mediaType is per-packet and honest: 0 video, 1 audio (browser
+  convention). The SFU never looks at it; browser receivers route on it.
+- The bot mixed path publishes AUDIO (bots are voice-only) and rides Video
+  packets on that sid — legal because the SFU is envelope-only (routes and
+  records by sid, never opening packets). `QovStreamSender.sendChunk`
+  flushes the pending audio batch before any video chunk, keeping frame
+  ids ordered; `playMixed` in @qord/bot encapsulates it.
+- Voice sockets authenticate multi-token, SESSION FIRST
+  (SfuConnection `authTokens: [ses_, roomToken]`): the session AUTH is
+  refused for missing vc membership but KEEPS the identity, so the
+  room-token grant lands on the account — standing vc membership (VOD
+  endpoints gate on it) and attributable publishes (the recorder refuses
+  anonymous publishers). Invite-before-session leaves the grant
+  unattributed and recordings unretrievable.
+- Consumers classify mixed by CONTENT (chunk types in the index), never by
+  the header: SessionPlayer (canvas + mixer track from one row, Opus
+  decode via WebCodecs alongside QOA), ClipPlayerController (onAudio
+  events as the playhead crosses indexed AUDIO chunks; createClipAudioSink
+  is node-safe), WatchStage (same plan + index-based cursor so rewinds
+  replay). Editor sources pre-decode audio for audio+mixed files.
+- Browser recordings stamp performance.now()-based timestamps (NOT
+  zero-based, unlike node senders) — clip cuts must start at the first
+  keyframe's own timestamp, not 0.
+- Live gates: `pnpm --filter @qord/gate mixed-record` (bot --mixed → real
+  recording → standalone decode) and `pnpm --filter @qord/gate
+  mixed-browser` (real headless Chrome with fake media devices → combined
+  publish → record → decode → clip → editor placement; both ends of the
+  track).

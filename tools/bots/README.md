@@ -19,11 +19,23 @@ node tools/bots/example.cjs ws://<host>:8080/ws <bot_token>                     
 node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.wav      # native WAV playback
 node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.mp3      # MP3 (needs optional decoder)
 node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --source my-decoder --file song.ogg
+node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --mixed song.wav     # MIXED: audio + generated video on ONE sid
 node tools/bots/example.cjs ws://<host>:8080/ws <bot_token> --file song.wav --gate <invite_token>  # live gate
 ```
 
 Demo mode ends the stream itself (UNPUBLISH) when a finite source (file)
 reaches end-of-stream.
+
+## Mixed mode (--mixed)
+
+`--mixed [song.wav]` publishes ONE sid carrying generated video frames
+interleaved with the audio (bare `--mixed` uses the synth chord). Bots are
+voice-only, so the sid stays an audio publish — the SFU is envelope-only and
+routes/records by sid without opening packets, so the video packets ride it
+untouched. The CONFIG header is honest (real dims + mono 16 kHz) and the
+envelope mediaType byte is per-packet (0 video / 1 audio), so recording the
+sid yields a mixed `.qov` the editor and players handle natively. The
+`--gate` harness counts BOTH envelope kinds on the one sid (exit 0 = pass).
 
 ## Native WAV support
 

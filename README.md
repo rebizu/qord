@@ -157,6 +157,15 @@ a timeline to a downloadable `.qov`; synchronized **watch-together** playback;
 and admin-minted **bots** (`bot_` tokens, voice-only, file playback with
 native WAV + optional MP3 — see [`tools/bots/`](./tools/bots/)).
 
+**Mixed recordings** (one file, both media): turning the camera on publishes
+ONE sid carrying camera frames *and* the mic — recording a person yields a
+single `.qov` with picture + sound interleaved (the editor probes it as
+`mixed`, the timeline places both segments, and every player plays both).
+Bots do the same via `node tools/bots/example.cjs <ws> <bot_token> --mixed
+song.wav`. Survival mode keeps the old topology (video-only low rung + mic
+on its own sid). The recorder stays envelope-only: mixed files are just
+bytes to it.
+
 **Caps** (compose env, defaults shown):
 
 | Variable | Default | Meaning |
