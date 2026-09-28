@@ -6,14 +6,14 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Overlay geometry core (TDD, node-first)
 
-- [ ] Task: Write failing tests (`@qord/editor`): overlayLines split,
+- [x] Task: Write failing tests (`@qord/editor`): overlayLines split,
       overlayBounds (single-line, multi-line stacking, align, rotation),
-      overlayHitTest topmost-first — with an injected stub text measurer
-- [ ] Task: Implement overlayLines / overlayBounds / overlayHitTest in
+      overlayHitTest topmost-first — with an injected stub text measurer `510b426`
+- [x] Task: Implement overlayLines / overlayBounds / overlayHitTest in
       `@qord/editor` (injected measurer; rotation via inverse-rotate);
       refactor the shared draw path (tools/editor drawOne) onto the same
       line math — preview stays pixel-identical for single-line — tests
-      green
+      green `510b426`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Canvas handles (browser interaction, CDP-verified)
