@@ -4,7 +4,7 @@ Track: mixed-recordings_20260925 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Probe 'mixed' kind + recorder proof (TDD, node-first)
+## Phase 1: Probe 'mixed' kind + recorder proof (TDD, node-first) [checkpoint: 5cc1059]
 
 - [x] Task: Write failing tests (`@qord/editor`): classification over
       chunk-type lists — both kinds present ⇒ `mixed`; video-only / audio-only
