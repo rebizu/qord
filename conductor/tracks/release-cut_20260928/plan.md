@@ -8,9 +8,9 @@ Verification track: the "tests" are the existing gate harness — any defect
 the battery exposes lands as its own conventional commit with the failing
 gate as red/green evidence.
 
-## Phase 1: Image rebuild + container smoke
+## Phase 1: Image rebuild + container smoke [checkpoint: 84014b9-p1]
 
-- [ ] Task: Build the image at HEAD from a clean context
+- [x] Task: Build the image at HEAD from a clean context
       (`cd deploy && docker compose build`), start with fresh `./data`,
       verify boot (tokens printed once, healthcheck green), and spot-check
       static parity: `/`, `/editor.html`, `/editor.js` (contains
