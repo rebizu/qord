@@ -294,6 +294,22 @@ async function main(): Promise<number> {
     if (!page) throw new Error('no page target');
     const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
     await ws.send('Page.enable');
+    // The /json/list target already reports the requested URL while the
+    // navigation is provisional — until a real document commits,
+    // localStorage throws SecurityError (code 18). Poll for a committed
+    // document first (mixed-browser absorbs the same race by polling for
+    // the login form before touching anything).
+    {
+      const committed = Date.now() + 20_000;
+      for (;;) {
+        const state = await ws.evaluate(
+          `(function(){ try { localStorage.setItem('__qord_probe', '1'); return 'ok'; } catch (e) { return document.readyState; } })()`,
+        ).catch(() => 'evaluate-throw');
+        if (state === 'ok') break;
+        if (Date.now() > committed) throw new Error('page never committed a loadable document (localStorage stayed unavailable)');
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
     await ws.evaluate(PAGE_HELPERS);
 
     // Session first (the editor page reads it at boot), then the editor page.
