@@ -1,0 +1,8 @@
+{
+  "id": "release-cut_20260928",
+  "type": "chore",
+  "status": "new",
+  "created": "2026-09-28",
+  "depends_on": ["mixed-recordings_20260925", "editor-followups_20260928"],
+  "description": "Release-cut v0.6.0: image rebuild at HEAD, full gate battery vs container (incl. mixed + editor gates), README/CHECKLIST refresh, tag v0.6.0"
+}
