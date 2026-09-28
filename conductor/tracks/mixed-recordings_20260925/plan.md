@@ -20,13 +20,13 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Bot mixed mode (TDD where pure + live gate)
 
-- [ ] Task: Implement `--mixed <wav>` in `tools/bots/example.ts`: ONE sid
+- [x] Task: Implement `--mixed <wav>` in `tools/bots/example.ts`: ONE sid
       (video CONFIG with honest audio fields) whose timer interleaves
       generated frames + WAV-sourced QOA audio through QovStreamSender;
-      `--gate` counts BOTH envelope kinds on that sid; rebuild example.cjs
-- [ ] Task: Live gate: `--mixed /tmp/gate-song.wav --gate <inv>` exits 0
+      `--gate` counts BOTH envelope kinds on that sid; rebuild example.cjs `c9580b7`
+- [x] Task: Live gate: `--mixed /tmp/gate-song.wav --gate <inv>` exits 0
       (video+audio envelopes observed); RECORD the mixed sid and decode
-      the file standalone (frames + audio present)
+      the file standalone (frames + audio present) `c9580b7`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Browser combined publisher
