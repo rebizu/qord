@@ -1,0 +1,19 @@
+Task: Panel textarea + multi-line end-to-end (phase 3)
+
+Commit c2c0f29.
+
+Summary: panel text input → textarea (\n persists as a plain string;
+rows auto-size to ≤4 lines; trailing newlines trimmed). The shared
+draw path (Phase 1) needed no further changes — preview == export
+invariant holds by construction (export's compositor calls the same
+drawOverlays). Gate: textarea driven via change event; preview pixel
+check counts exactly 2 bright text bands for 'AAAA\nBBBB' (handles
+deselected during sampling); 14/14 green; 3b-multiline.png reviewed —
+two centered stacked lines + panel showing both lines and the
+post-drag x/y (drag-end re-render working).
+
+Files: tools/editor/overlays.ts; apps/web/public/editor.js;
+tools/gate/editor_handles.{ts,cjs}.
+
+Why: explicit \n lines were the owner-chosen multi-line semantics;
+this closes the input → draw → export loop.
