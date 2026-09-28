@@ -47,4 +47,4 @@ checkpoints, git notes). All paths repo-relative.
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
-- [~] Task: Apply review suggestions
+- [x] Task: Apply review suggestions 241925b
