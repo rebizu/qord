@@ -1,0 +1,9 @@
+{
+  "trackId": "federation-client_20260928",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-28",
+  "milestone": "Federation phase 1: multi-server client (N servers, origin-scoped sessions, switcher) + invite-link federation basics (manifest, /join page, wildcard CORS, OIDC popup join, native paste + qord:// handler); zero server-to-server protocol",
+  "dependsOn": "users-invites_20260922, oidc-signup_20260922, native-ga_20260923",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test, new node suites); two-server live gate joins B from A via invite link with prefilled name and origin-scoped sessions; CORS wildcard verified incl. preflight; OIDC popup consent handoff tested (consent required, exact targetOrigin); native paste + qord:// join via CDP gate; legacy qord.session migration lossless; owner-run visual pass handed off"
+}
