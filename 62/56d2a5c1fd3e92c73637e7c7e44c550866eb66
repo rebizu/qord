@@ -1,0 +1,21 @@
+v0.6.0 release-cut Phase 3 — compose env audit + docs refresh [commit 6256d2a]
+
+Audit: every server config section (Recording:*, Clip:*, Auth:Oidc) maps
+to compose env; docker compose config validates; QORD_URLS/DB/RECORDINGS
+pinned in the image. THE FIND: QORD_CLIPS was NOT pinned — server default
+is CWD-relative 'clips' → /app/clips, outside the /data volume. Red: clip
+upload 201 → file in /app/clips → container recreate → GET share 404
+(row survived in /data, file died in the container layer). Fix bd6f45c:
+QORD_CLIPS=/data/clips in the image ENV. Green: clip file lands on the
+host bind mount (data/clips/), share serves 200 and byte-identical after
+a recreate. The battery missed it because clips were only exercised
+within one container's lifetime — the audit (config keys vs image ENV)
+is what caught it.
+
+Docs: CHANGELOG [Unreleased] → [0.6.0] — 2026-09-28 stanza; README
+self-host feature list + data layout; CHECKLIST mixed-recording pass +
+listen-test steps (16-18) + bot --mixed, <15 min budget. OPERATIONS.md
+already documented QORD_CLIPS (docs-gap track) — no change needed.
+
+Owner-run remainder (documented, not agent-runnable): CHECKLIST steps
+16-18 need real camera/mic + ears (listen test), like the M2 HUD pass.
