@@ -342,6 +342,43 @@ async function main(): Promise<number> {
     }
     await shot(ws, '3-dragged');
 
+    // --- multi-line (phase 3): set two lines through the REAL textarea,
+    // deselect (handles would pollute pixels), and count bright text bands.
+    await ws.evaluate(`(() => {
+      const ta = document.querySelector('#overlay-panel .overlay-row textarea');
+      ta.value = 'AAAA\\nBBBB';
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    check(await ws.evaluate(`window.__qordEditor.edl.overlays[0].text === 'AAAA\\nBBBB'`) === true,
+      'textarea persists the newline into ov.text');
+    await ws.evaluate(`window.__eh.key('Escape'); true`);
+    await new Promise((r) => setTimeout(r, 120)); // a frame loop pass
+    const bands = JSON.parse((await ws.evaluate(`(() => {
+      const c = document.getElementById('stage');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const rows = [];
+      for (let y = 0; y < c.height; y++) {
+        let bright = 0;
+        for (let x = 0; x < c.width; x++) {
+          const i = (y * c.width + x) * 4;
+          if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) bright++;
+        }
+        rows.push(bright >= 3);
+      }
+      // count distinct bands of bright rows separated by dark gaps
+      let bands = 0, inBand = false;
+      for (const b of rows) {
+        if (b && !inBand) { bands++; inBand = true; }
+        else if (!b) inBand = false;
+      }
+      return JSON.stringify({ bands });
+    })()`)) as string) as { bands: number };
+    check(bands.bands === 2, `two-line overlay renders two text bands (${bands.bands})`);
+    await shot(ws, '3b-multiline');
+    // Re-select for the rotation/size steps (row click).
+    await ws.evaluate(`document.querySelector('#overlay-panel .overlay-row').click(); true`);
+
     // Rotate: grab the rotation handle (anchor + textWidth + arm, rotated —
     // rotation is still 0 here so local == screen) and swing it down ~45°.
     {

@@ -868,6 +868,41 @@ async function main() {
       );
     }
     await shot(ws, "3-dragged");
+    await ws.evaluate(`(() => {
+      const ta = document.querySelector('#overlay-panel .overlay-row textarea');
+      ta.value = 'AAAA\\nBBBB';
+      ta.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    check(
+      await ws.evaluate(`window.__qordEditor.edl.overlays[0].text === 'AAAA\\nBBBB'`) === true,
+      "textarea persists the newline into ov.text"
+    );
+    await ws.evaluate(`window.__eh.key('Escape'); true`);
+    await new Promise((r) => setTimeout(r, 120));
+    const bands = JSON.parse(await ws.evaluate(`(() => {
+      const c = document.getElementById('stage');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const rows = [];
+      for (let y = 0; y < c.height; y++) {
+        let bright = 0;
+        for (let x = 0; x < c.width; x++) {
+          const i = (y * c.width + x) * 4;
+          if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) bright++;
+        }
+        rows.push(bright >= 3);
+      }
+      // count distinct bands of bright rows separated by dark gaps
+      let bands = 0, inBand = false;
+      for (const b of rows) {
+        if (b && !inBand) { bands++; inBand = true; }
+        else if (!b) inBand = false;
+      }
+      return JSON.stringify({ bands });
+    })()`));
+    check(bands.bands === 2, `two-line overlay renders two text bands (${bands.bands})`);
+    await shot(ws, "3b-multiline");
+    await ws.evaluate(`document.querySelector('#overlay-panel .overlay-row').click(); true`);
     {
       const hpts = JSON.parse(await ws.evaluate(`JSON.stringify(window.__qordEditor.overlayHandles())`));
       const a = JSON.parse(await ws.evaluate(`JSON.stringify(window.__eh.anchor())`));

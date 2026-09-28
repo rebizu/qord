@@ -5666,12 +5666,13 @@
         editor.selectedOverlay = ov;
         window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
       };
-      const label = document.createElement("input");
-      label.type = "text";
+      const label = document.createElement("textarea");
       label.value = ov.text;
-      label.title = "overlay text";
+      label.title = "overlay text (newline = line break)";
+      label.rows = Math.min(4, Math.max(1, ov.text.split("\n").length));
       label.onchange = () => {
-        ov.text = label.value || "text";
+        ov.text = label.value.replace(/\n+$/, "") || "text";
+        label.rows = Math.min(4, Math.max(1, ov.text.split("\n").length));
         editor.commit();
       };
       const remove = document.createElement("button");
