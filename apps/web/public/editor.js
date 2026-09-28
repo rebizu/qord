@@ -5662,7 +5662,8 @@
       row.className = "overlay-row";
       row.dataset.overlayIndex = String(i);
       row.onclick = (ev) => {
-        if (ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" || ev.target.tagName === "SELECT") return;
+        const tag = ev.target.tagName;
+        if (tag === "INPUT" || tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA") return;
         editor.selectedOverlay = ov;
         window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
       };
@@ -5765,6 +5766,7 @@
   };
   var HANDLE_GRAB_PX = 10;
   var ROTATE_ARM_PX = 26;
+  var wired = false;
   var mode = null;
   var start = { px: 0, py: 0, x: 0, y: 0, rotation: 0, fontPx: 0, dist: 1 };
   function canvasPoint(ev, canvas) {
@@ -5803,8 +5805,8 @@
   }
   function wireOverlayHandles() {
     const canvas = $3("stage");
-    if (canvas.__overlayHandles) return;
-    canvas.__overlayHandles = true;
+    if (wired) return;
+    wired = true;
     canvas.addEventListener("pointerdown", (ev) => {
       if (!editor.edl) return;
       const pt = canvasPoint(ev, canvas);

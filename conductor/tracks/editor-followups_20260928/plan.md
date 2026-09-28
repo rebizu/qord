@@ -45,3 +45,6 @@ checkpoints, git notes). All paths repo-relative.
       `npm run selftest`, `dotnet test`; nothing visual presented
       without a fresh screenshot `5fa0292`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase: Review Fixes
+- [~] Task: Apply review suggestions

@@ -151,7 +151,10 @@ function renderPanel(): void {
     row.dataset.overlayIndex = String(i);
     // Row click selects on canvas too (symmetric with canvas → panel).
     row.onclick = (ev) => {
-      if ((ev.target as HTMLElement).tagName === 'INPUT' || (ev.target as HTMLElement).tagName === 'BUTTON' || (ev.target as HTMLElement).tagName === 'SELECT') return;
+      const tag = (ev.target as HTMLElement).tagName;
+      // TEXTAREA included: clicking into the multi-line editor must not
+      // re-select + rebuild the panel (focus/caret would be destroyed).
+      if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       editor.selectedOverlay = ov;
       window.dispatchEvent(new CustomEvent('editor-overlay-selected'));
     };

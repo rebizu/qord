@@ -22,6 +22,7 @@ const ROTATE_ARM_PX = 26;
 
 type DragMode = 'move' | 'rotate' | 'size' | null;
 
+let wired = false;
 let mode: DragMode = null;
 /** Drag-start snapshots (canvas px / degrees / font px at the 360p ref). */
 let start = { px: 0, py: 0, x: 0, y: 0, rotation: 0, fontPx: 0, dist: 1 };
@@ -77,8 +78,8 @@ function selectOverlay(ov: TextOverlay): void {
 /** Wires the stage pointer handlers + overlay keyboard. Idempotent. */
 export function wireOverlayHandles(): void {
   const canvas = $('stage') as HTMLCanvasElement;
-  if ((canvas as unknown as { __overlayHandles?: boolean }).__overlayHandles) return;
-  (canvas as unknown as { __overlayHandles?: boolean }).__overlayHandles = true;
+  if (wired) return;
+  wired = true;
 
   canvas.addEventListener('pointerdown', (ev) => {
     if (!editor.edl) return;

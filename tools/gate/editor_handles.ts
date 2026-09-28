@@ -293,7 +293,7 @@ async function main(): Promise<number> {
     check(page !== null, 'chrome opened the web client');
     if (!page) throw new Error('no page target');
     const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
-    void ws.send('Page.enable');
+    await ws.send('Page.enable');
     await ws.evaluate(PAGE_HELPERS);
 
     // Session first (the editor page reads it at boot), then the editor page.
