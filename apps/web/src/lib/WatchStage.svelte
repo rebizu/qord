@@ -109,13 +109,17 @@
       const entry = audioPlan[audioIdx]!;
       audioIdx++;
       fired = true;
+      // Schedule against the chunk's own timestamp: several chunks can
+      // cross in one 250 ms ticker window, and starting them all "now"
+      // overlaps them into garble (review fix).
+      const dueSec = entry.tsUs / 1e6;
       const schedule = (samples: Float32Array<ArrayBuffer>, rate: number): void => {
         const buffer = audioCtx!.createBuffer(1, samples.length, rate);
         buffer.copyToChannel(samples, 0);
         const node = audioCtx!.createBufferSource();
         node.buffer = buffer;
         node.connect(audioCtx!.destination);
-        node.start(audioCtx!.currentTime + 0.01);
+        node.start(audioCtx!.currentTime + Math.max(0.01, dueSec - ms / 1000));
         audioScheduled.push(node);
       };
       if (entry.flags === AUDIO_FLAG_OPUS) {

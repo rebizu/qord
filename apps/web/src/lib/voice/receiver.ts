@@ -74,6 +74,27 @@ export class VoiceReceiver {
     this.onChunk(sid, chunk, true);
   }
 
+  /** Tears a combined sid's playback down WITHOUT sending UNSUBSCRIBE —
+   * the video subscription owns the wire, and the hard-disconnect path
+   * (LEFT, no per-sid UNPUBLISHED relay) has no other hook (review fix:
+   * combined streams used to leak a decoder + gain per incident). */
+  releaseCombined(sid: number): void {
+    const stream = this.streams.get(sid);
+    if (!stream || !stream.combined) return;
+    stream.receiver.stop();
+    try {
+      stream.decoder.close();
+    } catch {
+      // already closed
+    }
+    stream.gain.disconnect();
+    this.streams.delete(sid);
+    if (this.streams.size === 0) {
+      this.unsubscribe?.();
+      this.unsubscribe = null;
+    }
+  }
+
   /** Creates the per-sid playback machinery (gain, clock, decoders,
    * reassembler) and registers it. Wire-level subscribe is the caller's
    * decision — audio sids subscribe here, combined sids ride the video

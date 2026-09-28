@@ -29,6 +29,10 @@
   interface AudioChunk {
     startSec: number;
     samples: Float32Array;
+    /** Real sample rate of `samples` — the header rate for QOA chunks,
+     * 48 kHz for WebCodecs Opus output (mixed-recordings review fix: the
+     * two differ, and scheduling at the header rate slowed Opus 3×). */
+    rate: number;
   }
   interface AudioTrack {
     row: RecordingRowView;
@@ -163,7 +167,7 @@
             const copy = new Float32Array(audio.numberOfFrames);
             audio.copyTo(copy, { planeIndex: 0, format: 'f32-planar' });
             const at = audio.timestamp > 0 ? audio.timestamp : 0;
-            chunks.push({ startSec: track.offsetMs / 1000 + at / 1e6, samples: copy });
+            chunks.push({ startSec: track.offsetMs / 1000 + at / 1e6, samples: copy, rate: audio.sampleRate });
             audio.close();
             opusDone.shift()?.();
           },
@@ -188,7 +192,11 @@
       }
       const frame = qoa.decodeFrame(new Uint8Array(data));
       if (frame) {
-        chunks.push({ startSec: track.offsetMs / 1000 + chunk.timestamp / 1e6, samples: frame.samples });
+        chunks.push({
+          startSec: track.offsetMs / 1000 + chunk.timestamp / 1e6,
+          samples: frame.samples,
+          rate: frame.header.samplerate || track.rate,
+        });
       }
     }
     try { opus?.close(); } catch { /* already closed */ }
@@ -230,7 +238,7 @@
       for (const chunk of track.chunks) {
         const endSec = chunk.startSec + chunk.samples.length / track.rate;
         if (endSec <= fromSec) continue;
-        const buffer = ctx.createBuffer(track.channels, chunk.samples.length, track.rate);
+        const buffer = ctx.createBuffer(1, chunk.samples.length, chunk.rate);
         buffer.copyToChannel(chunk.samples, 0);
         const node = ctx.createBufferSource();
         node.buffer = buffer;

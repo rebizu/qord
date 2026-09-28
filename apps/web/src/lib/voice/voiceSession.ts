@@ -499,6 +499,13 @@ export class VoiceSession {
   private dropPeerVideo(key: string): void {
     const peer = this.peerVideos.get(key);
     if (!peer) return;
+    // Combined-audio playback machinery goes with the tile: a hard
+    // disconnect relays only LEFT (no per-sid UNPUBLISHED), so this is the
+    // one hook that frees the combined stream (review fix — the leak
+    // otherwise accumulates a decoder + gain per incident).
+    for (const sid of Object.values(peer.sids)) {
+      if (sid !== undefined) this.receiver?.releaseCombined(sid);
+    }
     if (this.videoReceiver) {
       const rung = peer.activeRung;
       if (peer.sids[rung] !== undefined) this.videoReceiver.unsubscribe(peer, rung);

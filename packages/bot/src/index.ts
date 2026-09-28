@@ -169,7 +169,8 @@ export class QordBot {
    * audio sid untouched. The CONFIG header is honest: real dims AND real
    * audio fields (mono 16 kHz) — the header is what makes the sid
    * recordable and what lets players extract the audio track. Envelope
-   * mediaType stays honest per packet: 1 audio, 2 video. */
+   * mediaType stays honest per packet (browser convention: 0 video,
+   * 1 audio). */
   async playMixed(source: PcmSource, video: MixedVideoSource): Promise<number> {
     if (this.closed) throw new Error('bot is closed');
     if (this.pump) throw new Error('play() already running');
