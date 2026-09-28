@@ -29,7 +29,7 @@ checkpoints, git notes). All paths repo-relative.
       the file standalone (frames + audio present) `c9580b7`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Browser combined publisher
+## Phase 3: Browser combined publisher [checkpoint: 5d571a9]
 
 - [x] Task: Camera-on publishes ONE combined video sid: the video encode
       loop interleaves the mic capture (existing QOA path) — honest CONFIG
