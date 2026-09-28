@@ -16,7 +16,7 @@ gate as red/green evidence.
       static parity: `/`, `/editor.html`, `/editor.js` (contains
       overlay-handles + textarea code), `/clips-player.js`,
       `/auth/oidc/complete.html` — image webdist vs dev dist
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Gate battery vs container [checkpoint: e2beb3b]
 
@@ -50,12 +50,20 @@ gate as red/green evidence.
       the SessionPlayer/WatchStage LISTEN-test steps; keep <15 min total
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Final battery + tag v0.6.0
+## Phase 4: Final battery + tag v0.6.0 [checkpoint: 7750e59]
 
-- [ ] Task: Final clean-state battery: wipe `./data`, compose up fresh,
+- [x] Task: Final clean-state battery: wipe `./data`, compose up fresh,
       full gate battery re-run green; `npm run selftest`,
       `dotnet test server/Qord.slnx`, `pnpm -r build` green
-- [ ] Task: Cut annotated tag `v0.6.0` on the final green commit (the
+      (image rebuilt at the release commit; all ten gates green vs fresh
+      DBs — m4_record, sessions_live, bot envelope gate, mixed-record,
+      mixed-browser, editor-handles, vod mechanics + clip persistence
+      (serve 200 → recreate → 200, validating the QORD_CLIPS fix),
+      search probe, perms probe, m4_crash; selftest + 231/231 C# tests +
+      workspace build green. One real fix en route: the editor-handles
+      gate raced Chrome's provisional navigation and touched localStorage
+      before a document committed — SecurityError 18, fixed 7750e59)
+- [x] Task: Cut annotated tag `v0.6.0` on the final green commit (the
       tagged artifact is the verified artifact; no code changes in the
       tagging step)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
