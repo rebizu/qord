@@ -4,7 +4,7 @@ Track: editor-followups_20260928 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Overlay geometry core (TDD, node-first)
+## Phase 1: Overlay geometry core (TDD, node-first) [checkpoint: 510b426]
 
 - [x] Task: Write failing tests (`@qord/editor`): overlayLines split,
       overlayBounds (single-line, multi-line stacking, align, rotation),
