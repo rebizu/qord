@@ -187,6 +187,9 @@ importers:
 
   tools/gate:
     dependencies:
+      '@qord/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
       '@qord/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

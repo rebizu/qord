@@ -7,12 +7,14 @@
   "scripts": {
     "m3": "esbuild m3_screen.ts --bundle --platform=node --format=cjs --outfile=m3_screen.cjs --log-level=warning && node m3_screen.cjs",
     "native": "esbuild native_connect.ts --bundle --platform=node --format=cjs --outfile=native_connect.cjs --log-level=warning && node native_connect.cjs",
-    "sessions": "esbuild sessions_live.ts --bundle --platform=node --format=cjs --outfile=sessions_live.cjs --log-level=warning && node sessions_live.cjs"
+    "sessions": "esbuild sessions_live.ts --bundle --platform=node --format=cjs --outfile=sessions_live.cjs --log-level=warning && node sessions_live.cjs",
+    "mixed-decode": "esbuild mixed_decode.ts --bundle --platform=node --format=cjs --outfile=mixed_decode.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts --alias:@qord/qov=../../packages/qov/src/index.ts --alias:@qord/editor=../../packages/editor/src/index.ts && node mixed_decode.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",
     "@qord/qov": "workspace:*",
-    "@qord/voice": "workspace:*"
+    "@qord/voice": "workspace:*",
+    "@qord/editor": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"

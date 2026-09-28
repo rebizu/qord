@@ -144,6 +144,35 @@ public class RecordingManagerTests : IDisposable
     }
 
     [Fact]
+    public void MixedInterleavedChunksPassThroughByteForByte()
+    {
+        // mixed-recordings_20260925 recorder proof: a sid carrying BOTH media
+        // (video keyframes + QOA audio, interleaved) is recorded verbatim in
+        // arrival order — the recorder is media-blind (envelope-only), it
+        // never filters, reorders, or rewrites by chunk type.
+        var manager = NewManager();
+        var header = new byte[32];
+        System.Text.Encoding.ASCII.GetBytes("QOV?").CopyTo(header, 0);
+
+        var rec = manager.Start("general", 9, 1, header);
+        var video = Chunk(type: 0x01, flags: 0, timestamp: 0, [1, 2, 3, 4]);
+        var audio = Chunk(type: 0x10, flags: 0, timestamp: 50_000, [0xAA, 0xBB]);
+        var video2 = Chunk(type: 0x02, flags: 0, timestamp: 100_000, [5]);
+        manager.Tap("general", 9, video);
+        manager.Tap("general", 9, audio);
+        manager.Tap("general", 9, video2);
+        manager.Stop("general", 9);
+
+        var file = File.ReadAllBytes(rec.FilePath);
+        var expected = new List<byte>(header);
+        expected.AddRange(video);
+        expected.AddRange(audio);
+        expected.AddRange(video2);
+        expected.AddRange(new byte[] { 0xFF, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 }); // END
+        Assert.Equal(expected, file);
+    }
+
+    [Fact]
     public void ConcurrentCapRejectsTheThirdStart()
     {
         var manager = NewManager(maxConcurrent: 2);
