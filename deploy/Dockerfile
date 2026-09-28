@@ -29,7 +29,11 @@ COPY --from=server-build /out .
 COPY --from=web-build /web/apps/web/dist ./webdist
 ENV QORD_URLS=http://0.0.0.0:8080 \
     QORD_DB=/data/qord.db \
-    QORD_RECORDINGS=/data/recordings
+    QORD_RECORDINGS=/data/recordings \
+    QORD_CLIPS=/data/clips
+# QORD_CLIPS must be pinned: the server default is CWD-relative "clips"
+# (/app/clips), which sits OUTSIDE the /data volume — uploads died on
+# container recreate while their db rows survived (dead share links).
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
