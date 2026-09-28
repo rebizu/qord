@@ -1,1 +1,24 @@
-Task: Write failing tests + implement mixed-aware classifier (see 6220cbb note)
+Task: Write failing tests (@qord/editor): mixed classification + Implement mixed-aware classifier and probe wiring
+
+Commits 63dc8e5 (pre-existing breaks) + 6220cbb (feature).
+
+Summary: classifyMedia in @qord/editor (src/classify.ts, exported from
+index) classifies 'video'|'audio'|'mixed' from chunk-type lists — mixed
+requires evidence of BOTH media; unknown/empty fall back to video.
+New test/classify.test.ts (13 checks) added to the package test chain;
+red confirmed first (no matching export). Wired: tools/editor/sources.ts
+SourceMedia.open classifies from the whole index (stats.chunks types)
+instead of first-byte sniffing and pre-decodes audio for audio+mixed;
+CatalogSource.mediaKind widened to MediaKind; timeline add-source places
+both segments for mixed sources. Incidental fixes for pre-existing main
+breaks: peaks.test.ts sparse-bucket assertion (wrong bucket + float32
+compare) and players.ts dead mediaUs assignment (typecheck:editor was
+red on main).
+
+Files: packages/editor/src/classify.ts, src/index.ts, test/classify.test.{ts,cjs},
+package.json, test/peaks.test.ts; tools/editor/{sources,timeline,players}.ts;
+apps/web/public/editor.js.
+
+Why: the probe layer must name mixed files before any consumer can play
+them, and the lane-classifier rule (evidence over lying headers) had to
+extend to whole-index scanning.
