@@ -3408,6 +3408,9 @@ var QovStreamSender = class {
 };
 
 // ../../packages/bot/src/index.ts
+var QOV_PACKET_VIDEO = 0;
+var ENVELOPE_MEDIA_AUDIO = 1;
+var ENVELOPE_MEDIA_VIDEO = 2;
 var QordBot = class _QordBot {
   connection;
   identity;
@@ -3499,6 +3502,79 @@ var QordBot = class _QordBot {
     }
     return frames;
   }
+  /** Mixed publish (mixed-recordings_20260925): ONE sid carrying video
+   * frames interleaved with the source's QOA audio. Still ONE audio PUBLISH
+   * — bots are voice-only, and the SFU is envelope-only (it routes and
+   * records by sid, never opening packets), so video chunk packets ride the
+   * audio sid untouched. The CONFIG header is honest: real dims AND real
+   * audio fields (mono 16 kHz) — the header is what makes the sid
+   * recordable and what lets players extract the audio track. Envelope
+   * mediaType stays honest per packet: 1 audio, 2 video. */
+  async playMixed(source, video) {
+    if (this.closed) throw new Error("bot is closed");
+    if (this.pump) throw new Error("play() already running");
+    const { sid } = this.options;
+    this.connection.send(Verbs.publish(sid, "audio"));
+    const qov = new QovEncoder(
+      video.width,
+      video.height,
+      video.fps,
+      1,
+      4 | 16,
+      16,
+      true,
+      50,
+      void 0,
+      1,
+      MULTIRATE.sampleRate,
+      false,
+      false
+    );
+    qov.writeHeader();
+    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes()).toString("base64")));
+    const sender = new QovStreamSender(
+      (packet) => this.connection.sendMedia(writeMediaEnvelope(
+        sid,
+        packet.length > 5 && packet[5] === QOV_PACKET_VIDEO ? ENVELOPE_MEDIA_VIDEO : ENVELOPE_MEDIA_AUDIO,
+        packet
+      ))
+    );
+    qov.onChunk = (chunk) => sender.sendChunk(chunk, (chunk[0] ?? 0) >= 16);
+    this.published = true;
+    const announcer = new SpeakingAnnouncer();
+    if (this.options.speakingAnnouncer) {
+      announcer.feed(false);
+      const state = announcer.feed(true);
+      if (state === "on") this.connection.send(Verbs.speaking(true));
+    }
+    const frameSamples = Math.round(MULTIRATE.sampleRate * this.options.frameMs / 1e3);
+    let frames = 0;
+    await new Promise((resolve) => {
+      this.playResolve = resolve;
+      this.pump = setInterval(() => {
+        const pcm = source.readFrame();
+        if (pcm === null) {
+          this.stop();
+          return;
+        }
+        qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
+        const pixels = video.frameAt(frames);
+        if (pixels !== null) {
+          const ts = Math.round(frames * 1e6 / video.fps);
+          if (frames % 10 === 0) qov.encodeKeyframe(pixels, ts);
+          else qov.encodePFrame(pixels, ts);
+        }
+        sender.flushAudioBatch();
+        frames++;
+      }, this.options.frameMs);
+    });
+    source.close();
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+      this.unpublish();
+    }
+    return frames;
+  }
   /** Stops an in-flight play() early (the promise resolves). */
   stop() {
     this.stopPump();
@@ -3536,6 +3612,30 @@ var AUDIO_MEDIA_TYPE = 1;
 var BOT_SID = 7;
 var STREAM_MS = 4e3;
 var GATE_MIN_PACKETS = 20;
+var MIXED_VIDEO_FPS = 10;
+function generatedMixedVideo(width = 160, height = 120) {
+  return {
+    width,
+    height,
+    fps: MIXED_VIDEO_FPS,
+    frameAt: (tick) => {
+      const px = new Uint8ClampedArray(width * height * 4);
+      const shade = tick * 24 % 256;
+      const stripeX = tick * 8 % width;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const stripe = Math.abs(x - stripeX) < 12 ? 200 : 0;
+          px[i] = Math.min(255, shade + stripe);
+          px[i + 1] = shade >> 1;
+          px[i + 2] = 255 - shade;
+          px[i + 3] = 255;
+        }
+      }
+      return px;
+    }
+  };
+}
 var failures = 0;
 function check(cond, label) {
   if (cond) console.log(`  ok  ${label}`);
@@ -3702,16 +3802,60 @@ async function main() {
     if (argv[i] === "--gate") [gateMode, inviteToken] = [true, argv[++i] ?? ""];
     else if (argv[i] === "--file") opts.file = argv[++i];
     else if (argv[i] === "--source") opts.sourceModule = argv[++i];
+    else if (argv[i] === "--mixed") {
+      opts.mixed = argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[++i] : "";
+    }
   }
   if (!botToken.startsWith("bot_")) {
-    console.error("usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--gate <invite_token>]");
+    console.error("usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--mixed [song.wav]] [--gate <invite_token>]");
     return 2;
   }
-  const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}` : opts.file ?? "synth";
+  const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}` : opts.mixed !== void 0 ? `mixed (${opts.mixed || "synth"} + generated video)` : opts.file ?? "synth";
   console.log(`qord example bot \u2192 ${url} (source: ${sourceLabel})`);
   const bot = await QordBot.connect({ url, token: botToken, sid: BOT_SID });
   check(bot.id.role === "bot", `bot AUTH attaches the bot identity (${bot.id.name}#${bot.id.discrim} role=bot)`);
-  const source = new ProbeSource(await createSource(opts));
+  const source = new ProbeSource(await createSource({ ...opts, file: opts.file ?? (opts.mixed || void 0) }));
+  if (opts.mixed !== void 0) {
+    const video = generatedMixedVideo();
+    if (!gateMode) {
+      const frames = await bot.playMixed(source, video);
+      console.log(`mixed stream ended after ${frames} frames \u2014 unpublished`);
+      await bot.close();
+      return 0;
+    }
+    const playing2 = bot.playMixed(source, video);
+    const listener2 = new SfuConnection({ url, room: "general", name: "gate-listener", token: inviteToken });
+    await listener2.connect();
+    let videoPackets = 0;
+    let audioPackets = 0;
+    listener2.media.add((data) => {
+      const u8 = new Uint8Array(data);
+      if (u8[0] !== BOT_SID) return;
+      if (u8[7] === 0) videoPackets++;
+      else if (u8[7] === AUDIO_MEDIA_TYPE || u8[7] === 3) audioPackets++;
+    });
+    listener2.send(Verbs.subscribe(BOT_SID, "auto"));
+    await new Promise((r) => setTimeout(r, STREAM_MS));
+    check(
+      videoPackets >= GATE_MIN_PACKETS / 2,
+      `listener received ${videoPackets} video envelopes from sid ${BOT_SID}`
+    );
+    check(
+      audioPackets >= GATE_MIN_PACKETS / 2,
+      `listener received ${audioPackets} audio envelopes from sid ${BOT_SID}`
+    );
+    check(
+      source.pulled >= STREAM_MS / 100 - 2,
+      `bot framed ${source.pulled} QOA frames from the ${sourceLabel} source`
+    );
+    check(source.firstFrameRms > 4e-3, `source audio is audible (first-frame rms ${source.firstFrameRms.toFixed(3)})`);
+    bot.stop();
+    await playing2;
+    await listener2.close();
+    await bot.close();
+    console.log(failures === 0 ? "BOT MIXED GATE GREEN" : `${failures} FAILURES`);
+    return failures;
+  }
   if (!gateMode) {
     const frames = await bot.play(source);
     console.log(`source ended after ${frames} frames \u2014 unpublished`);

@@ -1,8 +1,9 @@
 /**
  * Example qord bot (bot-api_20260924 + bot-file-playback_20260925 +
- * bot-core_20260925): a thin CLI over the @qord/bot QordBot API — the bot
- * wiring (nameless join, publish + CONFIG, pump, speaking, EOS unpublish)
- * lives in the library; this file composes AUDIO SOURCES and the gate.
+ * bot-core_20260925 + mixed-recordings_20260925): a thin CLI over the
+ * @qord/bot QordBot API — the bot wiring (nameless join, publish + CONFIG,
+ * pump, speaking, EOS unpublish) lives in the library; this file composes
+ * AUDIO SOURCES and the gate.
  *
  * Audio sources (the @qord/bot-media PcmSource seam):
  *   synth  — the built-in two-tone chord (default; the dogfood source)
@@ -12,11 +13,16 @@
  *   --source <module> — any user-installed decoder package whose default
  *            export is `(file?: string) => PcmSource`
  *
+ * Mixed mode (--mixed <wav>, mixed-recordings_20260925): ONE sid carrying
+ * generated video frames interleaved with the audio — the agent-verifiable
+ * proof that format → recorder → decode all work on a combined stream.
+ *
  * Demo mode (streams until Ctrl-C or end of file):
- *   node tools/bots/example.cjs <ws-url> <bot_token> [--file song.wav]
+ *   node tools/bots/example.cjs <ws-url> <bot_token> [--file song.wav] [--mixed song.wav]
  * Gate mode (streams 4 s while a second connection subscribes and counts
- * arriving audio envelopes — the live-gate driver, exit 0 on pass):
- *   node tools/bots/example.cjs <ws-url> <bot_token> [--file song.wav] --gate <invite_token>
+ * arriving envelopes — the live-gate driver, exit 0 on pass; --mixed counts
+ * BOTH envelope kinds on the one sid):
+ *   node tools/bots/example.cjs <ws-url> <bot_token> [--file song.wav] [--mixed song.wav] --gate <invite_token>
  *
  * Build: pnpm --filter @qord/bots build
  */
@@ -30,6 +36,39 @@ const AUDIO_MEDIA_TYPE = 1;
 const BOT_SID = 7;
 const STREAM_MS = 4000;
 const GATE_MIN_PACKETS = 20;
+const MIXED_VIDEO_FPS = 10; // one frame per 100 ms pump tick
+
+/** Generated mixed-mode video: an animated pattern with enough frame-to-
+ * frame change that P-frames stay tiny but the stream is visibly moving
+ * (moving stripe + per-tick shade). 160×120 — the bot's proven rung. */
+function generatedMixedVideo(width = 160, height = 120): {
+  width: number;
+  height: number;
+  fps: number;
+  frameAt(tick: number): Uint8ClampedArray | null;
+} {
+  return {
+    width,
+    height,
+    fps: MIXED_VIDEO_FPS,
+    frameAt: (tick) => {
+      const px = new Uint8ClampedArray(width * height * 4);
+      const shade = (tick * 24) % 256;
+      const stripeX = (tick * 8) % width;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const stripe = Math.abs(x - stripeX) < 12 ? 200 : 0;
+          px[i] = Math.min(255, shade + stripe);
+          px[i + 1] = shade >> 1;
+          px[i + 2] = 255 - shade;
+          px[i + 3] = 255;
+        }
+      }
+      return px;
+    },
+  };
+}
 
 let failures = 0;
 function check(cond: boolean, label: string): void {
@@ -219,25 +258,75 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const url = argv[0] ?? 'ws://127.0.0.1:8080/ws';
   const botToken = argv[1] ?? '';
-  const opts: { file?: string; sourceModule?: string } = {};
+  const opts: { file?: string; sourceModule?: string; mixed?: string } = {};
   let gateMode = false;
   let inviteToken = '';
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--gate') [gateMode, inviteToken] = [true, argv[++i] ?? ''];
     else if (argv[i] === '--file') opts.file = argv[++i];
     else if (argv[i] === '--source') opts.sourceModule = argv[++i];
+    else if (argv[i] === '--mixed') {
+      // `--mixed <wav>` names the audio file; bare `--mixed` uses the synth.
+      opts.mixed = argv[i + 1] && !argv[i + 1]!.startsWith('--') ? argv[++i]! : '';
+    }
   }
   if (!botToken.startsWith('bot_')) {
-    console.error('usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--gate <invite_token>]');
+    console.error('usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--mixed [song.wav]] [--gate <invite_token>]');
     return 2;
   }
-  const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}` : opts.file ?? 'synth';
+  const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}`
+    : opts.mixed !== undefined ? `mixed (${opts.mixed || 'synth'} + generated video)`
+    : opts.file ?? 'synth';
   console.log(`qord example bot → ${url} (source: ${sourceLabel})`);
 
   const bot = await QordBot.connect({ url, token: botToken, sid: BOT_SID });
   check(bot.id.role === 'bot', `bot AUTH attaches the bot identity (${bot.id.name}#${bot.id.discrim} role=bot)`);
 
-  const source = new ProbeSource(await createSource(opts));
+  // Mixed mode's audio rides the same source seam: the --mixed path IS the
+  // audio file (WAV/MP3/decoder module all still work).
+  const source = new ProbeSource(await createSource({ ...opts, file: opts.file ?? (opts.mixed || undefined) }));
+
+  if (opts.mixed !== undefined) {
+    // Mixed mode: ONE sid carrying generated video frames interleaved with
+    // the audio (bots are voice-only, so the sid stays an audio publish —
+    // the SFU routes and records by sid without opening packets).
+    const video = generatedMixedVideo();
+    if (!gateMode) {
+      const frames = await bot.playMixed(source, video);
+      console.log(`mixed stream ended after ${frames} frames — unpublished`);
+      await bot.close();
+      return 0;
+    }
+    // Mixed gate: count BOTH envelope kinds on the one sid — the packet
+    // kind byte sits at offset 7 of the [sid][mediaType][QOVP] envelope
+    // (0 video, 1 audio, 3 audio batch).
+    const playing = bot.playMixed(source, video);
+    const listener = new SfuConnection({ url, room: 'general', name: 'gate-listener', token: inviteToken });
+    await listener.connect();
+    let videoPackets = 0;
+    let audioPackets = 0;
+    listener.media.add((data) => {
+      const u8 = new Uint8Array(data);
+      if (u8[0] !== BOT_SID) return;
+      if (u8[7] === 0x00) videoPackets++;
+      else if (u8[7] === AUDIO_MEDIA_TYPE || u8[7] === 0x03) audioPackets++;
+    });
+    listener.send(Verbs.subscribe(BOT_SID, 'auto'));
+    await new Promise((r) => setTimeout(r, STREAM_MS));
+    check(videoPackets >= GATE_MIN_PACKETS / 2,
+      `listener received ${videoPackets} video envelopes from sid ${BOT_SID}`);
+    check(audioPackets >= GATE_MIN_PACKETS / 2,
+      `listener received ${audioPackets} audio envelopes from sid ${BOT_SID}`);
+    check(source.pulled >= STREAM_MS / 100 - 2,
+      `bot framed ${source.pulled} QOA frames from the ${sourceLabel} source`);
+    check(source.firstFrameRms > 0.004, `source audio is audible (first-frame rms ${source.firstFrameRms.toFixed(3)})`);
+    bot.stop();
+    await playing;
+    await listener.close();
+    await bot.close();
+    console.log(failures === 0 ? 'BOT MIXED GATE GREEN' : `${failures} FAILURES`);
+    return failures;
+  }
 
   if (!gateMode) {
     const frames = await bot.play(source);

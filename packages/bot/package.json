@@ -2,13 +2,13 @@
   "name": "@qord/bot",
   "version": "0.1.0",
   "private": true,
-  "description": "qord bot core: the QordBot API — bot handshake (nameless join + AUTH correction announcing bot=1), single-audio-sid publish + CONFIG, timer-driven PcmSource pump through QOA encode to envelopes, speaking announcer, EOS unpublish (bot-core_20260925). Node-tested via injected socket.",
+  "description": "qord bot core: the QordBot API \u2014 bot handshake (nameless join + AUTH correction announcing bot=1), single-audio-sid publish + CONFIG, timer-driven PcmSource pump through QOA encode to envelopes, speaking announcer, EOS unpublish (bot-core_20260925). Node-tested via injected socket.",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "esbuild test/bot.test.ts --bundle --platform=node --format=cjs --outfile=test/bot.test.cjs --log-level=warning && node test/bot.test.cjs && esbuild test/pump.test.ts --bundle --platform=node --format=cjs --outfile=test/pump.test.cjs --log-level=warning && node test/pump.test.cjs"
+    "test": "esbuild test/mixed.test.ts --bundle --platform=node --format=cjs --outfile=test/mixed.test.cjs --log-level=warning && node test/mixed.test.cjs && esbuild test/bot.test.ts --bundle --platform=node --format=cjs --outfile=test/bot.test.cjs --log-level=warning && node test/bot.test.cjs && esbuild test/pump.test.ts --bundle --platform=node --format=cjs --outfile=test/pump.test.cjs --log-level=warning && node test/pump.test.cjs"
   },
   "dependencies": {
     "@qord/bot-media": "workspace:*",

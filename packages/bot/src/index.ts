@@ -41,6 +41,20 @@ export interface QordBotIdentity {
   role: 'bot';
 }
 
+/** Mixed mode (mixed-recordings_20260925): the video half of a combined
+ * publish. `frameAt(tick)` returns the pixels for the tick-th frame, or
+ * null to skip video for that tick (audio keeps flowing). */
+export interface MixedVideoSource {
+  width: number;
+  height: number;
+  fps: number;
+  frameAt(tick: number): Uint8ClampedArray | null;
+}
+
+const QOV_PACKET_VIDEO = 0x00;
+const ENVELOPE_MEDIA_AUDIO = 1;
+const ENVELOPE_MEDIA_VIDEO = 2;
+
 export class QordBot {
   private connection!: SfuConnection;
   private identity!: QordBotIdentity;
@@ -142,6 +156,72 @@ export class QordBot {
     if (!this.closed) {
       if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
       // End-of-stream unpublish — finite sources end themselves.
+      this.unpublish();
+    }
+    return frames;
+  }
+
+  /** Mixed publish (mixed-recordings_20260925): ONE sid carrying video
+   * frames interleaved with the source's QOA audio. Still ONE audio PUBLISH
+   * — bots are voice-only, and the SFU is envelope-only (it routes and
+   * records by sid, never opening packets), so video chunk packets ride the
+   * audio sid untouched. The CONFIG header is honest: real dims AND real
+   * audio fields (mono 16 kHz) — the header is what makes the sid
+   * recordable and what lets players extract the audio track. Envelope
+   * mediaType stays honest per packet: 1 audio, 2 video. */
+  async playMixed(source: PcmSource, video: MixedVideoSource): Promise<number> {
+    if (this.closed) throw new Error('bot is closed');
+    if (this.pump) throw new Error('play() already running');
+    const { sid } = this.options;
+    this.connection.send(Verbs.publish(sid, 'audio'));
+    const qov = new QovEncoder(video.width, video.height, video.fps, 1, 0x04 | 0x10, 0x10, true, 50,
+      undefined, 1, MULTIRATE.sampleRate, false, false);
+    qov.writeHeader();
+    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes() as Uint8Array<ArrayBuffer>).toString('base64')));
+    const sender = new QovStreamSender((packet) =>
+      this.connection.sendMedia(writeMediaEnvelope(
+        sid,
+        packet.length > 5 && packet[5] === QOV_PACKET_VIDEO ? ENVELOPE_MEDIA_VIDEO : ENVELOPE_MEDIA_AUDIO,
+        packet,
+      )),
+    );
+    // Chunk type byte decides the route: video frames (type < 0x10) go as
+    // Video packets (which flush the pending audio batch first, keeping
+    // frame ids ordered); audio batches as AudioBatch.
+    qov.onChunk = (chunk) => sender.sendChunk(chunk, (chunk[0] ?? 0) >= 0x10);
+    this.published = true;
+
+    const announcer = new SpeakingAnnouncer();
+    if (this.options.speakingAnnouncer) {
+      announcer.feed(false);
+      const state = announcer.feed(true);
+      if (state === 'on') this.connection.send(Verbs.speaking(true));
+    }
+
+    const frameSamples = Math.round((MULTIRATE.sampleRate * this.options.frameMs) / 1000);
+    let frames = 0;
+    await new Promise<void>((resolve) => {
+      this.playResolve = resolve;
+      this.pump = setInterval(() => {
+        const pcm = source.readFrame();
+        if (pcm === null) {
+          this.stop();
+          return;
+        }
+        qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
+        const pixels = video.frameAt(frames);
+        if (pixels !== null) {
+          const ts = Math.round((frames * 1e6) / video.fps);
+          if (frames % 10 === 0) qov.encodeKeyframe(pixels, ts);
+          else qov.encodePFrame(pixels, ts);
+        }
+        sender.flushAudioBatch(); // prompt playback beats batching for a bot
+        frames++;
+      }, this.options.frameMs);
+    });
+    source.close();
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
       this.unpublish();
     }
     return frames;

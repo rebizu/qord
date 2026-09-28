@@ -107,8 +107,12 @@ function bufferSource(bytes: Uint8Array): StreamDataSource {
 }
 
 /** Decodes a mixed recording standalone and asserts both media — the check
- * block shared by this selfcheck and the Phase 2 live gate. */
-export async function checkMixedDecodes(bytes: Uint8Array, expectFrames: number): Promise<void> {
+ * block shared by this selfcheck and the Phase 2 live gate. Pass
+ * `exactFrames` for a synthetic stream or `minFrames` for a live one. */
+export async function checkMixedDecodes(
+  bytes: Uint8Array,
+  frames: { exactFrames?: number; minFrames?: number },
+): Promise<void> {
   const decoder = new QovStreamingDecoder(bufferSource(bytes));
   await decoder.parseHeader();
   await decoder.buildIndex(false);
@@ -116,13 +120,18 @@ export async function checkMixedDecodes(bytes: Uint8Array, expectFrames: number)
   check(stats !== null && stats.chunks.length > 0, 'index built over the mixed stream');
   check(classifyMedia((stats?.chunks ?? []).map((c) => c.type)) === 'mixed',
     'classifier names the file mixed');
-  check(decoder.frameCount === expectFrames, `all ${expectFrames} video frames indexed`);
+  if (frames.exactFrames !== undefined) {
+    check(decoder.frameCount === frames.exactFrames, `all ${frames.exactFrames} video frames indexed`);
+  } else {
+    check(decoder.frameCount >= (frames.minFrames ?? 1),
+      `video frames indexed (${decoder.frameCount} ≥ ${frames.minFrames ?? 1})`);
+  }
   const header = decoder.getHeader();
   check(header !== null && header.audioChannels === 1 && header.audioRate === 16_000,
     'header carries honest audio fields (mono 16 kHz)');
   const first = await decoder.decodeFrame(0);
   check(first !== null, 'first video frame decodes');
-  const last = await decoder.decodeFrame(expectFrames - 1);
+  const last = await decoder.decodeFrame(decoder.frameCount - 1);
   check(last !== null, 'last video frame decodes (keyframe seek across audio chunks)');
   const audio = await decoder.getAudioTracks();
   check(audio !== null && audio.samples.length > 0, 'audio track extracts from the mixed file');
@@ -137,7 +146,7 @@ async function main(): Promise<number> {
   check(stream.chunks.some((c) => (c[0] ?? 0) < 0x10), 'stream contains video chunks');
   check(stream.chunks.some((c) => (c[0] ?? 0) === 0x10), 'stream contains audio chunks');
   const bytes = assembleRecordingFile(stream);
-  await checkMixedDecodes(bytes, 12);
+  await checkMixedDecodes(bytes, { exactFrames: 12 });
   console.log(failures === 0 ? 'MIXED DECODE SELFCHECK GREEN' : `${failures} FAILURES`);
   return failures;
 }
