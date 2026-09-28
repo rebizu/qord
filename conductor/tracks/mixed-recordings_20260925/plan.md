@@ -40,7 +40,7 @@ checkpoints, git notes). All paths repo-relative.
       combined sid publishes, records, and the file classifies `mixed` `5d571a9`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Consumers — editor, SessionPlayer, clip player, watch stage
+## Phase 4: Consumers — editor, SessionPlayer, clip player, watch stage [checkpoint: d97ce02]
 
 - [x] Task: Editor: adding a mixed source places BOTH segments (video +
       audio) from one file; preview plays picture + sound; export mixes
