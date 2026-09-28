@@ -16,7 +16,7 @@ checkpoints, git notes). All paths repo-relative.
       green `510b426`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Canvas handles (browser interaction, CDP-verified)
+## Phase 2: Canvas handles (browser interaction, CDP-verified) [checkpoint: ea6c8ca]
 
 - [x] Task: New `tools/editor/overlay-handles.ts`: selection state +
       click hit-test, drag (x/y clamp + commit on release), rotation
