@@ -42,14 +42,14 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Consumers — editor, SessionPlayer, clip player, watch stage
 
-- [ ] Task: Editor: adding a mixed source places BOTH segments (video +
+- [x] Task: Editor: adding a mixed source places BOTH segments (video +
       audio) from one file; preview plays picture + sound; export mixes
-      its audio (module-local changes; no page.ts growth)
-- [ ] Task: SessionPlayer: a mixed session track renders its canvas AND
-      feeds the audio mix (content-classified, one decoder)
-- [ ] Task: Clip player (@qord/clip-player) + watch stage: mixed files get
+      its audio (module-local changes; no page.ts growth) `d97ce02`
+- [x] Task: SessionPlayer: a mixed session track renders its canvas AND
+      feeds the audio mix (content-classified, one decoder) `d97ce02`
+- [x] Task: Clip player (@qord/clip-player) + watch stage: mixed files get
       picture + sound (clip player audio scheduling from the mixed
-      decoder; watch stage via the replay path)
+      decoder; watch stage via the replay path) `d97ce02`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Battery + docs
