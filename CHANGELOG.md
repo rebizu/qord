@@ -3,12 +3,29 @@
 All notable changes to qord. Versions follow the milestone tiers in
 `conductor/product.md`; dates are ship dates (project started 2026-09-21).
 
-## [Unreleased]
+## [0.6.0] — 2026-09-28
 
-- **Editor polish** (in progress, `editor-polish_20260925`): zoom-aware
-  waveforms, filmstrip thumbnails, EDL v3 rich-text overlays
-  (preview + export), preview QoL; editor page monolith split into
-  focused modules.
+Container re-verification release: the full gate battery (now including
+the mixed-recording and editor-interaction gates) re-run green against
+the packaged image.
+
+- **Mixed recordings**: turning the camera on publishes ONE sid carrying
+  camera frames *and* the mic — recording a person yields a single
+  `.qov` with picture + sound interleaved. The editor probe classifies
+  it `mixed` and places both segments; the session player and
+  watch-together stage play both. Bots do the same via
+  `example.cjs … --mixed` (`mixed-recordings_20260925`).
+- **Editor polish**: zoom-aware waveforms, filmstrip thumbnails, EDL v3
+  rich-text overlays in preview AND export, preview QoL; the 1.2k-line
+  editor page monolith split into focused modules
+  (`editor-polish_20260925`).
+- **Editor follow-ups**: canvas text overlays with drag/select/rotate/
+  size handles and explicit multi-line text (newlines); filmstrip
+  styling (`editor-followups_20260928`).
+- **Deploy fix**: the image now pins `QORD_CLIPS=/data/clips` — the
+  CWD-relative default put clip files in the ephemeral container layer,
+  so share links died on recreation while their db rows survived (found
+  by the release battery's compose env audit, bd6f45c).
 
 ## [0.5.0] — 2026-09-25
 

@@ -144,7 +144,9 @@ docker compose logs qord        # prints the invite + bootstrap tokens once
 ```
 
 Open `http://<host>:8080`, claim the invite, done — recordings live in
-`deploy/data/recordings` and the database in `deploy/data/qord.db`.
+`deploy/data/recordings`, clips in `deploy/data/clips`, and the database
+in `deploy/data/qord.db` (the volume is all the state; wiping it resets
+the instance).
 
 **What's inside** (everything below runs in the single container): text chat
 with per-room FTS5 search; persistent accounts (`name#1234`) claimed via
@@ -153,7 +155,9 @@ role gates; N-way voice and 2-rung simulcast video with a survival-mode
 toggle; screen share; admin-gated **recording sessions** (one envelope-only
 file per publisher, synced multi-track playback); browser-cut **clips** with
 public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders
-a timeline to a downloadable `.qov`; synchronized **watch-together** playback;
+a timeline to a downloadable `.qov`, with canvas text overlays you drag,
+rotate and resize by their handles (multi-line via newlines); synchronized
+**watch-together** playback;
 and admin-minted **bots** (`bot_` tokens, voice-only, file playback with
 native WAV + optional MP3 — see [`tools/bots/`](./tools/bots/)).
 

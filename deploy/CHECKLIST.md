@@ -1,4 +1,4 @@
-# qord fresh-eyes self-host checklist (owner-run, < 10 min)
+# qord fresh-eyes self-host checklist (owner-run, < 15 min)
 
 The repeatable M4-gate walkthrough: from a clean `deploy/data` to a working
 instance with two members, voice/video, a recording, a clip and a share link.
@@ -53,16 +53,36 @@ window (or private window) for the two-member steps.
     together* → the stage appears above chat in BOTH windows; play/pause/seek
     follows the presenter.
 
+## Mixed recording + editor check (~3 min)
+
+16. **Mixed record**: in window one turn on the camera (mic already in from
+    step 8) → window two shows ONE video tile. Record ~10 s, stop → the
+    recordings panel gains ONE row for the person (not separate video and
+    audio rows).
+17. **Editor probe**: press **edit** on that row → the source chip reads
+    `mixed` and the timeline holds BOTH a video and an audio segment for
+    it. Text overlays: add one, drag/rotate/resize it by its handles,
+    press Enter inside it for a second line, scrub → it renders over the
+    frames.
+18. **Listen test** (headphones on — this is the one only ears can do):
+    - play the mixed recording in the **session player** and through
+      **watch together** in window two → voice is continuous: no crackle,
+      no double-speed, no picture/sound drift;
+    - with the combined publisher live, turn the camera OFF → window two
+      keeps hearing the mic without a glitch (combined → audio-only
+      switch), and turning it back on restores the picture.
+
 ## Bots (optional, ~1 min, needs node)
 
-16. **Mint a bot** (HTTP — the web client has no bots UI):
+19. **Mint a bot** (HTTP — the web client has no bots UI):
     `curl -X POST "http://localhost:8080/bots?token=<ses_…>" -d '{"name":"jingle","room":"general"}'`
     → `201` with the `bot_…` token in the body, shown **once**.
-17. **Stream audio**:
+20. **Stream audio**:
     `node tools/bots/example.cjs ws://<host>:8080/ws <bot_token>`
     → the member list shows `jingle [bot]` and the voice panel plays the
     synth chord. File playback: add `--file song.wav` (native WAV;
-    MP3 needs the optional decoder — see `tools/bots/README.md`).
+    MP3 needs the optional decoder — see `tools/bots/README.md`), or
+    `--mixed song.wav` to publish through the combined mixed path.
 
 ## Housekeeping
 
