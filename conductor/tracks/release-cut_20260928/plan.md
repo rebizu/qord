@@ -37,16 +37,18 @@ gate as red/green evidence.
       expects; zero product defects)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: README + CHECKLIST refresh
+## Phase 3: README + CHECKLIST refresh [checkpoint: 6256d2a]
 
-- [ ] Task: Compose env re-audit (grep server `GetValue`/`GetSection` vs
+- [x] Task: Compose env re-audit (grep server `GetValue`/`GetSection` vs
       compose env; `docker compose config` validates); README self-host
       section reflects mixed recordings (one sid, camera-on combined
       publish, bot --mixed) + editor interactions (handles, multi-line)
-- [ ] Task: `deploy/CHECKLIST.md`: add the mixed-recording pass (camera-on
+      (audit FOUND a real defect: QORD_CLIPS unpinned → clips died on
+      container recreate; fixed bd6f45c, red→green vs the rebuilt image)
+- [x] Task: `deploy/CHECKLIST.md`: add the mixed-recording pass (camera-on
       → ONE video pub → record → editor `mixed` chip + both segments) and
       the SessionPlayer/WatchStage LISTEN-test steps; keep <15 min total
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Final battery + tag v0.6.0
 
