@@ -1,0 +1,28 @@
+Task: Canvas handles + CDP interaction check (phase 2, both tasks)
+
+Commit ea6c8ca.
+
+Summary: overlay-handles.ts wires the stage pointer handlers (select/
+move/rotate/size via overlayBounds+overlayHitTest), draws the dashed
+frame + rotation arm + size square in the preview loop, syncs the
+panel (highlight, scroll, drag-end re-render), and adds Escape/
+Delete. state.ts gains selectedOverlay; preview.ts paints handles
+after the overlay pass; page.ts wires + exposes selectedOverlay/
+overlayHandles in the __qordEditor hook. Gate editor-handles (real
+headless Chrome, CDP): 12 checks green — including rotation 45° and
+size 24→48 via dispatched pointer events on the module-computed
+handle points — with step screenshots (2-selected, 5-sized) reviewed:
+frame/arm/knob track the text at any rotation.
+
+Warts caught by the visual pass: panel number fields went stale after
+canvas drags (fixed: re-render on the selection event); gate initially
+mirrored the handle math and diverged (fixed: the hook returns the
+module's own points — single source of truth). TRAP: build:editor
+writes public/editor.js, but the SERVED page only updates after a
+vite build (dist) + webdist copy — stale dist cost three gate runs.
+
+Files: tools/editor/{overlay-handles,overlays,preview,page,state}.ts;
+apps/web/public/editor.js; tools/gate/editor_handles.{ts,cjs}+script.
+
+Why: direct canvas manipulation was the headline editor follow-up;
+the gate pins the interactions as regressions.
