@@ -30,6 +30,7 @@ import { renderTimeline, setZoom, splitSelected, deleteSelected, syncToolButtons
 import { startFrameLoop } from './preview';
 import { runExport } from './export';
 import { wireOverlayUI } from './overlays';
+import { wireOverlayHandles, selectedOverlayHandles } from './overlay-handles';
 import { wireMeters } from './meters';
 
 const $ = (id: string): HTMLElement => {
@@ -126,6 +127,7 @@ async function main(): Promise<void> {
   renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
   wireTransport();
   wireOverlayUI();
+  wireOverlayHandles();
   wireMeters();
   wireSave(edl, token, editId);
 
@@ -367,6 +369,8 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
   get clock() { return editor.clock; },
   get snapEnabled() { return editor.snapEnabled; },
   get selected() { return editor.selected; },
+  get selectedOverlay() { return editor.selectedOverlay; },
+  overlayHandles() { return selectedOverlayHandles(); },
   select(seg: EditDecisions['segments'][number] | null): void {
     editor.selected = seg;
     syncToolButtons(editor.clock);

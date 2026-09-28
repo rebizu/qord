@@ -7,6 +7,7 @@
 import { crossfadeAlpha, fadeAlpha, paintRects } from '@qord/editor';
 import { editor } from './state';
 import { drawOverlays } from './overlays';
+import { drawOverlayHandles } from './overlay-handles';
 import { drawMeters } from './meters';
 
 const $ = (id: string): HTMLElement => {
@@ -32,6 +33,7 @@ export function startFrameLoop(): void {
         }
       }
       drawOverlays(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
+      drawOverlayHandles(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
       drawMeters(us);
       $('pos').textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
       const playhead = document.getElementById('playhead');

@@ -10,7 +10,8 @@
     "sessions": "esbuild sessions_live.ts --bundle --platform=node --format=cjs --outfile=sessions_live.cjs --log-level=warning && node sessions_live.cjs",
     "mixed-decode": "esbuild mixed_decode.ts --bundle --platform=node --format=cjs --outfile=mixed_decode.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts --alias:@qord/qov=../../packages/qov/src/index.ts --alias:@qord/editor=../../packages/editor/src/index.ts && node mixed_decode.cjs",
     "mixed-record": "esbuild mixed_record.ts --bundle --platform=node --format=cjs --outfile=mixed_record.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts --alias:@qord/qov=../../packages/qov/src/index.ts --alias:@qord/editor=../../packages/editor/src/index.ts && node mixed_record.cjs",
-    "mixed-browser": "esbuild mixed_browser.ts --bundle --platform=node --format=cjs --outfile=mixed_browser.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts --alias:@qord/qov=../../packages/qov/src/index.ts --alias:@qord/editor=../../packages/editor/src/index.ts && node mixed_browser.cjs"
+    "mixed-browser": "esbuild mixed_browser.ts --bundle --platform=node --format=cjs --outfile=mixed_browser.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts --alias:@qord/qov=../../packages/qov/src/index.ts --alias:@qord/editor=../../packages/editor/src/index.ts && node mixed_browser.cjs",
+    "editor-handles": "esbuild editor_handles.ts --bundle --platform=node --format=cjs --outfile=editor_handles.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node editor_handles.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",

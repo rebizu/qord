@@ -14,8 +14,9 @@ const $ = (id: string): HTMLElement => {
 };
 
 /** Browser text measurer over the shared draw context — the injected
- * measurer @qord/editor's geometry math takes. */
-const measureText: TextMeasurer = (line, fontPx, fontFamily) => {
+ * measurer @qord/editor's geometry math takes (the handles module and
+ * hit-testing share it). */
+export const measureText: TextMeasurer = (line, fontPx, fontFamily) => {
   // A detached offscreen context is enough for measureText.
   const ctx = measureCtx ??= new OffscreenCanvas(0, 0).getContext('2d')!;
   ctx.font = `${fontPx}px ${fontFamily}`;
@@ -87,10 +88,38 @@ export function wireOverlayUI(): void {
     'flex-direction:column;gap:6px;max-width:640px;color:#e8e8e8;' +
     "font-family:inherit;font-size:13px;";
   document.body.appendChild(panel);
+  // Row styling (rows are built dynamically; a one-time style node keeps
+  // the shell untouched).
+  if (!document.getElementById('overlay-panel-style')) {
+    const style = document.createElement('style');
+    style.id = 'overlay-panel-style';
+    style.textContent =
+      '.overlay-row{display:flex;gap:6px;align-items:center;padding:3px 6px;border-radius:6px;cursor:pointer;}'
+      + '.overlay-row.selected{background:#1c2a3f;outline:1px solid #4da3ff;}'
+      + '.overlay-row input[type=text]{flex:1;}';
+    document.head.appendChild(style);
+  }
   btn.onclick = () => {
     panel.hidden = !panel.hidden;
     renderPanel();
   };
+  // Canvas selection (overlay-handles) highlights + scrolls to the row;
+  // a drag END re-renders so the number fields show the new values.
+  window.addEventListener('editor-overlay-selected', () => {
+    if (!panel.hidden) renderPanel();
+    syncPanelSelection();
+  });
+}
+
+/** Toggles the selected class on existing rows (cheap, no rebuild). */
+function syncPanelSelection(): void {
+  const overlays = editor.edl?.overlays ?? [];
+  for (const row of document.querySelectorAll<HTMLElement>('#overlay-panel .overlay-row')) {
+    const at = Number(row.dataset.overlayIndex);
+    const selected = at >= 0 && overlays[at] !== undefined && overlays[at] === editor.selectedOverlay;
+    row.classList.toggle('selected', selected);
+    if (selected) row.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function defaultOverlay(): { text: string; startUs: number; endUs: number } {
@@ -119,6 +148,13 @@ function renderPanel(): void {
   overlays.forEach((ov, i) => {
     const row = document.createElement('div');
     row.className = 'overlay-row';
+    row.dataset.overlayIndex = String(i);
+    // Row click selects on canvas too (symmetric with canvas → panel).
+    row.onclick = (ev) => {
+      if ((ev.target as HTMLElement).tagName === 'INPUT' || (ev.target as HTMLElement).tagName === 'BUTTON' || (ev.target as HTMLElement).tagName === 'SELECT') return;
+      editor.selectedOverlay = ov;
+      window.dispatchEvent(new CustomEvent('editor-overlay-selected'));
+    };
     const label = document.createElement('input');
     label.type = 'text';
     label.value = ov.text;
@@ -132,6 +168,7 @@ function renderPanel(): void {
     remove.title = 'remove overlay';
     remove.onclick = () => {
       editor.edl?.overlays?.splice(i, 1);
+      if (editor.selectedOverlay === ov) editor.selectedOverlay = null;
       editor.commit();
       renderPanel();
     };

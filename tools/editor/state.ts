@@ -12,6 +12,7 @@ import {
   type EditPlaybackDirector,
   type EditSegment,
   type HistoryStack,
+  type TextOverlay,
 } from '@qord/editor';
 import type { CatalogSource } from './sources';
 
@@ -27,6 +28,9 @@ export interface EditorState {
   /** The 33 ms frame loop handle (timer-driven, never rAF). */
   pump: ReturnType<typeof setInterval> | null;
   selected: EditSegment | null;
+  /** The selected text overlay (editor-followups_20260928): canvas
+   * handles + the panel highlight follow it. */
+  selectedOverlay: TextOverlay | null;
   snapEnabled: boolean;
   history: HistoryStack | null;
   tracksInner: HTMLElement | null;
@@ -46,6 +50,7 @@ export const editor: EditorState = {
   audioCtx: null,
   pump: null,
   selected: null,
+  selectedOverlay: null,
   snapEnabled: true,
   history: null,
   tracksInner: null,

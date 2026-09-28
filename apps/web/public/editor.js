@@ -1054,6 +1054,22 @@
       lines: laid
     };
   }
+  function overlayHitTest(overlays, px, py, width, height, us, measure) {
+    const PAD = 4;
+    for (let i = overlays.length - 1; i >= 0; i--) {
+      const b = overlayBounds(overlays[i], width, height, us, measure);
+      if (b === null) continue;
+      const dx = px - b.anchorX;
+      const dy = py - b.anchorY;
+      const rad = -b.rotation * Math.PI / 180;
+      const u = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const v = dx * Math.sin(rad) + dy * Math.cos(rad);
+      if (u >= b.left - b.anchorX - PAD && u <= b.left - b.anchorX + b.width + PAD && v >= b.top - b.anchorY - PAD && v <= b.top - b.anchorY + b.height + PAD) {
+        return overlays[i];
+      }
+    }
+    return null;
+  }
   function truncateLabel(label, maxChars) {
     if (label.length <= maxChars) return label;
     if (maxChars <= 1) return "\u2026";
@@ -1067,11 +1083,11 @@
     if (buckets <= 0 || toSample <= fromSample) return { min, max };
     const span = toSample - fromSample;
     for (let b = 0; b < buckets; b++) {
-      const start = fromSample + Math.floor(b * span / buckets);
+      const start2 = fromSample + Math.floor(b * span / buckets);
       const end = fromSample + Math.floor((b + 1) * span / buckets);
       let lo = Infinity;
       let hi = -Infinity;
-      for (let i = start; i < end; i++) {
+      for (let i = start2; i < end; i++) {
         const v = samples[i];
         if (v < lo) lo = v;
         if (v > hi) hi = v;
@@ -1082,15 +1098,15 @@
     return { min, max };
   }
   function rmsWindow(samples, fromSample, toSample) {
-    const start = Math.max(0, fromSample);
+    const start2 = Math.max(0, fromSample);
     const end = Math.min(samples.length, toSample);
-    if (end <= start) return 0;
+    if (end <= start2) return 0;
     let sum = 0;
-    for (let i = start; i < end; i++) {
+    for (let i = start2; i < end; i++) {
       const v = samples[i];
       sum += v * v;
     }
-    return Math.sqrt(sum / (end - start));
+    return Math.sqrt(sum / (end - start2));
   }
 
   // packages/editor/src/classify.ts
@@ -1252,6 +1268,7 @@
     audioCtx: null,
     pump: null,
     selected: null,
+    selectedOverlay: null,
     snapEnabled: true,
     history: null,
     tracksInner: null,
@@ -2910,11 +2927,11 @@
       let outPos = 0;
       let offset = 0;
       const scan = (buf, len) => {
-        const start = Math.max(pos, offset);
+        const start2 = Math.max(pos, offset);
         const end = offset + len;
-        if (end > start) {
-          out.set(buf.subarray(start - offset, end - offset), outPos);
-          outPos += end - start;
+        if (end > start2) {
+          out.set(buf.subarray(start2 - offset, end - offset), outPos);
+          outPos += end - start2;
         }
         offset = end;
       };
@@ -3172,7 +3189,7 @@
       };
     }
     writeSync(frameNumber, timestamp) {
-      const start = this.buffer.getSize();
+      const start2 = this.buffer.getSize();
       this.writeU8(QOV_CHUNK_SYNC);
       this.writeU8(0);
       this.writeU32(8);
@@ -3182,7 +3199,7 @@
       this.writeU8(86);
       this.writeU8(83);
       this.writeU32(frameNumber);
-      this.emitChunk(start);
+      this.emitChunk(start2);
     }
     // Streaming hook: complete QOV chunk bytes as they are written to the
     // main buffer (sync markers and frame-buffer-path chunks — i.e. all video
@@ -3197,9 +3214,9 @@
       const size = this.header.version === QOV_VERSION_LOSSY ? 32 : 24;
       return this.buffer.copyHead(size);
     }
-    emitChunk(start) {
+    emitChunk(start2) {
       if (!this.onChunk) return;
-      const bytes = this.buffer.sliceFrom(start);
+      const bytes = this.buffer.sliceFrom(start2);
       this.onChunk(bytes, bytes[0]);
     }
     writeEndMarker() {
@@ -4123,7 +4140,7 @@
     // Alternate-codec passthrough (spec §5.3): payload is one Opus packet.
     // No QOA state involved; usable even when the header has no audio.
     encodeAudioOpus(packet, timestamp) {
-      const start = this.buffer.getSize();
+      const start2 = this.buffer.getSize();
       this.buffer.writeByte(QOV_CHUNK_AUDIO);
       this.buffer.writeByte(QOV_CHUNK_AUDIO_FLAG_OPUS);
       this.buffer.writeU32(packet.length);
@@ -4131,7 +4148,7 @@
       for (let i = 0; i < packet.length; i++) {
         this.buffer.writeByte(packet[i]);
       }
-      this.emitChunk(start);
+      this.emitChunk(start2);
     }
     encodeAudio(samples, timestamp) {
       if (!this.qoaEncoder) {
@@ -5476,7 +5493,7 @@
     block.onpointerdown = (ev) => {
       ev.preventDefault();
       const handle = ev.target;
-      const mode = handle.classList.contains("left") ? "left" : handle.classList.contains("right") ? "right" : "move";
+      const mode2 = handle.classList.contains("left") ? "left" : handle.classList.contains("right") ? "right" : "move";
       const startX = ev.clientX;
       const before = { startUs: seg.startUs, fromUs: seg.fromUs, toUs: seg.toUs };
       const pxPerUs = (editor.tracksInner?.clientWidth ?? timeline.clientWidth) / duration;
@@ -5485,9 +5502,9 @@
       const sourceDur = () => durationsOf(editor.catalog ?? [])[seg.source.kind === "recording" ? `recording:${seg.source.id}` : `clip:${seg.source.shareId}`];
       const move = (e) => {
         const deltaUs = Math.round((e.clientX - startX) / pxPerUs);
-        if (mode === "move") {
+        if (mode2 === "move") {
           seg.startUs = Math.max(0, magnet(before.startUs + deltaUs, targets, thresholdUs));
-        } else if (mode === "left") {
+        } else if (mode2 === "left") {
           const next = Math.max(0, magnet(before.fromUs + deltaUs, targets, thresholdUs));
           seg.startUs = Math.max(0, before.startUs + (next - before.fromUs));
           seg.fromUs = Math.min(next, seg.toUs - 1);
@@ -5596,10 +5613,29 @@
     panel.hidden = true;
     panel.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:20;background:#16181d;border:1px solid #2a2e37;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;max-width:640px;color:#e8e8e8;font-family:inherit;font-size:13px;";
     document.body.appendChild(panel);
+    if (!document.getElementById("overlay-panel-style")) {
+      const style = document.createElement("style");
+      style.id = "overlay-panel-style";
+      style.textContent = ".overlay-row{display:flex;gap:6px;align-items:center;padding:3px 6px;border-radius:6px;cursor:pointer;}.overlay-row.selected{background:#1c2a3f;outline:1px solid #4da3ff;}.overlay-row input[type=text]{flex:1;}";
+      document.head.appendChild(style);
+    }
     btn.onclick = () => {
       panel.hidden = !panel.hidden;
       renderPanel();
     };
+    window.addEventListener("editor-overlay-selected", () => {
+      if (!panel.hidden) renderPanel();
+      syncPanelSelection();
+    });
+  }
+  function syncPanelSelection() {
+    const overlays = editor.edl?.overlays ?? [];
+    for (const row of document.querySelectorAll("#overlay-panel .overlay-row")) {
+      const at = Number(row.dataset.overlayIndex);
+      const selected = at >= 0 && overlays[at] !== void 0 && overlays[at] === editor.selectedOverlay;
+      row.classList.toggle("selected", selected);
+      if (selected) row.scrollIntoView({ block: "nearest" });
+    }
   }
   function defaultOverlay() {
     const startUs = Math.round(editor.clock?.position ?? 0);
@@ -5624,6 +5660,12 @@
     overlays.forEach((ov, i) => {
       const row = document.createElement("div");
       row.className = "overlay-row";
+      row.dataset.overlayIndex = String(i);
+      row.onclick = (ev) => {
+        if (ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" || ev.target.tagName === "SELECT") return;
+        editor.selectedOverlay = ov;
+        window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
+      };
       const label = document.createElement("input");
       label.type = "text";
       label.value = ov.text;
@@ -5637,6 +5679,7 @@
       remove.title = "remove overlay";
       remove.onclick = () => {
         editor.edl?.overlays?.splice(i, 1);
+        if (editor.selectedOverlay === ov) editor.selectedOverlay = null;
         editor.commit();
         renderPanel();
       };
@@ -5713,6 +5756,191 @@
     return "#ffffff";
   }
 
+  // tools/editor/overlay-handles.ts
+  var $3 = (id) => {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`missing #${id}`);
+    return el;
+  };
+  var HANDLE_GRAB_PX = 10;
+  var ROTATE_ARM_PX = 26;
+  var mode = null;
+  var start = { px: 0, py: 0, x: 0, y: 0, rotation: 0, fontPx: 0, dist: 1 };
+  function canvasPoint(ev, canvas) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - rect.left) / rect.width * canvas.width,
+      y: (ev.clientY - rect.top) / rect.height * canvas.height
+    };
+  }
+  function handlePoints(b) {
+    const rad = b.rotation * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const local = (u, v) => ({
+      x: b.anchorX + u * cos - v * sin,
+      y: b.anchorY + u * sin + v * cos
+    });
+    return {
+      rotate: local(b.left - b.anchorX + b.width + ROTATE_ARM_PX, 0),
+      size: local(b.left - b.anchorX + b.width, b.top - b.anchorY + b.height)
+    };
+  }
+  function selectedOverlayHandles() {
+    const sel = editor.selectedOverlay;
+    if (!sel || !editor.ctx) return null;
+    const b = overlayBounds(sel, editor.ctx.canvas.width, editor.ctx.canvas.height, currentUs(), measureText);
+    return b ? handlePoints(b) : null;
+  }
+  function deselectOverlay() {
+    editor.selectedOverlay = null;
+    window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
+  }
+  function selectOverlay(ov) {
+    editor.selectedOverlay = ov;
+    window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
+  }
+  function wireOverlayHandles() {
+    const canvas = $3("stage");
+    if (canvas.__overlayHandles) return;
+    canvas.__overlayHandles = true;
+    canvas.addEventListener("pointerdown", (ev) => {
+      if (!editor.edl) return;
+      const pt = canvasPoint(ev, canvas);
+      const sel = editor.selectedOverlay;
+      if (sel) {
+        const b = overlayBounds(sel, canvas.width, canvas.height, currentUs(), measureText);
+        if (b) {
+          const { rotate, size } = handlePoints(b);
+          const near = (p) => Math.hypot(pt.x - p.x, pt.y - p.y) <= HANDLE_GRAB_PX;
+          if (near(rotate) || near(size)) {
+            mode = near(rotate) ? "rotate" : "size";
+            start = {
+              px: pt.x,
+              py: pt.y,
+              x: sel.x ?? 0.5,
+              y: sel.y ?? 0.9,
+              rotation: sel.rotation ?? 0,
+              fontPx: sel.fontSize ?? 24,
+              dist: Math.max(1, Math.hypot(pt.x - b.anchorX, pt.y - b.anchorY))
+            };
+            try {
+              canvas.setPointerCapture(ev.pointerId);
+            } catch {
+            }
+            ev.preventDefault();
+            return;
+          }
+        }
+      }
+      const hit = overlayHitTest(editor.edl.overlays ?? [], pt.x, pt.y, canvas.width, canvas.height, currentUs(), measureText);
+      if (hit) {
+        selectOverlay(hit);
+        mode = "move";
+        start = {
+          px: pt.x,
+          py: pt.y,
+          x: hit.x ?? 0.5,
+          y: hit.y ?? 0.9,
+          rotation: hit.rotation ?? 0,
+          fontPx: hit.fontSize ?? 24,
+          dist: 1
+        };
+        try {
+          canvas.setPointerCapture(ev.pointerId);
+        } catch {
+        }
+        ev.preventDefault();
+      } else if (editor.selectedOverlay) {
+        deselectOverlay();
+      }
+    });
+    canvas.addEventListener("pointermove", (ev) => {
+      if (mode === null) return;
+      const sel = editor.selectedOverlay;
+      if (!sel) return;
+      const pt = canvasPoint(ev, canvas);
+      if (mode === "move") {
+        sel.x = clamp013(start.x + (pt.x - start.px) / canvas.width);
+        sel.y = clamp013(start.y + (pt.y - start.py) / canvas.height);
+      } else if (mode === "rotate") {
+        const b = overlayBounds(sel, canvas.width, canvas.height, currentUs(), measureText);
+        if (!b) return;
+        const angleNow = Math.atan2(pt.y - b.anchorY, pt.x - b.anchorX);
+        const angleStart = Math.atan2(start.py - b.anchorY, start.px - b.anchorX);
+        sel.rotation = start.rotation + (angleNow - angleStart) * 180 / Math.PI;
+      } else if (mode === "size") {
+        const b = overlayBounds(sel, canvas.width, canvas.height, currentUs(), measureText);
+        if (!b) return;
+        const dist = Math.hypot(pt.x - b.anchorX, pt.y - b.anchorY);
+        const scale = canvas.height / 360;
+        sel.fontSize = Math.max(4, start.fontPx * dist / start.dist / scale);
+      }
+      ev.preventDefault();
+    });
+    const endDrag = () => {
+      if (mode !== null) {
+        mode = null;
+        commitHistory();
+        window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
+      }
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    window.addEventListener("keydown", (ev) => {
+      const t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (ev.key === "Escape" && editor.selectedOverlay) {
+        deselectOverlay();
+      } else if ((ev.key === "Delete" || ev.key === "Backspace") && editor.selectedOverlay && !editor.selected) {
+        const overlays = editor.edl?.overlays;
+        if (!overlays) return;
+        const at = overlays.indexOf(editor.selectedOverlay);
+        if (at >= 0) {
+          overlays.splice(at, 1);
+          deselectOverlay();
+          editor.rebuild(true);
+          commitHistory();
+        }
+        ev.preventDefault();
+      }
+    });
+  }
+  function drawOverlayHandles(ctx, width, height, us) {
+    const sel = editor.selectedOverlay;
+    if (!sel) return;
+    const b = overlayBounds(sel, width, height, us, measureText);
+    if (b === null) return;
+    const { rotate, size } = handlePoints(b);
+    ctx.save();
+    ctx.translate(b.anchorX, b.anchorY);
+    ctx.rotate(b.rotation * Math.PI / 180);
+    ctx.strokeStyle = "#4da3ff";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(b.left - b.anchorX, b.top - b.anchorY, b.width, b.height);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(b.left - b.anchorX + b.width, 0);
+    ctx.lineTo(rotate.x - b.anchorX, rotate.y - b.anchorY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rotate.x - b.anchorX, rotate.y - b.anchorY, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#4da3ff";
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#4da3ff";
+    ctx.fillRect(size.x - b.anchorX - 4, size.y - b.anchorY - 4, 8, 8);
+    ctx.strokeRect(size.x - b.anchorX - 4, size.y - b.anchorY - 4, 8, 8);
+    ctx.restore();
+  }
+  function currentUs() {
+    return editor.clock ? editor.clock.position : 0;
+  }
+  function clamp013(n) {
+    return Math.max(0, Math.min(1, n));
+  }
+
   // tools/editor/meters.ts
   var meterCanvas = null;
   function wireMeters() {
@@ -5763,7 +5991,7 @@
   }
 
   // tools/editor/preview.ts
-  var $3 = (id) => {
+  var $4 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
@@ -5782,8 +6010,9 @@
           }
         }
         drawOverlays(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
+        drawOverlayHandles(editor.ctx, editor.ctx.canvas.width, editor.ctx.canvas.height, us);
         drawMeters(us);
-        $3("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
+        $4("pos").textContent = `${(us / 1e6).toFixed(1)} / ${(editor.clock.duration / 1e6).toFixed(1)} s`;
         const playhead = document.getElementById("playhead");
         if (playhead) {
           playhead.style.left = `${us / Math.max(1, editor.clock.duration) * 100}%`;
@@ -5800,13 +6029,13 @@
   }
 
   // tools/editor/export.ts
-  var $4 = (id) => {
+  var $5 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
   function status(text) {
-    $4("status").textContent = text;
+    $5("status").textContent = text;
   }
   function editIdVal() {
     return Number(window.location.pathname.split("/")[2]);
@@ -5948,13 +6177,13 @@
   }
 
   // tools/editor/page.ts
-  var $5 = (id) => {
+  var $6 = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
   function status2(text) {
-    $5("status").textContent = text;
+    $6("status").textContent = text;
   }
   function undo() {
     if (!editor.history || !editor.edl) return;
@@ -5982,7 +6211,7 @@
     if (!response.ok) throw new Error(`edit load failed: HTTP ${response.status}`);
     const edit = await response.json();
     const edl = JSON.parse(edit.edl);
-    $5("edit-title").textContent = `${edit.title} \xB7 ${edit.room}`;
+    $6("edit-title").textContent = `${edit.title} \xB7 ${edit.room}`;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const connection = new SfuConnection({ url: `${proto}://${location.host}/ws`, room: edit.room, name: "", token });
     await connection.connect();
@@ -6010,7 +6239,7 @@
     };
     clampToProbed();
     const clock = new EditPlaybackClock(edl);
-    const stage = $5("stage");
+    const stage = $6("stage");
     const ctx = stage.getContext("2d");
     const audioCtx = new AudioContext({ sampleRate: 48e3 });
     const audioBus = audioCtx.createGain();
@@ -6027,6 +6256,7 @@
     renderTimeline(edl, catalog, clock, director, ctx, audioCtx);
     wireTransport();
     wireOverlayUI();
+    wireOverlayHandles();
     wireMeters();
     wireSave(edl, token, editId);
     status2("probing sources\u2026");
@@ -6070,7 +6300,7 @@
     status2(catalog.length === 0 ? "no completed sources in this room yet" : "ready");
   }
   function renderSources(catalog) {
-    const list = $5("source-list");
+    const list = $6("source-list");
     list.textContent = "";
     if (catalog.length === 0) {
       const li = document.createElement("li");
@@ -6138,23 +6368,23 @@
       selDur.style.cssText = "margin-left:10px;color:#8a93a3;";
       dockDur.after(selDur);
     }
-    $5("btn-play").onclick = () => {
+    $6("btn-play").onclick = () => {
       void editor.audioCtx?.resume();
       editor.clock?.play();
     };
-    $5("btn-stop").onclick = () => {
+    $6("btn-stop").onclick = () => {
       editor.clock?.pause();
       editor.clock?.seek(editor.clock.position);
     };
-    $5("btn-split").onclick = () => splitSelected();
-    $5("btn-delete").onclick = () => deleteSelected();
-    const snapBtn = $5("btn-snap");
+    $6("btn-split").onclick = () => splitSelected();
+    $6("btn-delete").onclick = () => deleteSelected();
+    const snapBtn = $6("btn-snap");
     snapBtn.onclick = () => {
       editor.snapEnabled = !editor.snapEnabled;
       snapBtn.classList.toggle("active", editor.snapEnabled);
     };
     syncToolButtons(editor.clock);
-    const timelineEl = $5("timeline");
+    const timelineEl = $6("timeline");
     const scrubTo = (ev) => {
       if (!editor.clock || !editor.tracksInner) return;
       const rect = editor.tracksInner.getBoundingClientRect();
@@ -6263,16 +6493,16 @@
       editor.selected.transition = us > 0 ? { kind: "crossfade", us } : void 0;
     });
     const inspectorTick = setInterval(populate, 250);
-    $5("btn-undo").onclick = () => undo();
-    $5("btn-redo").onclick = () => redo();
-    $5("btn-zoom-in").onclick = () => setZoom(editor.zoomIndex + 1);
-    $5("btn-zoom-out").onclick = () => setZoom(editor.zoomIndex - 1);
-    $5("btn-zoom-fit").onclick = () => setZoom(0);
+    $6("btn-undo").onclick = () => undo();
+    $6("btn-redo").onclick = () => redo();
+    $6("btn-zoom-in").onclick = () => setZoom(editor.zoomIndex + 1);
+    $6("btn-zoom-out").onclick = () => setZoom(editor.zoomIndex - 1);
+    $6("btn-zoom-fit").onclick = () => setZoom(0);
     syncHistoryButtons();
-    $5("btn-export").onclick = () => void runExport();
+    $6("btn-export").onclick = () => void runExport();
   }
   function wireSave(edl, token, editId) {
-    $5("btn-save").onclick = async () => {
+    $6("btn-save").onclick = async () => {
       status2("saving\u2026");
       try {
         const res = await fetch(`/edits/${editId}?token=${encodeURIComponent(token)}`, {
@@ -6298,6 +6528,12 @@
     },
     get selected() {
       return editor.selected;
+    },
+    get selectedOverlay() {
+      return editor.selectedOverlay;
+    },
+    overlayHandles() {
+      return selectedOverlayHandles();
     },
     select(seg) {
       editor.selected = seg;
