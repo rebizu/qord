@@ -1,0 +1,23 @@
+Task: Full battery + Docs (phase 5, both tasks)
+
+Commits ea72a6e (docs); battery run live.
+
+Battery (all green): pnpm -r build (0 errors); every package test suite
+(editor incl. classify, protocol incl. CONNECTION multi-token, voice,
+bot-media, bot incl. mixed, clip-player incl. mixed audio, selftest,
+qov);
+
+ npm run selftest (SELF-TEST GREEN); dotnet test server/Qord.slnx
+231/231. Golden diff across the track: EMPTY (tools/golden/ +
+docs/PROTOCOL.md untouched); server/ diff = only the new recorder proof
+test — /edits + recorder surfaces unchanged (spec AC6).
+
+Docs: README self-hosting section (mixed recordings + bot --mixed +
+survival topology); tools/bots/README.md (--mixed usage + rationale);
+tools/editor/sources.ts (content-classified probe doc); AGENTS.md
+mixed-recordings notes (honest-CONFIG rule, per-packet mediaType,
+session-first multi-token voice AUTH, performance.now timestamps, gate
+commands).
+
+Why: closes the track — battery proves no regression anywhere; docs pin
+the honest-CONFIG rule and the gates for the next agent.
