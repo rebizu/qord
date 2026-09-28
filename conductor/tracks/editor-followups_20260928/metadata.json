@@ -1,0 +1,8 @@
+{
+  "id": "editor-followups_20260928",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-09-28",
+  "depends_on": ["editor-polish_20260925"],
+  "description": "Editor interactions: canvas overlay handles (drag/select/rotate/size), explicit multi-line overlay text, filmstrip styling"
+}
