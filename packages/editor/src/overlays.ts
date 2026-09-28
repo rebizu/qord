@@ -110,6 +110,20 @@ export interface OverlayLayout {
 
 const REF_HEIGHT = 360;
 
+/** Line stacking: line height = fontPx × this (multi-line overlays). */
+export const OVERLAY_LINE_HEIGHT = 1.2;
+
+/** Injected text width measurer (px). The browser passes a
+ * ctx.measureText-backed closure; node tests pass a stub — the geometry
+ * core never touches a canvas. */
+export type TextMeasurer = (line: string, fontPx: number, fontFamily: string) => number;
+
+/** Splits overlay text into drawn lines (explicit `\n`). Empty segments
+ * are legal — they render as blank lines and count toward the height. */
+export function overlayLines(text: string): string[] {
+  return text.split('\n');
+}
+
 /** Resolves an overlay to concrete output pixels at time `us`, or null when
  * it is not active. Shared by preview AND export — one draw path. */
 export function overlayLayout(
@@ -130,6 +144,95 @@ export function overlayLayout(
     rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
     fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily,
   };
+}
+
+/** Axis-aligned bounds of an overlay's drawn text, in UNROTATED text space
+ * (the rect rotates with `rotation` around the anchor — consumers inverse-
+ * rotate points or rotate the rect for display). Horizontal: align-aware
+ * (left starts at the anchor, right ends at it). Vertical: the line block
+ * is centered on the anchor — a single line's glyph middle lands exactly on
+ * the anchor, matching the historic draw. */
+export interface OverlayBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Anchor in output px + rotation, for handle drawing/consumers. */
+  anchorX: number;
+  anchorY: number;
+  rotation: number;
+  /** Per-line layout (text, y offset of the line's vertical center from
+   * the block top, px width) — the draw path and handles share it. */
+  lines: Array<{ text: string; centerY: number; width: number }>;
+}
+
+export function overlayBounds(
+  overlay: TextOverlay,
+  width: number,
+  height: number,
+  us: number,
+  measure: TextMeasurer,
+): OverlayBounds | null {
+  const lay = overlayLayout(overlay, width, height, us);
+  if (lay === null) return null;
+  const lines = overlayLines(lay.text);
+  const lineHeightPx = lay.fontPx * OVERLAY_LINE_HEIGHT;
+  const blockHeight = lines.length * lineHeightPx;
+  // Line i's vertical center sits at (i + 0.5) × lineHeight from the block
+  // top (index-based — duplicate lines must not collapse).
+  const laid = lines.map((text, i) => ({
+    text,
+    centerY: (i + 0.5) * lineHeightPx,
+    width: measure(text, lay.fontPx, lay.fontFamily),
+  }));
+  const blockWidth = laid.reduce((max, l) => Math.max(max, l.width), 0);
+  const left = lay.align === 'left' ? lay.x
+    : lay.align === 'right' ? lay.x - blockWidth
+    : lay.x - blockWidth / 2;
+  return {
+    left,
+    top: lay.y - blockHeight / 2,
+    width: blockWidth,
+    height: blockHeight,
+    anchorX: lay.x,
+    anchorY: lay.y,
+    rotation: lay.rotation,
+    lines: laid,
+  };
+}
+
+/** The TOPMOST (latest in EDL array order) active overlay whose rotated
+ * text rect contains the point, or null. Carries a small click padding so
+ * thin text is grabbable. */
+export function overlayHitTest(
+  overlays: TextOverlay[],
+  px: number,
+  py: number,
+  width: number,
+  height: number,
+  us: number,
+  measure: TextMeasurer,
+): TextOverlay | null {
+  const PAD = 4;
+  for (let i = overlays.length - 1; i >= 0; i--) {
+    const b = overlayBounds(overlays[i]!, width, height, us, measure);
+    if (b === null) continue;
+    // Canvas point → text-local coords: inverse-rotate the anchor-relative
+    // offset (ctx.rotate(θ) with y-down maps local (u,v) → (u·cosθ − v·sinθ,
+    // u·sinθ + v·cosθ); its inverse is the transpose).
+    const dx = px - b.anchorX;
+    const dy = py - b.anchorY;
+    const rad = (-b.rotation * Math.PI) / 180;
+    const u = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const v = dx * Math.sin(rad) + dy * Math.cos(rad);
+    if (
+      u >= b.left - b.anchorX - PAD && u <= b.left - b.anchorX + b.width + PAD
+      && v >= b.top - b.anchorY - PAD && v <= b.top - b.anchorY + b.height + PAD
+    ) {
+      return overlays[i]!;
+    }
+  }
+  return null;
 }
 
 /** Truncates a label to `maxChars` with a trailing ellipsis when cut. */

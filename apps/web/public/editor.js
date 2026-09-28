@@ -1012,6 +1012,10 @@
     return (edl.overlays ?? []).filter((ov) => us >= ov.startUs && us < ov.endUs);
   }
   var REF_HEIGHT = 360;
+  var OVERLAY_LINE_HEIGHT = 1.2;
+  function overlayLines(text) {
+    return text.split("\n");
+  }
   function overlayLayout(overlay, width, height, us) {
     if (us < overlay.startUs || us >= overlay.endUs) return null;
     const scale = height / REF_HEIGHT;
@@ -1024,6 +1028,30 @@
       align: overlay.align ?? OVERLAY_DEFAULTS.align,
       rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
       fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
+    };
+  }
+  function overlayBounds(overlay, width, height, us, measure) {
+    const lay = overlayLayout(overlay, width, height, us);
+    if (lay === null) return null;
+    const lines = overlayLines(lay.text);
+    const lineHeightPx = lay.fontPx * OVERLAY_LINE_HEIGHT;
+    const blockHeight = lines.length * lineHeightPx;
+    const laid = lines.map((text, i) => ({
+      text,
+      centerY: (i + 0.5) * lineHeightPx,
+      width: measure(text, lay.fontPx, lay.fontFamily)
+    }));
+    const blockWidth = laid.reduce((max, l) => Math.max(max, l.width), 0);
+    const left = lay.align === "left" ? lay.x : lay.align === "right" ? lay.x - blockWidth : lay.x - blockWidth / 2;
+    return {
+      left,
+      top: lay.y - blockHeight / 2,
+      width: blockWidth,
+      height: blockHeight,
+      anchorX: lay.x,
+      anchorY: lay.y,
+      rotation: lay.rotation,
+      lines: laid
     };
   }
   function truncateLabel(label, maxChars) {
@@ -5524,23 +5552,34 @@
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
+  var measureText = (line, fontPx, fontFamily) => {
+    const ctx = measureCtx ??= new OffscreenCanvas(0, 0).getContext("2d");
+    ctx.font = `${fontPx}px ${fontFamily}`;
+    return ctx.measureText(line).width;
+  };
+  var measureCtx = null;
   function drawOverlays(ctx, width, height, us) {
     const overlays = editor.edl?.overlays ?? [];
     for (const ov of overlays) {
       const lay = overlayLayout(ov, width, height, us);
       if (lay === null) continue;
-      drawOne(ctx, lay);
+      const b = overlayBounds(ov, width, height, us, measureText);
+      if (b === null) continue;
+      drawOne(ctx, lay, b);
     }
   }
-  function drawOne(ctx, lay) {
+  function drawOne(ctx, lay, b) {
     ctx.save();
     ctx.translate(lay.x, lay.y);
     if (lay.rotation !== 0) ctx.rotate(lay.rotation * Math.PI / 180);
     ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
-    ctx.textAlign = lay.align;
     ctx.textBaseline = "middle";
     ctx.fillStyle = lay.color;
-    ctx.fillText(lay.text, 0, 0);
+    for (const line of b.lines) {
+      const x = lay.align === "left" ? 0 : lay.align === "right" ? -line.width : -line.width / 2;
+      ctx.textAlign = "left";
+      ctx.fillText(line.text, x, line.centerY - b.height / 2);
+    }
     ctx.restore();
   }
   function wireOverlayUI() {

@@ -4,7 +4,7 @@
  * drawOverlays → overlayLayout for identical output) plus the form UI to
  * add/edit/remove overlays.
  */
-import { overlayLayout, type OverlayLayout } from '@qord/editor';
+import { overlayBounds, overlayLayout, OVERLAY_LINE_HEIGHT, type TextMeasurer } from '@qord/editor';
 import { editor, commitHistory } from './state';
 
 const $ = (id: string): HTMLElement => {
@@ -13,8 +13,21 @@ const $ = (id: string): HTMLElement => {
   return el;
 };
 
+/** Browser text measurer over the shared draw context — the injected
+ * measurer @qord/editor's geometry math takes. */
+const measureText: TextMeasurer = (line, fontPx, fontFamily) => {
+  // A detached offscreen context is enough for measureText.
+  const ctx = measureCtx ??= new OffscreenCanvas(0, 0).getContext('2d')!;
+  ctx.font = `${fontPx}px ${fontFamily}`;
+  return ctx.measureText(line).width;
+};
+let measureCtx: OffscreenCanvasRenderingContext2D | null = null;
+
 /** Draws every active overlay at `us` over the composite. Shared by the
- * preview frame loop and the export renderer — one path, identical output. */
+ * preview frame loop and the export renderer — one path, identical output.
+ * Multi-line (editor-followups_20260928): lines stack at OVERLAY_LINE_HEIGHT
+ * around the anchor via overlayBounds' per-line layout — the same math the
+ * hit-test and handles consume. */
 export function drawOverlays(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   width: number,
@@ -25,19 +38,30 @@ export function drawOverlays(
   for (const ov of overlays) {
     const lay = overlayLayout(ov, width, height, us);
     if (lay === null) continue;
-    drawOne(ctx, lay);
+    const b = overlayBounds(ov, width, height, us, measureText);
+    if (b === null) continue;
+    drawOne(ctx, lay, b);
   }
 }
 
-function drawOne(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, lay: OverlayLayout): void {
+function drawOne(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  lay: NonNullable<ReturnType<typeof overlayLayout>>,
+  b: NonNullable<ReturnType<typeof overlayBounds>>,
+): void {
   ctx.save();
   ctx.translate(lay.x, lay.y);
   if (lay.rotation !== 0) ctx.rotate((lay.rotation * Math.PI) / 180);
   ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
-  ctx.textAlign = lay.align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = lay.color;
-  ctx.fillText(lay.text, 0, 0);
+  for (const line of b.lines) {
+    // Per-line align in TEXT space: x offset from the anchor to where this
+    // line's align edge sits (bounds are computed in the same space).
+    const x = lay.align === 'left' ? 0 : lay.align === 'right' ? -line.width : -line.width / 2;
+    ctx.textAlign = 'left';
+    ctx.fillText(line.text, x, line.centerY - b.height / 2);
+  }
   ctx.restore();
 }
 
