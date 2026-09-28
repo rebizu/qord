@@ -29,7 +29,6 @@ export class SegmentVideoPlayer implements SegmentPlayer {
   }
 
   seek(us: number): void {
-    this.mediaUs = us;
     void this.decodeTo(us);
   }
 

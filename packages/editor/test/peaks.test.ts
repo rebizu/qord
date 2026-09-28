@@ -41,7 +41,13 @@ function main(): number {
   const sparse = computePeaks(tiny, 0, 3, 6);
   check(sparse.min.length === 6, 'overspecified buckets still allocate');
   check(sparse.max[0] === 0 && sparse.min[0] === 0, 'empty buckets are zeroed');
-  check(sparse.max[1] === -0.9 && sparse.min[1] === -0.9, 'single-sample bucket has min === max');
+  // 3 samples across 6 buckets: bucket 1 holds 0.1, bucket 3 holds -0.9
+  // ([floor(3·3/6), floor(4·3/6)) = [1,2)), bucket 5 holds 0.3. Float32
+  // storage needs a tolerance against the double literals.
+  check(sparse.max[1] === sparse.min[1] && Math.abs(sparse.max[1]! - 0.1) < 1e-6,
+    'single-sample bucket has min === max (0.1)');
+  check(sparse.max[3] === sparse.min[3] && Math.abs(sparse.max[3]! + 0.9) < 1e-6,
+    'negative sample bucket has min === max (-0.9)');
 
   // --- silence: all zeros
   const silence = computePeaks(new Float32Array(8000), 0, 8000, 8);
