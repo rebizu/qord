@@ -1,35 +1,12 @@
-Task: Editor / SessionPlayer / clip player + watch stage (phase 4, all three tasks)
+Phase 4 Verification & Checkpoint — Mixed Audio+Video Recordings
 
-Commit d97ce02.
-
-Summary: consumers learned mixed files. SessionPlayer classifies by
-content (chunk types, header-lies rule) so a mixed track is canvas AND
-mixer; its audio plan decodes Opus (WebCodecs) alongside QOA.
-ClipPlayerController fires onAudio events as the playhead crosses
-indexed AUDIO chunks (file order, seek-skip, silent when paused — node
-tests); createClipAudioSink (node-safe) decodes QOA inline / Opus via
-WebCodecs into WebAudio; wired into /c page + chat ClipCard (reset on
-every non-playing state). WatchStage: same plan + fire logic with
-index-based cursors so rewinds replay; resets on pause/seek/drift/new
-recording. Editor mixed chip styling. VoiceSession switched to
-SfuConnection authTokens [ses_, roomToken] — session-first multi-token
-AUTH so the vc room-token grant lands on the account (standing
-membership for VOD gating + attributable publishes; Phase 3's
-post-connect attach had left no room_members row). SfuConnection gained
-the tolerated-refusal multi-token connect path (protocol tests green).
-
-Live gate additions (mixed-browser): clip cut over the mixed recording
-uploaded 201; /c canvas paints the mixed clip; editor catalog shows the
-mixed chip; add-source places BOTH segments (audio+video lanes — which
-proves the editor's opus pre-decode worked, the audio segment can only
-place when media.audio decoded). Lesson: browser recordings stamp
-performance.now() timestamps (not zero-based) — clips must cut from the
-first keyframe's own timestamp.
-
-Files: apps/web/src/lib/{SessionPlayer,WatchStage,ClipCard}.svelte,
-voice/voiceSession.ts; packages/clip-player/src/index.ts (+tests);
-packages/protocol/src/connection.ts; tools/clips-player/player.ts;
-tools/editor/page.ts + editor.html; built bundles.
-
-Why: the spec's acceptance is that every player surfaces picture AND
-sound from one mixed file — these are those surfaces.
+Scope: 5d571a9 (phase 3 checkpoint) → d97ce02. Automated: pnpm -r build
+0 errors; package tests green across editor, protocol (incl. CONNECTION
+TESTS for the multi-token connect), voice, bot-media, bot, clip-player
+(6 new mixed-audio checks). Live gate (mixed-browser Phase 4 section):
+mixed clip cut + uploaded (201); /c clip player paints the mixed clip;
+editor catalog shows the mixed chip; add-source places BOTH segments
+(audio+video) — proving the editor's opus audio pre-decode live.
+SessionPlayer content-classification is code-verified + shares the
+node-tested decode branches; its visual pass joins the owner checklist.
+User confirmed checkpoint 2026-09-28.
