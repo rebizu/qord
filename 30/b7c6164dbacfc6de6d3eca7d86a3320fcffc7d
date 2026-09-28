@@ -1,0 +1,5 @@
+Review Fixes (mixed-recordings_20260925): SessionPlayer per-chunk
+rate (Opus 48k vs header 16k — 3× slow playback), WatchStage
+timestamp-based audio scheduling (overlap garble), combined-stream
+release on tile drop (hard-disconnect leak), playMixed JSDoc mediaType
+convention. Reviewer-confirmed 2026-09-28.
