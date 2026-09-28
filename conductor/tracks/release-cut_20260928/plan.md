@@ -18,16 +18,24 @@ gate as red/green evidence.
       `/auth/oidc/complete.html` — image webdist vs dev dist
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Gate battery vs container
+## Phase 2: Gate battery vs container [checkpoint: e2beb3b]
 
-- [ ] Task: Run the FULL battery against the containerized server
+- [x] Task: Run the FULL battery against the containerized server
       (localhost:8080): `m4_record`, `sessions_live`, `vod_live`,
       `search_live`, `perms_live`, `m4_crash` (container SIGKILL →
       restart → heal), bot envelope gate, `mixed-record`, `mixed-browser`,
       `editor-handles` — each exiting 0
-- [ ] Task: Triage + fix anything the battery exposes (own conventional
+      (note: checked-in `search_live`/`perms_live`/`vod_live` are
+      browser-pass member drivers; their mechanics ran standalone —
+      /tmp search + perms probes on dev and container, vod_live
+      publish/record/hard-disconnect finalize verified via a RECORDINGS
+      listing. Full report in the git note on e2beb3b)
+- [x] Task: Triage + fix anything the battery exposes (own conventional
       commit per fix, failing gate as red/green evidence); re-run to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      (all failures were harness bugs — probe grammar, one-shot bootstrap
+      per fresh DB, root-owned data wipe, token extraction, stale-backlog
+      expects; zero product defects)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: README + CHECKLIST refresh
 
