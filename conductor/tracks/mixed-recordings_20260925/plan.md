@@ -52,7 +52,7 @@ checkpoints, git notes). All paths repo-relative.
       decoder; watch stage via the replay path) `d97ce02`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 5: Battery + docs
+## Phase 5: Battery + docs [checkpoint: ea72a6e]
 
 - [x] Task: Full battery: `pnpm -r build`, all package tests,
       `npm run selftest`, `dotnet test server/Qord.slnx`; golden diff
