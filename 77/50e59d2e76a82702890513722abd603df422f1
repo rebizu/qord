@@ -1,0 +1,23 @@
+v0.6.0 release-cut Phase 4 — final clean-state battery, all green [commit 7750e59]
+
+Repo suites: selftest GREEN, pnpm -r build GREEN, dotnet test 231/231.
+Image rebuilt at the release commit (34ab0c5 bytes — docs/gate commits
+after it don't enter the image; server/ + webdist unchanged since).
+
+Ten gates, each on its own fresh container DB, all green:
+m4_record · sessions_live · bot envelope gate · mixed-record ·
+mixed-browser · editor-handles · vod mechanics + CLIP PERSISTENCE
+(clip serve 200 → container recreate → 200 — validates the QORD_CLIPS
+fix on the final image) · search probe · perms probe · m4_crash.
+
+One real fix en route: editor-handles gate raced Chrome's provisional
+navigation — /json/list reports the requested URL before a document
+commits, so localStorage threw SecurityError 18 (failed 2/2; Phase 2
+had won the race by timing). Fixed 7750e59: poll for a committed
+document (20 s deadline) before touching storage. Bot gate rerun after
+a battery-script extraction bug (awk field vs grep) — the gate itself
+was green all along.
+
+v0.6.0 tagged on this commit (annotated). Owner debts unchanged:
+CHECKLIST fresh-eyes walkthrough incl. the new mixed-recording pass
+and listen test (16-18), 3-OS packaging, device visual passes.
