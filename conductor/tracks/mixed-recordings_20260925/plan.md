@@ -54,10 +54,10 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 5: Battery + docs
 
-- [ ] Task: Full battery: `pnpm -r build`, all package tests,
+- [x] Task: Full battery: `pnpm -r build`, all package tests,
       `npm run selftest`, `dotnet test server/Qord.slnx`; golden diff
-      empty; /edits + recorder surfaces unchanged
-- [ ] Task: Docs: README recordings section notes mixed files; editor
+      empty; /edits + recorder surfaces unchanged `ea72a6e`
+- [x] Task: Docs: README recordings section notes mixed files; editor
       sources doc; AGENTS.md notes the honest-CONFIG rule for combined
-      publishers
+      publishers `ea72a6e`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
