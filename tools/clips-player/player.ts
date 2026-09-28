@@ -11,7 +11,7 @@
  * /clips/* route shadows that path; see AGENTS.md):
  *   npm run build:clips-player
  */
-import { ClipPlayerController } from '@qord/clip-player';
+import { ClipPlayerController, createClipAudioSink } from '@qord/clip-player';
 
 async function main(): Promise<void> {
   const shareId = location.pathname.split('/').filter(Boolean).pop() ?? '';
@@ -28,8 +28,16 @@ async function main(): Promise<void> {
   };
   if (!shareId) return fail('no clip id in the URL');
 
+  // Mixed clips (mixed-recordings_20260925): the sink decodes + plays the
+  // AUDIO chunks as the controller's playhead crosses them; paused/seeked
+  // states drop everything scheduled.
+  const audioSink = createClipAudioSink();
   const controller = new ClipPlayerController({
     shareId,
+    onAudio: (event) => audioSink.handle(event),
+    onState: (state) => {
+      if (state !== 'playing') audioSink.reset();
+    },
     onFrame: (frame, header, index) => {
       if (canvas.width !== header.width) canvas.width = header.width;
       if (canvas.height !== header.height) canvas.height = header.height;

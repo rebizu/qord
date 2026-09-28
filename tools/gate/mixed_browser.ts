@@ -12,7 +12,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
-import { AuthFlow, webSocketFactory, type AuthStore } from '@qord/protocol';
+import { AuthFlow, clipByteRange, webSocketFactory, type AuthStore } from '@qord/protocol';
 import { checkMixedDecodes } from './mixed_decode';
 
 const WS_URL = process.env.QORD_WS ?? 'ws://127.0.0.1:8099/ws';
@@ -505,6 +505,68 @@ async function main(): Promise<number> {
     const stats2 = dec.getFileStats();
     check(classifyMedia((stats2?.chunks ?? []).map((c) => c.type)) === 'video',
       'survival recording classifies plain video (topology unchanged)');
+
+    // --- Phase 4 consumers (mixed-recordings_20260925)
+    // Cut a clip from the mixed recording and upload it (node side).
+    const durationUs = chunks.reduce((m, c) => Math.max(m, c.timestamp), 0);
+    // Browser recordings stamp with performance.now() — timestamps are NOT
+    // zero-based, so the cut starts at the first keyframe's own timestamp.
+    const firstKeyUs = chunks.find((c) => c.type === 1)?.timestamp ?? 0;
+    const clipRange = clipByteRange(
+      chunks.map((c) => ({ offset: c.offset, size: c.size, timestamp: c.timestamp, type: c.type })),
+      firstKeyUs,
+      durationUs,
+    );
+    check(clipRange !== null, 'clip range resolves over the mixed recording');
+    let clipShare = '';
+    if (clipRange) {
+      const clipBytes = new Uint8Array(clipRange.headerSize + clipRange.to - clipRange.from);
+      clipBytes.set(bytes.subarray(0, clipRange.headerSize), 0);
+      clipBytes.set(bytes.subarray(clipRange.from, clipRange.to), clipRange.headerSize);
+      const up = await fetch(
+        `${HTTP_BASE}/recordings/${recId}/clips?token=${owner.session}&duration_ms=${Math.round(durationUs / 1000)}`,
+        { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: clipBytes },
+      );
+      check(up.status === 201, `mixed clip uploaded (HTTP ${up.status})`);
+      clipShare = ((await up.json()) as { shareId?: string }).shareId ?? '';
+    }
+
+    // Create an edit over the mixed recording (owner, vc room member).
+    const editRes = await fetch(
+      `${HTTP_BASE}/edits?token=${owner.session}&room=${encodeURIComponent('vc:general')}&title=mixed%20gate`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lanes: { video: 1, audio: 1 }, segments: [] }),
+      },
+    );
+    check(editRes.status === 201, `edit created (HTTP ${editRes.status})`);
+    const editId2 = ((await editRes.json()) as { id?: number }).id ?? 0;
+
+    // /c/<share>: the clip player paints the mixed clip (canvas pixels move).
+    await ws.evaluate(`location.href = '/c/${clipShare}'`);
+    await pollPage(ws, `document.getElementById('stage') !== null`, '/c page', 15_000);
+    await ws.evaluate(`document.getElementById('play')?.click()`);
+    await pollPage(ws, `(() => {
+      const c = document.getElementById('stage');
+      if (!c || c.width === 0) return false;
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 400) sum += d[i];
+      return sum > 0;
+    })()`, '/c canvas has painted content', 15_000);
+    check(true, 'clip player paints the mixed clip');
+
+    // Back to the app: the editor page places BOTH segments from the mixed
+    // source (catalog chip says mixed; add via the source list click).
+    await ws.evaluate(`location.href = '/edit/${editId2}'`);
+    await pollPage(ws, `document.querySelector('#source-list .chip.mixed') !== null`, 'editor catalog mixed chip', 30_000);
+    check(true, 'editor catalog shows the mixed source');
+    await ws.evaluate(`document.querySelector('#source-list li .chip.mixed')?.closest('li')?.click()`);
+    await pollPage(ws, `window.__qordEditor && window.__qordEditor.edl && window.__qordEditor.edl.segments.length === 2`,
+      'mixed add places both segments', 10_000);
+    const lanes = await ws.evaluate(`window.__qordEditor.edl.segments.map((s) => s.lane.kind).sort().join('+')`);
+    check(lanes === 'audio+video', `segments land on both lanes (${lanes})`);
 
     ws.close();
   } finally {

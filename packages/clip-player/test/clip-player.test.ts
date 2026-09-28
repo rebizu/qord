@@ -1,7 +1,7 @@
 // @qord/clip-player tests (inline-clips_20260924 phase 1): the clip-link
 // scanner and the framework-free player controller. Node harness, injected
 // fetch/decoder — no browser, no real bytes.
-import { parseClipLinks, fetchClipMeta, ClipPlayerController } from '../src/index';
+import { parseClipLinks, fetchClipMeta, ClipPlayerController, createClipAudioSink, type ClipAudioEvent } from '../src/index';
 
 let failures = 0;
 function check(cond: boolean, label: string): void {
@@ -160,11 +160,114 @@ async function controllerTests(): Promise<void> {
   }
 }
 
+// --- mixed-file audio (mixed-recordings_20260925): the plan builds from
+// AUDIO chunks in the stats, fires in file order as the playhead crosses
+// them, and stays silent while paused.
+function audioChunkHeader(flags: number, tsUs: number): Uint8Array {
+  const head = new Uint8Array(10);
+  head[0] = 0x10; // AUDIO
+  head[1] = flags;
+  const dv = new DataView(head.buffer);
+  dv.setUint32(2, 4, false); // payload size
+  dv.setUint32(6, tsUs, false);
+  return head;
+}
+
+function mixedDecoder(): {
+  decoder: unknown;
+  source: { init: () => Promise<boolean>; read: (o: number, l: number) => Promise<Uint8Array> };
+} {
+  const audioTs = [50_000, 150_000, 250_000];
+  const offsets = [100, 200, 300];
+  const read = async (o: number, l: number): Promise<Uint8Array> => {
+    const at = offsets.indexOf(o);
+    if (at >= 0 && l === 10) return audioChunkHeader(0, audioTs[at]!);
+    if (at >= 0) return new Uint8Array(l); // payload
+    return new Uint8Array(l);
+  };
+  const decoder = {
+    frameCount: 6,
+    buildIndex: async () => {},
+    getHeader: () => ({ width: 160, height: 120, audioChannels: 1, audioRate: 16_000 }),
+    decodeFrame: async (index: number) => ({
+      pixels: new Uint8ClampedArray(4),
+      timestamp: index * 100_000,
+    }),
+    getFileStats: () => ({
+      chunks: [
+        { offset: 100, size: 14, timestamp: 50_000, type: 0x10 },
+        { offset: 0, size: 10, timestamp: 100_000, type: 0x01 },
+        { offset: 200, size: 14, timestamp: 150_000, type: 0x10 },
+        { offset: 0, size: 10, timestamp: 200_000, type: 0x02 },
+        { offset: 300, size: 14, timestamp: 250_000, type: 0x10 },
+        { offset: 0, size: 10, timestamp: 300_000, type: 0x02 },
+      ],
+    }),
+  };
+  return { decoder, source: { init: async () => true, read } };
+}
+
+async function mixedAudioTests(): Promise<void> {
+  {
+    const { decoder, source } = mixedDecoder();
+    const events: ClipAudioEvent[] = [];
+    const controller = new ClipPlayerController({
+      shareId: ID,
+      fetch: fetchStub(200, { room: 'general', createdAt: 1, durationMs: 600, sizeBytes: 10 }),
+      createSource: () => source as never,
+      createDecoder: () => Promise.resolve(decoder as never),
+      onAudio: (e) => events.push(e),
+      onState: () => {},
+      tickMs: 5,
+    });
+    await controller.load();
+    check(events.length === 0, 'load/first-paint stays silent');
+    controller.play();
+    await new Promise((r) => setTimeout(r, 200));
+    controller.pause();
+    check(events.length === 3, `all audio chunks fired across the play (${events.length})`);
+    check(events.every((e, i) => e.timestampUs === [50_000, 150_000, 250_000][i]),
+      'audio fires in file order');
+    check(events.every((e) => e.rate === 16_000 && e.flags === 0 && e.payload.length === 4),
+      'events carry flags, payload, and the header rate');
+  }
+  {
+    // Seek forward: skipped audio never fires on resume.
+    const { decoder, source } = mixedDecoder();
+    const events: ClipAudioEvent[] = [];
+    const controller = new ClipPlayerController({
+      shareId: ID,
+      fetch: fetchStub(200, { room: 'general', createdAt: 1, durationMs: 600, sizeBytes: 10 }),
+      createSource: () => source as never,
+      createDecoder: () => Promise.resolve(decoder as never),
+      onAudio: (e) => events.push(e),
+      onState: () => {},
+      tickMs: 5,
+    });
+    await controller.load();
+    controller.seekFrame(2); // 200_000 µs — the first two audio chunks are behind
+    controller.play();
+    await new Promise((r) => setTimeout(r, 200));
+    controller.pause();
+    check(events.length === 1 && events[0]!.timestampUs === 250_000,
+      `seek skips earlier audio (${events.length} fired)`);
+  }
+  {
+    // Node sink: no AudioContext — events count, nothing throws.
+    const sink = createClipAudioSink();
+    sink.handle({ timestampUs: 0, flags: 0, payload: new Uint8Array(4), rate: 16_000 });
+    sink.handle({ timestampUs: 1, flags: 1, payload: new Uint8Array(4), rate: 48_000 });
+    sink.reset();
+    check(sink.handled === 2, 'node sink counts handled events without WebAudio');
+  }
+}
+
 async function main(): Promise<number> {
   console.log('@qord/clip-player tests');
   scannerTests();
   await metaTests();
   await controllerTests();
+  await mixedAudioTests();
   console.log(failures === 0 ? 'CLIP-PLAYER TESTS GREEN' : `${failures} FAILURES`);
   return failures;
 }

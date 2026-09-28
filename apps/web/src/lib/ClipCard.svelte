@@ -7,7 +7,7 @@
   // pause/seek inline. Decode machinery comes from the shared
   // @qord/clip-player core (same one as the /c/<id> page); errors stay on
   // the card and never block the message list.
-  import { ClipPlayerController, fetchClipMeta, type ClipMeta } from '@qord/clip-player';
+  import { ClipPlayerController, createClipAudioSink, fetchClipMeta, type ClipMeta } from '@qord/clip-player';
 
   let { shareId }: { shareId: string } = $props();
 
@@ -49,13 +49,20 @@
     void (async () => {
       if (!controller) {
         starting = true;
+        // Mixed clips (mixed-recordings_20260925): audio chunks the playhead
+        // crosses go through the sink; every paused/seeked state resets it.
+        const audioSink = createClipAudioSink();
         controller = new ClipPlayerController({
           shareId,
           // Keep the button label honest when the core pauses itself at the
           // end of the stream.
           onState: (state) => {
-            if (state !== 'playing') playing = false;
+            if (state !== 'playing') {
+              playing = false;
+              audioSink.reset();
+            }
           },
+          onAudio: (event) => audioSink.handle(event),
           onFrame: (frame, header, index) => {
             if (!canvas) return;
             if (canvas.width !== header.width) canvas.width = header.width;

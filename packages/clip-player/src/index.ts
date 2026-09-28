@@ -13,7 +13,7 @@
  *     never mutated.
  */
 import { HttpRangeDataSource } from '@qord/protocol';
-import { QovStreamingDecoder, type StreamDataSource } from '@qord/qov';
+import { QovStreamingDecoder, QoaDecoder, type StreamDataSource } from '@qord/qov';
 
 /** The share-id grammar the server mints: 8-char Crockford base32 (no
  * I/L/O/U). Kept in one place so scanner and server can't drift apart. */
@@ -86,12 +86,31 @@ export async function fetchClipMeta(fetchFn: typeof fetch, shareId: string): Pro
 export type ClipSourceLike = StreamDataSource & { init(): Promise<boolean> };
 
 /** Minimal decoder surface the controller needs (QovStreamingDecoder
- * satisfies it; tests inject stubs). */
+ * satisfies it; tests inject stubs). getFileStats is optional — present on
+ * the real decoder; the audio plan builds only when it exists. */
 export interface ClipDecoderLike {
   frameCount: number;
   buildIndex(deep: boolean): Promise<void>;
   getHeader(): { width: number; height: number; audioChannels: number; audioRate: number } | null;
-  decodeFrame(index: number): Promise<{ pixels: Uint8ClampedArray } | null>;
+  decodeFrame(index: number): Promise<{ pixels: Uint8ClampedArray; timestamp?: number } | null>;
+  getFileStats?(): {
+    chunks: Array<{ offset: number; size: number; timestamp: number; type: number }>;
+  } | null;
+}
+
+/** The QOV audio chunk type byte (video frame types live below it). */
+export const CLIP_CHUNK_AUDIO = 0x10;
+
+/** One decoded-frame-adjacent audio entry from a mixed file (mixed-
+ * recordings_20260925): raw payload + codec flags — the sink decides how
+ * to decode (QOA inline, Opus via WebCodecs when present). */
+export interface ClipAudioEvent {
+  /** Chunk timestamp in µs (the file's audio timeline). */
+  timestampUs: number;
+  /** AUDIO chunk codec flags: 0 = native QOA, 1 = Opus passthrough. */
+  flags: number;
+  payload: Uint8Array;
+  rate: number;
 }
 
 export type ClipPlayerState = 'idle' | 'loading' | 'missing' | 'error' | 'ready' | 'playing';
@@ -106,6 +125,9 @@ export interface ClipPlayerOptions {
   onState?: (state: ClipPlayerState) => void;
   /** Paint callback: decoded frame + header, per frame advance. */
   onFrame?: (frame: { pixels: Uint8ClampedArray }, header: { width: number; height: number }, index: number) => void;
+  /** Mixed-file audio (mixed-recordings_20260925): fires as the playhead
+   * crosses each AUDIO chunk, in file order. The sink decodes + schedules. */
+  onAudio?: (event: ClipAudioEvent) => void;
   /** Frame pacing (ms). 33 ≈ 30 fps, matching the /c page. */
   tickMs?: number;
 }
@@ -113,11 +135,15 @@ export interface ClipPlayerOptions {
 export class ClipPlayerController {
   private readonly options: ClipPlayerOptions;
   private decoder: ClipDecoderLike | null = null;
+  private source: ClipSourceLike | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private cursor = 0;
   private playerState: ClipPlayerState = 'idle';
   private painting = false;
   private loadedMeta: ClipMeta | null = null;
+  /** Mixed-file audio plan (file order) + the next unfired entry. */
+  private audioPlan: ClipAudioEvent[] = [];
+  private audioCursor = 0;
 
   constructor(options: ClipPlayerOptions) {
     this.options = options;
@@ -164,6 +190,7 @@ export class ClipPlayerController {
         this.setState('error');
         return false;
       }
+      this.source = source;
       const decoder =
         this.options.createDecoder?.(source) ??
         Promise.resolve(
@@ -171,6 +198,7 @@ export class ClipPlayerController {
         );
       this.decoder = await decoder;
       await this.decoder.buildIndex(false);
+      await this.buildAudioPlan();
     } catch {
       this.setState('error');
       return false;
@@ -180,15 +208,49 @@ export class ClipPlayerController {
       return false;
     }
     this.cursor = 0;
+    this.audioCursor = 0;
     await this.paint(0);
     this.setState('ready');
     return true;
   }
 
+  /** Reads AUDIO chunks out of the indexed stream (envelope-only: header
+   * bytes for flags, payload verbatim). Files without audio yield an empty
+   * plan; missing getFileStats (stub decoders) skips audio entirely. */
+  private async buildAudioPlan(): Promise<void> {
+    this.audioPlan = [];
+    this.audioCursor = 0;
+    if (!this.options.onAudio || !this.decoder || !this.source) return;
+    const stats = this.decoder.getFileStats?.() ?? null;
+    const header = this.decoder.getHeader();
+    if (!stats || !header || header.audioChannels <= 0) return;
+    for (const chunk of stats.chunks) {
+      if (chunk.type !== CLIP_CHUNK_AUDIO) continue;
+      try {
+        const head = await this.source.read(chunk.offset, 10);
+        const payload = head && head.length >= 10
+          ? await this.source.read(chunk.offset + 10, chunk.size - 10)
+          : null;
+        if (!head || !payload) continue;
+        this.audioPlan.push({
+          timestampUs: chunk.timestamp,
+          flags: head[1] ?? 0,
+          payload: new Uint8Array(payload),
+          rate: header.audioRate,
+        });
+      } catch {
+        // unreadable chunk — skip it honestly
+      }
+    }
+  }
+
   /** Play (or replay from the top when already at the end). */
   play(): void {
     if (this.playerState !== 'ready' || !this.decoder) return;
-    if (this.cursor >= this.decoder.frameCount - 1) this.cursor = 0; // replay
+    if (this.cursor >= this.decoder.frameCount - 1) {
+      this.cursor = 0; // replay
+      this.audioCursor = 0;
+    }
     this.setState('playing');
     const tick = (): void => {
       if (!this.decoder) return;
@@ -222,6 +284,7 @@ export class ClipPlayerController {
     if (!this.decoder) return;
     const clamped = Math.max(0, Math.min(index, this.decoder.frameCount - 1));
     this.cursor = clamped;
+    this.syncAudioCursor(clamped);
     void this.paint(clamped);
   }
 
@@ -230,6 +293,9 @@ export class ClipPlayerController {
   dispose(): void {
     this.pause();
     this.decoder = null;
+    this.source = null;
+    this.audioPlan = [];
+    this.audioCursor = 0;
     this.playerState = 'idle';
   }
 
@@ -238,6 +304,118 @@ export class ClipPlayerController {
     const frame = await this.decoder.decodeFrame(index);
     const header = this.decoder.getHeader();
     if (!frame || !header) return;
+    // Mixed-file audio: fire plan entries the playhead crossed — only
+    // while playing (load/seek paints must stay silent).
+    if (this.options.onAudio && this.playerState === 'playing') {
+      const frameUs = frame.timestamp ?? 0;
+      while (
+        this.audioCursor < this.audioPlan.length
+        && this.audioPlan[this.audioCursor]!.timestampUs <= frameUs
+      ) {
+        this.options.onAudio(this.audioPlan[this.audioCursor]!);
+        this.audioCursor++;
+      }
+    }
     this.options.onFrame?.(frame, header, index);
   }
+
+  /** After a seek, the next audio entry is the first at-or-after the new
+   * frame position (skipped audio stays skipped — no burst on resume). */
+  private syncAudioCursor(frameIndex: number): void {
+    if (!this.decoder) return;
+    void this.decoder.decodeFrame(frameIndex).then((frame) => {
+      if (!frame) return;
+      const frameUs = frame.timestamp ?? 0;
+      this.audioCursor = this.audioPlan.findIndex((e) => e.timestampUs >= frameUs);
+      if (this.audioCursor < 0) this.audioCursor = this.audioPlan.length;
+    });
+  }
+}
+
+/** Browser audio playback for mixed clips (mixed-recordings_20260925):
+ * decodes the AUDIO chunks the controller fires — QOA inline, Opus via
+ * WebCodecs when present — and schedules them through WebAudio. Node-safe:
+ * without AudioContext the sink counts events and drops payloads (tests
+ * assert scheduling logic, not sound). */
+export interface ClipAudioSink {
+  handle(event: ClipAudioEvent): void;
+  /** Stops scheduled sources (pause/seek/end). */
+  reset(): void;
+  readonly handled: number;
+}
+
+export function createClipAudioSink(): ClipAudioSink {
+  let handled = 0;
+  const ctxAvailable = typeof AudioContext !== 'undefined';
+  let ctx: AudioContext | null = null;
+  const scheduled: AudioBufferSourceNode[] = [];
+  const qoaDecoders = new Map<number, import('@qord/qov').QoaDecoder>();
+  let opus: AudioDecoder | null = null;
+
+  const ensureCtx = (): AudioContext | null => (ctxAvailable ? (ctx ??= new AudioContext()) : null);
+
+  return {
+    get handled(): number {
+      return handled;
+    },
+    reset(): void {
+      for (const node of scheduled.splice(0)) {
+        try {
+          node.stop();
+        } catch {
+          // already finished
+        }
+      }
+    },
+    handle(event: ClipAudioEvent): void {
+      handled++;
+      const dest = ensureCtx();
+      if (!dest) return;
+      void dest.resume();
+      const schedule = (samples: Float32Array<ArrayBuffer>, rate: number): void => {
+        const buffer = dest.createBuffer(1, samples.length, rate);
+        buffer.copyToChannel(samples, 0);
+        const node = dest.createBufferSource();
+        node.buffer = buffer;
+        node.connect(dest.destination);
+        node.start(dest.currentTime + 0.01);
+        scheduled.push(node);
+      };
+      if (event.flags === 0) {
+        // QOA: per-rate decoder instances (frames carry their own rate).
+        let qoa = qoaDecoders.get(event.rate);
+        if (!qoa) {
+          qoa = new QoaDecoder();
+          qoaDecoders.set(event.rate, qoa);
+        }
+        const frame = qoa.decodeFrame(event.payload);
+        if (frame && frame.samples.length > 0) {
+          schedule(
+            new Float32Array(frame.samples) as Float32Array<ArrayBuffer>,
+            frame.header.samplerate || event.rate || 16_000,
+          );
+        }
+        return;
+      }
+      // Opus passthrough via WebCodecs (browser-only).
+      if (typeof AudioDecoder === 'undefined') return;
+      opus ??= new AudioDecoder({
+        output: (audio) => {
+          const copy = new Float32Array(audio.numberOfFrames) as Float32Array<ArrayBuffer>;
+          audio.copyTo(copy, { planeIndex: 0, format: 'f32-planar' });
+          schedule(copy, audio.sampleRate);
+          audio.close();
+        },
+        error: () => {},
+      });
+      if (opus.state === 'unconfigured') {
+        opus.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+      }
+      try {
+        opus.decode(new EncodedAudioChunk({ type: 'key', timestamp: event.timestampUs, data: event.payload }));
+      } catch {
+        // undecodable chunk — skip honestly
+      }
+    },
+  };
 }

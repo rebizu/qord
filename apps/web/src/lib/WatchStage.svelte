@@ -12,7 +12,10 @@
     type Identity,
     type WatchRelayState,
   } from '@qord/protocol';
-  import { QovStreamingDecoder } from '@qord/qov';
+  import { QovStreamingDecoder, QoaDecoder, QOV_CHUNK_AUDIO } from '@qord/qov';
+
+  /** QOV audio codec flags (spec §5.3): 0 native QOA, 1 Opus passthrough. */
+  const AUDIO_FLAG_OPUS = 0x01;
 
   let {
     connection,
@@ -38,6 +41,120 @@
   let lastPainted = -1;
   let lastHeartbeat = -1e9;
   let loadedRec = -1;
+
+  // Mixed-file audio (mixed-recordings_20260925): the plan holds every
+  // AUDIO chunk (both codecs) with its file timestamp; while playing, the
+  // follow ticker fires entries the playhead crossed into WebAudio. Pause,
+  // seek, and drift snaps drop everything scheduled and re-arm the cursor.
+  interface WatchAudioChunk {
+    tsUs: number;
+    flags: number;
+    data: Uint8Array;
+  }
+  let audioPlan: WatchAudioChunk[] = [];
+  let audioIdx = 0;
+  let audioCursorMs = 0;
+  let audioCtx: AudioContext | null = null;
+  let audioScheduled: AudioBufferSourceNode[] = [];
+  let watchOpus: AudioDecoder | null = null;
+  let watchQoa: QoaDecoder | null = null;
+
+  async function buildWatchAudioPlan(source: HttpRangeDataSource): Promise<void> {
+    audioPlan = [];
+    const stats = decoder?.getFileStats();
+    const header = decoder?.getHeader();
+    if (!stats || !header || header.audioChannels <= 0) return;
+    for (const chunk of stats.chunks) {
+      if (chunk.type !== QOV_CHUNK_AUDIO) continue;
+      try {
+        const head = await source.read(chunk.offset, 10);
+        const payload = await source.read(chunk.offset + 10, chunk.size - 10);
+        if (!head || head.length < 10 || !payload) continue;
+        audioPlan.push({ tsUs: chunk.timestamp, flags: head[1] ?? 0, data: new Uint8Array(payload) });
+      } catch {
+        // unreadable chunk — skip honestly
+      }
+    }
+  }
+
+  function dropScheduledAudio(): void {
+    for (const node of audioScheduled.splice(0)) {
+      try {
+        node.stop();
+      } catch {
+        // already finished
+      }
+    }
+  }
+
+  function resetAudioAt(ms: number): void {
+    dropScheduledAudio();
+    audioCursorMs = ms;
+    audioIdx = audioPlan.findIndex((e) => e.tsUs / 1000 >= ms);
+    if (audioIdx < 0) audioIdx = audioPlan.length;
+  }
+
+  /** Fires plan entries in (audioCursorMs, cursorMs] — the sink decodes
+   * QOA inline; Opus rides WebCodecs when present. */
+  function fireAudio(ms: number): void {
+    if (audioPlan.length === 0) return;
+    if (ms < audioCursorMs) {
+      resetAudioAt(ms); // seek/drift snap backwards
+      return;
+    }
+    if (audioCtx === null) audioCtx = new AudioContext();
+    void audioCtx.resume();
+    let fired = false;
+    while (audioIdx < audioPlan.length && audioPlan[audioIdx]!.tsUs / 1000 <= ms) {
+      const entry = audioPlan[audioIdx]!;
+      audioIdx++;
+      fired = true;
+      const schedule = (samples: Float32Array<ArrayBuffer>, rate: number): void => {
+        const buffer = audioCtx!.createBuffer(1, samples.length, rate);
+        buffer.copyToChannel(samples, 0);
+        const node = audioCtx!.createBufferSource();
+        node.buffer = buffer;
+        node.connect(audioCtx!.destination);
+        node.start(audioCtx!.currentTime + 0.01);
+        audioScheduled.push(node);
+      };
+      if (entry.flags === AUDIO_FLAG_OPUS) {
+        if (typeof AudioDecoder === 'undefined') continue;
+        watchOpus ??= new AudioDecoder({
+          output: (audio) => {
+            const copy = new Float32Array(audio.numberOfFrames) as Float32Array<ArrayBuffer>;
+            audio.copyTo(copy, { planeIndex: 0, format: 'f32-planar' });
+            schedule(copy, audio.sampleRate);
+            audio.close();
+          },
+          error: () => {},
+        });
+        if (watchOpus.state === 'unconfigured') {
+          watchOpus.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+        }
+        try {
+          watchOpus.decode(new EncodedAudioChunk({ type: 'key', timestamp: entry.tsUs, data: entry.data }));
+        } catch {
+          // undecodable — skip honestly
+        }
+        continue;
+      }
+      watchQoa ??= new QoaDecoder();
+      const frame = watchQoa.decodeFrame(entry.data);
+      if (frame && frame.samples.length > 0) {
+        schedule(
+          new Float32Array(frame.samples) as Float32Array<ArrayBuffer>,
+          frame.header.samplerate || 16_000,
+        );
+      }
+    }
+    if (fired || ms - audioCursorMs > 500) audioCursorMs = ms;
+  }
+
+  function stopAllAudio(): void {
+    dropScheduledAudio();
+    resetAudioAt(cursorMs);
+  }
 
   const isPresenter = $derived(
     identity !== null && watch !== null && watch.by === `${identity.name}#${identity.discrim}`,
@@ -66,6 +183,7 @@
       .filter((c) => c.type === 1 || c.type === 2 || c.type === 3)
       .map((c) => c.timestamp);
     durationMs = Math.round((stats?.duration ?? 0) / 1000);
+    await buildWatchAudioPlan(source);
     loaded = true;
     cursorMs = watchSync.expected(watch, Date.now());
     await paintAt(cursorMs);
@@ -103,6 +221,7 @@
       cursorMs = watchSync.expected(watch, Date.now());
       if (cursorMs > durationMs) cursorMs = durationMs;
       void paintAt(cursorMs);
+      if (playing) fireAudio(cursorMs);
     }, 250);
   }
 
@@ -117,6 +236,8 @@
       decoder = null;
       lastPainted = -1;
       playing = false;
+      stopAllAudio();
+      audioPlan = [];
     }
     if (!loaded) {
       cursorMs = watchSync.expected(watch, Date.now());
@@ -134,6 +255,7 @@
         cursorMs = watch.posMs;
       }
       playing = false;
+      stopAllAudio();
       void paintAt(cursorMs);
     }
   });
@@ -157,6 +279,7 @@
     if (!isPresenter) return;
     cursorMs = Number((event.target as HTMLInputElement).value);
     lastPainted = -1;
+    stopAllAudio();
     void paintAt(cursorMs);
     connection.send(Verbs.watchTs(Math.round(cursorMs), playing));
   }

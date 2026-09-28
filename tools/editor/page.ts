@@ -190,7 +190,7 @@ function renderSources(catalog: import('./sources').CatalogSource[]): void {
     const meta = document.createElement('span');
     meta.className = 'meta';
     const chip = document.createElement('span');
-    chip.className = `chip${entry.mediaKind === 'audio' ? ' audio' : ''}`;
+    chip.className = `chip${entry.mediaKind === 'audio' ? ' audio' : ''}${entry.mediaKind === 'mixed' ? ' mixed' : ''}`;
     chip.textContent = entry.mediaKind;
     const dur = document.createElement('span');
     dur.textContent = `${(entry.durationUs / 1e6).toFixed(1)} s`;

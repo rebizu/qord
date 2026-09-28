@@ -476,7 +476,19 @@
       this.send(Verbs.join(this.options.room, this.options.name));
       const joinReply = await this.waitForLine();
       if (joinReply.kind !== "ok") throw new Error(`JOIN refused: ${describe(joinReply)}`);
-      await this.authWithToken(this.options.token);
+      const tokens = this.options.authTokens ?? [this.options.token];
+      let authed = false;
+      let lastRefusal = null;
+      for (const t of tokens) {
+        this.send(Verbs.auth(t));
+        const authReply = await this.waitForLine();
+        if (authReply.kind === "ok") {
+          authed = true;
+        } else {
+          lastRefusal = authReply;
+        }
+      }
+      if (!authed) throw new Error(`AUTH refused: ${describe(lastRefusal)}`);
       this.status.emit("joined");
     }
     /** Sends AUTH with a token on the open connection and resolves on OK.
@@ -6036,7 +6048,7 @@
       const meta = document.createElement("span");
       meta.className = "meta";
       const chip = document.createElement("span");
-      chip.className = `chip${entry.mediaKind === "audio" ? " audio" : ""}`;
+      chip.className = `chip${entry.mediaKind === "audio" ? " audio" : ""}${entry.mediaKind === "mixed" ? " mixed" : ""}`;
       chip.textContent = entry.mediaKind;
       const dur = document.createElement("span");
       dur.textContent = `${(entry.durationUs / 1e6).toFixed(1)} s`;

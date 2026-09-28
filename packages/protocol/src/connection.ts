@@ -12,6 +12,13 @@ export interface SfuConnectionOptions {
   room: string;
   name: string;
   token: string;
+  /** Multi-token AUTH (users-invites design): tried in order on the same
+   * socket; a refusal is tolerated while any later token succeeds. The
+   * voice session passes [ses_, roomToken] — the session AUTH is refused
+   * for missing vc membership but KEEPS the identity, so the following
+   * room-token grant is attributed to the account (standing membership +
+   * attributable publishes). */
+  authTokens?: string[];
   /** Overridable for node tests; defaults to the global WebSocket. */
   socketFactory?: (url: string) => WebSocket;
 }
@@ -58,7 +65,19 @@ export class SfuConnection {
     const joinReply = await this.waitForLine();
     if (joinReply.kind !== 'ok') throw new Error(`JOIN refused: ${describe(joinReply)}`);
 
-    await this.authWithToken(this.options.token);
+    const tokens = this.options.authTokens ?? [this.options.token];
+    let authed = false;
+    let lastRefusal: ServerEvent | null = null;
+    for (const t of tokens) {
+      this.send(Verbs.auth(t));
+      const authReply = await this.waitForLine();
+      if (authReply.kind === 'ok') {
+        authed = true;
+      } else {
+        lastRefusal = authReply;
+      }
+    }
+    if (!authed) throw new Error(`AUTH refused: ${describe(lastRefusal!)}`);
 
     this.status.emit('joined');
   }

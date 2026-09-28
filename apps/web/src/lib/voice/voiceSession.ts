@@ -154,23 +154,21 @@ export class VoiceSession {
       const token = await this.requestToken(textConnection, `vc:${chatRoom}`);
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const url = `${proto}://${location.host}/ws`;
-      const connection = new SfuConnection({ url, room: `vc:${chatRoom}`, name, token });
-      await connection.connect();
-      // Attach the account identity to the voice session (mixed-recordings
-      // _20260925): the recorder refuses anonymous publishers, so an
-      // unattributed voice sid records nothing. Multi-token AUTH: the
-      // session AUTH may be refused for missing vc membership, but the
-      // server KEEPS the resolved identity on the socket — publishes carry
-      // the account from here on. A stale/revoked session stays anonymous.
+      // Multi-token AUTH, session first (mixed-recordings_20260925): the
+      // session AUTH is refused for missing vc membership but KEEPS the
+      // identity, so the room-token grant lands ON the account — standing
+      // membership (VOD surfaces gate on it) and attributable publishes
+      // (the recorder refuses anonymous publishers). A stale session just
+      // falls through to the anonymous-legacy flow.
       const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('qord.session') : null;
-      if (stored) {
-        try {
-          await connection.authWithToken(stored);
-        } catch {
-          // refused: identity kept server-side (or the session is dead —
-          // either way the socket is still token-authenticated and usable).
-        }
-      }
+      const connection = new SfuConnection({
+        url,
+        room: `vc:${chatRoom}`,
+        name,
+        token,
+        authTokens: stored ? [stored, token] : [token],
+      });
+      await connection.connect();
       this.voiceConnection = connection;
 
       // Participant state from the backfill + live events.

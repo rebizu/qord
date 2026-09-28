@@ -9,6 +9,10 @@
   import { HttpRangeDataSource, type RecordingRowView, type SessionRowView } from '@qord/protocol';
   import { QovStreamingDecoder, QoaDecoder, QOV_CHUNK_AUDIO, type QovStreamingDecoder as Decoder } from '@qord/qov';
 
+  /** QOV audio chunk codec flags (spec §5.3): 0 = native QOA, 1 = Opus
+   * passthrough (the browser mic path). */
+  const AUDIO_FLAG_OPUS = 0x01;
+
   let { session, tracks }: { session: SessionRowView; tracks: RecordingRowView[] } = $props();
 
   interface VideoTrack {
@@ -87,12 +91,14 @@
         const header = decoder.getHeader();
         if (!header) continue;
         const offsetMs = row.startedMs - origin;
-        if (header.audioChannels > 0) {
-          audioTracks = [
-            ...audioTracks,
-            { row, rate: header.audioRate, channels: header.audioChannels, chunks: [], offsetMs, gain: 1 },
-          ];
-        } else {
+        // Content-classified (mixed-recordings_20260925): the header lies,
+        // the index doesn't. A mixed track (video frames AND audio chunks
+        // in one file) becomes BOTH a canvas track and a mixer track.
+        const stats = decoder.getFileStats();
+        const types = (stats?.chunks ?? []).map((c) => c.type);
+        const hasVideo = decoder.frameCount > 0;
+        const hasAudio = types.includes(QOV_CHUNK_AUDIO) || (types.length === 0 && header.audioChannels > 0);
+        if (hasVideo) {
           videoTracks = [
             ...videoTracks,
             {
@@ -108,6 +114,13 @@
             },
           ];
         }
+        if (hasAudio) {
+          audioTracks = [
+            ...audioTracks,
+            { row, rate: header.audioRate, channels: header.audioChannels, chunks: [], offsetMs, gain: 1 },
+          ];
+        }
+        if (!hasVideo && !hasAudio) continue;
         // Live tracks (endedMs 0) estimate their end from wall clock so an
         // in-progress session plays the tracks that exist so far; the
         // ticker keeps growing the duration until the session is stopped.
@@ -127,6 +140,9 @@
 
   // --- audio: decode indexed audio chunks to PCM with their chunk
   // timestamps, schedule through per-track gains at session-relative time.
+  // Both codecs the wire carries (mixed-recordings_20260925): QOA decodes
+  // with the pure-TS decoder; Opus passthrough (the browser mic path) via
+  // WebCodecs. Undecodable chunks are skipped honestly.
   async function buildAudioPlan(track: AudioTrack): Promise<void> {
     if (track.chunks.length > 0) return;
     const source = new HttpRangeDataSource({ url: `/recordings/${track.row.rec}?token=${token()}` });
@@ -137,15 +153,46 @@
     const stats = decoder.getFileStats();
     if (!stats) return;
     const qoa = new QoaDecoder();
+    let opus: AudioDecoder | null = null;
+    const opusDone: Array<() => void> = [];
     const chunks: AudioChunk[] = [];
+    const decodeOpus = async (packet: Uint8Array, timestampUs: number): Promise<void> => {
+      if (!opus) {
+        opus = new AudioDecoder({
+          output: (audio) => {
+            const copy = new Float32Array(audio.numberOfFrames);
+            audio.copyTo(copy, { planeIndex: 0, format: 'f32-planar' });
+            const at = audio.timestamp > 0 ? audio.timestamp : 0;
+            chunks.push({ startSec: track.offsetMs / 1000 + at / 1e6, samples: copy });
+            audio.close();
+            opusDone.shift()?.();
+          },
+          error: () => opusDone.shift()?.(),
+        });
+        opus.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+      }
+      try {
+        opus.decode(new EncodedAudioChunk({ type: 'key', timestamp: timestampUs, data: packet }));
+      } catch {
+        return;
+      }
+      await new Promise<void>((resolve) => opusDone.push(resolve));
+    };
     for (const chunk of stats.chunks) {
       if (chunk.type !== QOV_CHUNK_AUDIO) continue;
       const data = await source.read(chunk.offset + 10, chunk.size - 10);
+      const flags = new Uint8Array(await source.read(chunk.offset + 1, 1))[0] ?? 0;
+      if (flags === AUDIO_FLAG_OPUS) {
+        await decodeOpus(new Uint8Array(data), chunk.timestamp);
+        continue;
+      }
       const frame = qoa.decodeFrame(new Uint8Array(data));
       if (frame) {
         chunks.push({ startSec: track.offsetMs / 1000 + chunk.timestamp / 1e6, samples: frame.samples });
       }
     }
+    try { opus?.close(); } catch { /* already closed */ }
+    chunks.sort((a, b) => a.startSec - b.startSec);
     track.chunks = chunks;
   }
 

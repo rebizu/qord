@@ -1799,14 +1799,19 @@
       return null;
     }
   }
+  var CLIP_CHUNK_AUDIO = 16;
   var ClipPlayerController = class {
     options;
     decoder = null;
+    source = null;
     ticker = null;
     cursor = 0;
     playerState = "idle";
     painting = false;
     loadedMeta = null;
+    /** Mixed-file audio plan (file order) + the next unfired entry. */
+    audioPlan = [];
+    audioCursor = 0;
     constructor(options) {
       this.options = options;
     }
@@ -1844,11 +1849,13 @@
           this.setState("error");
           return false;
         }
+        this.source = source;
         const decoder = this.options.createDecoder?.(source) ?? Promise.resolve(
           new QovStreamingDecoder(source)
         );
         this.decoder = await decoder;
         await this.decoder.buildIndex(false);
+        await this.buildAudioPlan();
       } catch {
         this.setState("error");
         return false;
@@ -1858,14 +1865,44 @@
         return false;
       }
       this.cursor = 0;
+      this.audioCursor = 0;
       await this.paint(0);
       this.setState("ready");
       return true;
     }
+    /** Reads AUDIO chunks out of the indexed stream (envelope-only: header
+     * bytes for flags, payload verbatim). Files without audio yield an empty
+     * plan; missing getFileStats (stub decoders) skips audio entirely. */
+    async buildAudioPlan() {
+      this.audioPlan = [];
+      this.audioCursor = 0;
+      if (!this.options.onAudio || !this.decoder || !this.source) return;
+      const stats = this.decoder.getFileStats?.() ?? null;
+      const header = this.decoder.getHeader();
+      if (!stats || !header || header.audioChannels <= 0) return;
+      for (const chunk of stats.chunks) {
+        if (chunk.type !== CLIP_CHUNK_AUDIO) continue;
+        try {
+          const head = await this.source.read(chunk.offset, 10);
+          const payload = head && head.length >= 10 ? await this.source.read(chunk.offset + 10, chunk.size - 10) : null;
+          if (!head || !payload) continue;
+          this.audioPlan.push({
+            timestampUs: chunk.timestamp,
+            flags: head[1] ?? 0,
+            payload: new Uint8Array(payload),
+            rate: header.audioRate
+          });
+        } catch {
+        }
+      }
+    }
     /** Play (or replay from the top when already at the end). */
     play() {
       if (this.playerState !== "ready" || !this.decoder) return;
-      if (this.cursor >= this.decoder.frameCount - 1) this.cursor = 0;
+      if (this.cursor >= this.decoder.frameCount - 1) {
+        this.cursor = 0;
+        this.audioCursor = 0;
+      }
       this.setState("playing");
       const tick = () => {
         if (!this.decoder) return;
@@ -1895,6 +1932,7 @@
       if (!this.decoder) return;
       const clamped = Math.max(0, Math.min(index, this.decoder.frameCount - 1));
       this.cursor = clamped;
+      this.syncAudioCursor(clamped);
       void this.paint(clamped);
     }
     /** Stops the ticker and drops the decoder — chat cards call this when
@@ -1902,6 +1940,9 @@
     dispose() {
       this.pause();
       this.decoder = null;
+      this.source = null;
+      this.audioPlan = [];
+      this.audioCursor = 0;
       this.playerState = "idle";
     }
     async paint(index) {
@@ -1909,9 +1950,97 @@
       const frame = await this.decoder.decodeFrame(index);
       const header = this.decoder.getHeader();
       if (!frame || !header) return;
+      if (this.options.onAudio && this.playerState === "playing") {
+        const frameUs = frame.timestamp ?? 0;
+        while (this.audioCursor < this.audioPlan.length && this.audioPlan[this.audioCursor].timestampUs <= frameUs) {
+          this.options.onAudio(this.audioPlan[this.audioCursor]);
+          this.audioCursor++;
+        }
+      }
       this.options.onFrame?.(frame, header, index);
     }
+    /** After a seek, the next audio entry is the first at-or-after the new
+     * frame position (skipped audio stays skipped — no burst on resume). */
+    syncAudioCursor(frameIndex) {
+      if (!this.decoder) return;
+      void this.decoder.decodeFrame(frameIndex).then((frame) => {
+        if (!frame) return;
+        const frameUs = frame.timestamp ?? 0;
+        this.audioCursor = this.audioPlan.findIndex((e) => e.timestampUs >= frameUs);
+        if (this.audioCursor < 0) this.audioCursor = this.audioPlan.length;
+      });
+    }
   };
+  function createClipAudioSink() {
+    let handled = 0;
+    const ctxAvailable = typeof AudioContext !== "undefined";
+    let ctx = null;
+    const scheduled = [];
+    const qoaDecoders = /* @__PURE__ */ new Map();
+    let opus = null;
+    const ensureCtx = () => ctxAvailable ? ctx ??= new AudioContext() : null;
+    return {
+      get handled() {
+        return handled;
+      },
+      reset() {
+        for (const node of scheduled.splice(0)) {
+          try {
+            node.stop();
+          } catch {
+          }
+        }
+      },
+      handle(event) {
+        handled++;
+        const dest = ensureCtx();
+        if (!dest) return;
+        void dest.resume();
+        const schedule = (samples, rate) => {
+          const buffer = dest.createBuffer(1, samples.length, rate);
+          buffer.copyToChannel(samples, 0);
+          const node = dest.createBufferSource();
+          node.buffer = buffer;
+          node.connect(dest.destination);
+          node.start(dest.currentTime + 0.01);
+          scheduled.push(node);
+        };
+        if (event.flags === 0) {
+          let qoa = qoaDecoders.get(event.rate);
+          if (!qoa) {
+            qoa = new QoaDecoder();
+            qoaDecoders.set(event.rate, qoa);
+          }
+          const frame = qoa.decodeFrame(event.payload);
+          if (frame && frame.samples.length > 0) {
+            schedule(
+              new Float32Array(frame.samples),
+              frame.header.samplerate || event.rate || 16e3
+            );
+          }
+          return;
+        }
+        if (typeof AudioDecoder === "undefined") return;
+        opus ??= new AudioDecoder({
+          output: (audio) => {
+            const copy = new Float32Array(audio.numberOfFrames);
+            audio.copyTo(copy, { planeIndex: 0, format: "f32-planar" });
+            schedule(copy, audio.sampleRate);
+            audio.close();
+          },
+          error: () => {
+          }
+        });
+        if (opus.state === "unconfigured") {
+          opus.configure({ codec: "opus", sampleRate: 48e3, numberOfChannels: 1 });
+        }
+        try {
+          opus.decode(new EncodedAudioChunk({ type: "key", timestamp: event.timestampUs, data: event.payload }));
+        } catch {
+        }
+      }
+    };
+  }
 
   // tools/clips-player/player.ts
   async function main() {
@@ -1927,8 +2056,13 @@
       errorLine.hidden = false;
     };
     if (!shareId) return fail("no clip id in the URL");
+    const audioSink = createClipAudioSink();
     const controller = new ClipPlayerController({
       shareId,
+      onAudio: (event) => audioSink.handle(event),
+      onState: (state) => {
+        if (state !== "playing") audioSink.reset();
+      },
       onFrame: (frame, header, index) => {
         if (canvas.width !== header.width) canvas.width = header.width;
         if (canvas.height !== header.height) canvas.height = header.height;
