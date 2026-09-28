@@ -6,7 +6,7 @@
  */
 import { HttpRangeDataSource } from '@qord/protocol';
 import { QovStreamingDecoder, QoaDecoder } from '@qord/qov';
-import type { EditSourceRef } from '@qord/editor';
+import { classifyMedia, type EditSourceRef, type MediaKind } from '@qord/editor';
 
 export const CHUNK_AUDIO = 0x10;
 export const CHUNK_FLAG_OPUS = 0x01;
@@ -90,7 +90,7 @@ export class SourceMedia {
   /** The member-gated URL (token included) — the range source's HEAD/GET
    * and the raw chunk reads all go through it. */
   private readonly url: string;
-  mediaKind: 'video' | 'audio' = 'video';
+  mediaKind: MediaKind = 'video';
   durationUs = 0;
   audio: AudioTrack | null = null;
 
@@ -111,16 +111,19 @@ export class SourceMedia {
     const header = decoder.getHeader();
     const stats = decoder.getFileStats();
     media.durationUs = Math.round(stats?.duration ?? 0);
-    // Lane discriminator: the header alone lies — video publishers declare
-    // audio channels in their header even for video-only streams (the
-    // encoder always initializes audio params). The first chunk's type byte
-    // is the truth: video chunk types live below 0x10 (AUDIO).
-    if (stats && stats.chunks.length > 0) {
-      const firstByte = await media.readBytes(stats.chunks[0]!.offset, 1);
-      if (firstByte && firstByte[0]! < CHUNK_AUDIO) {
-        media.mediaKind = 'video';
-        return media;
-      }
+    // Lane discriminator (mixed-recordings_20260925): the header alone lies
+    // — video publishers declare audio channels in their header even for
+    // video-only streams (the encoder always initializes audio params).
+    // The chunk types across the WHOLE index are the truth: video frame
+    // types live below 0x10 (AUDIO), and `mixed` requires evidence of both
+    // (first-chunk sniffing missed audio landing later in the stream).
+    const types = stats ? stats.chunks.map((c) => c.type) : [];
+    if (types.length > 0) {
+      const kind = classifyMedia(types);
+      media.mediaKind = kind;
+      if (kind === 'video') return media;
+      media.audio = await media.readAudioTrack();
+      return media;
     }
     if (header && header.audioChannels > 0) {
       media.mediaKind = 'audio';
@@ -163,7 +166,7 @@ export interface CatalogSource {
   source: EditSourceRef;
   label: string;
   media: SourceMedia;
-  mediaKind: 'video' | 'audio';
+  mediaKind: MediaKind;
   durationUs: number;
 }
 

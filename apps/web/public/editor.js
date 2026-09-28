@@ -1053,6 +1053,23 @@
     return Math.sqrt(sum / (end - start));
   }
 
+  // packages/editor/src/classify.ts
+  var MEDIA_CHUNK_AUDIO = 16;
+  function isVideoType(type) {
+    return type >= 1 && type <= 3;
+  }
+  function classifyMedia(chunkTypes) {
+    let video = false;
+    let audio = false;
+    for (const type of chunkTypes) {
+      if (isVideoType(type)) video = true;
+      else if (type === MEDIA_CHUNK_AUDIO) audio = true;
+    }
+    if (video && audio) return "mixed";
+    if (audio) return "audio";
+    return "video";
+  }
+
   // packages/editor/src/index.ts
   function crossfadeAlpha(seg, us) {
     if (!seg.transition || seg.transition.us <= 0) return 1;
@@ -4926,12 +4943,13 @@
       const header = decoder.getHeader();
       const stats = decoder.getFileStats();
       media.durationUs = Math.round(stats?.duration ?? 0);
-      if (stats && stats.chunks.length > 0) {
-        const firstByte = await media.readBytes(stats.chunks[0].offset, 1);
-        if (firstByte && firstByte[0] < CHUNK_AUDIO) {
-          media.mediaKind = "video";
-          return media;
-        }
+      const types = stats ? stats.chunks.map((c) => c.type) : [];
+      if (types.length > 0) {
+        const kind = classifyMedia(types);
+        media.mediaKind = kind;
+        if (kind === "video") return media;
+        media.audio = await media.readAudioTrack();
+        return media;
       }
       if (header && header.audioChannels > 0) {
         media.mediaKind = "audio";
@@ -5013,7 +5031,6 @@
       this.latest = null;
       this.segment = segment;
       this.media = media;
-      this.mediaUs = segment.fromUs;
       const header = media.decoder.getHeader();
       const w = header?.width ?? 160;
       const h = header?.height ?? 120;
@@ -5021,7 +5038,6 @@
       this.octx = this.offscreen.getContext("2d");
     }
     seek(us) {
-      this.mediaUs = us;
       void this.decodeTo(us);
     }
     async decodeTo(us) {
@@ -5125,16 +5141,45 @@
   // tools/editor/waveforms.ts
   var peaksCache = /* @__PURE__ */ new Map();
   var PEAKS_CACHE_MAX = 400;
+  var computing = /* @__PURE__ */ new Map();
   function cachedPeaks(sourceKey2, from, to, buckets, samples) {
     const key = `${sourceKey2}:${from}:${to}:${buckets}`;
     const hit = peaksCache.get(key);
     if (hit) return hit;
-    const entry = computePeaks(samples, from, to, buckets);
-    peaksCache.set(key, entry);
-    if (peaksCache.size > PEAKS_CACHE_MAX) {
-      peaksCache.delete(peaksCache.keys().next().value);
+    const inFlight = computing.get(key);
+    if (inFlight) return null;
+    if (to - from <= CHUNK) {
+      const entry = computePeaks(samples, from, to, buckets);
+      peaksCache.set(key, entry);
+      if (peaksCache.size > PEAKS_CACHE_MAX) {
+        peaksCache.delete(peaksCache.keys().next().value);
+      }
+      return entry;
     }
-    return entry;
+    const job = computeChunked(samples, from, to, buckets).then((entry) => {
+      peaksCache.set(key, entry);
+      if (peaksCache.size > PEAKS_CACHE_MAX) {
+        peaksCache.delete(peaksCache.keys().next().value);
+      }
+      computing.delete(key);
+      return entry;
+    });
+    computing.set(key, job);
+    return null;
+  }
+  var CHUNK = 2e6;
+  async function computeChunked(samples, from, to, buckets) {
+    const min = new Float32Array(buckets);
+    const max = new Float32Array(buckets);
+    for (let s = from; s < to; s += CHUNK) {
+      const part = computePeaks(samples, s, Math.min(to, s + CHUNK), buckets);
+      for (let b = 0; b < buckets; b++) {
+        min[b] = Math.min(min[b], part.min[b]);
+        max[b] = Math.max(max[b], part.max[b]);
+      }
+      if (s + CHUNK < to) await Promise.resolve();
+    }
+    return { min, max };
   }
   function attachWaveform(block, seg, track, duration) {
     const innerWidth = editor.tracksInner?.clientWidth ?? 0;
@@ -5145,14 +5190,17 @@
     canvas.height = 40;
     canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;opacity:0.55;";
     block.appendChild(canvas);
-    const media = editor.catalog.find((c) => sameSource(c.source, seg.source));
     const sourceKey2 = sourceKeyOf(seg.source);
     const fromSample = Math.floor(seg.fromUs / 1e6 * track.rate);
     const toSample = Math.min(Math.floor(seg.toUs / 1e6 * track.rate), track.samples.length);
     const entry = cachedPeaks(sourceKey2, fromSample, toSample, pxWidth, track.samples);
-    void media;
     const ctx = canvas.getContext("2d");
     const h = canvas.height;
+    ctx.clearRect(0, 0, pxWidth, h);
+    if (entry === null) return;
+    drawWave(ctx, entry, pxWidth, h);
+  }
+  function drawWave(ctx, entry, pxWidth, h) {
     ctx.clearRect(0, 0, pxWidth, h);
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     const mid = h / 2;
@@ -5436,21 +5484,24 @@
   window.addEventListener("editor-add-source", (ev) => {
     const entry = ev.detail;
     if (!editor.edl || !editor.clock) return;
-    const laneKind = entry.mediaKind;
-    const used = new Set(
-      editor.edl.segments.filter((s) => s.lane.kind === laneKind).map((s) => s.lane.index)
-    );
-    let index = 0;
-    while (used.has(index)) index++;
-    if (index >= editor.edl.lanes[laneKind]) editor.edl.lanes[laneKind] = index + 1;
+    const kinds = entry.mediaKind === "mixed" ? ["video", "audio"] : [entry.mediaKind];
     const len = Math.min(entry.durationUs, 5e6);
-    editor.edl.segments.push({
-      lane: { kind: laneKind, index },
-      source: entry.source,
-      fromUs: 0,
-      toUs: len,
-      startUs: editor.clock.position
-    });
+    for (const laneKind of kinds) {
+      if (laneKind === "audio" && !entry.media.audio) continue;
+      const used = new Set(
+        editor.edl.segments.filter((s) => s.lane.kind === laneKind).map((s) => s.lane.index)
+      );
+      let index = 0;
+      while (used.has(index)) index++;
+      if (index >= editor.edl.lanes[laneKind]) editor.edl.lanes[laneKind] = index + 1;
+      editor.edl.segments.push({
+        lane: { kind: laneKind, index },
+        source: entry.source,
+        fromUs: 0,
+        toUs: len,
+        startUs: editor.clock.position
+      });
+    }
     editor.rebuild(true);
     commitHistory();
   });

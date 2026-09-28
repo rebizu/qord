@@ -260,25 +260,32 @@ function segmentBlock(
 }
 
 /** Adds a picked source to its lane at the playhead (one segment per lane —
- * overlaps are a validation error, so the first free lane wins). */
+ * overlaps are a validation error, so the first free lane wins). A mixed
+ * source places BOTH segments from the one file (video + audio, each on its
+ * own first-free lane); the trim bounds both. */
 window.addEventListener('editor-add-source', (ev) => {
   const entry = (ev as CustomEvent<CatalogSource>).detail;
   if (!editor.edl || !editor.clock) return;
-  const laneKind = entry.mediaKind;
-  const used = new Set(
-    editor.edl.segments.filter((s) => s.lane.kind === laneKind).map((s) => s.lane.index),
-  );
-  let index = 0;
-  while (used.has(index)) index++;
-  if (index >= editor.edl.lanes[laneKind]) editor.edl.lanes[laneKind] = index + 1;
+  const kinds: Array<'video' | 'audio'> = entry.mediaKind === 'mixed'
+    ? ['video', 'audio']
+    : [entry.mediaKind];
   const len = Math.min(entry.durationUs, 5_000_000);
-  editor.edl.segments.push({
-    lane: { kind: laneKind, index },
-    source: entry.source,
-    fromUs: 0,
-    toUs: len,
-    startUs: editor.clock.position,
-  });
+  for (const laneKind of kinds) {
+    if (laneKind === 'audio' && !entry.media.audio) continue;
+    const used = new Set(
+      editor.edl.segments.filter((s) => s.lane.kind === laneKind).map((s) => s.lane.index),
+    );
+    let index = 0;
+    while (used.has(index)) index++;
+    if (index >= editor.edl.lanes[laneKind]) editor.edl.lanes[laneKind] = index + 1;
+    editor.edl.segments.push({
+      lane: { kind: laneKind, index },
+      source: entry.source,
+      fromUs: 0,
+      toUs: len,
+      startUs: editor.clock.position,
+    });
+  }
   editor.rebuild(true);
   commitHistory();
 });
