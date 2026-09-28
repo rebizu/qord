@@ -371,6 +371,7 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
   get selected() { return editor.selected; },
   get selectedOverlay() { return editor.selectedOverlay; },
   overlayHandles() { return selectedOverlayHandles(); },
+  rebuild(redrawOnly?: boolean) { editor.rebuild(redrawOnly); },
   select(seg: EditDecisions['segments'][number] | null): void {
     editor.selected = seg;
     syncToolButtons(editor.clock);

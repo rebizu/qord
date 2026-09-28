@@ -433,6 +433,49 @@ async function main(): Promise<number> {
       'Delete removes the selected overlay');
     await shot(ws, '6-removed');
 
+    // --- filmstrip styling (phase 4): a video-lane segment block shows
+    // rounded corners, a border, and the dark bottom gradient under the
+    // label (thumbnail content needs a probed source; the styling is on
+    // the block itself). Re-add an overlay first so the stage has content.
+    await ws.evaluate(`(() => {
+      const edl = window.__qordEditor.edl;
+      edl.segments.push({
+        lane: { kind: 'video', index: 0 }, source: { kind: 'recording', id: 1 },
+        fromUs: 0, toUs: 3_000_000, startUs: 0,
+      });
+      return true;
+    })()`);
+    // Re-render through the page's own rebuild hook.
+    await ws.evaluate(`window.__qordEditor.rebuild(true); true`);
+    await new Promise((r) => setTimeout(r, 300));
+    const blockStyled = JSON.parse((await ws.evaluate(`(() => {
+      const block = document.querySelector('.lane .block');
+      if (!block) return JSON.stringify({ found: false });
+      const cs = getComputedStyle(block);
+      const grad = getComputedStyle(block, '::before');
+      return JSON.stringify({
+        found: true,
+        radius: cs.borderRadius,
+        border: cs.borderTopWidth,
+        gradient: grad.backgroundImage.includes('gradient'),
+      });
+    })()`)) as string) as { found: boolean; radius: string; border: string; gradient: boolean };
+    if (!blockStyled.found) {
+      const diag = await ws.evaluate(`JSON.stringify({
+        blocks: document.querySelectorAll('.block').length,
+        lanes: document.querySelectorAll('.lane').length,
+        segs: window.__qordEditor.edl.segments.length,
+        lanesEdl: window.__qordEditor.edl.lanes,
+        err: document.querySelector('.error')?.textContent ?? null,
+      })`);
+      console.log(`    filmstrip diag: ${diag}`);
+    }
+    check(blockStyled.found === true, 'segment block rendered');
+    check(blockStyled.found && blockStyled.radius !== '0px' && blockStyled.border !== '0px'
+      && blockStyled.gradient === true,
+      `block styling: radius ${blockStyled.radius}, border ${blockStyled.border}, gradient ${blockStyled.gradient}`);
+    await shot(ws, '7-filmstrip');
+
     ws.close();
   } finally {
     chrome.kill();

@@ -166,7 +166,7 @@ function segmentBlock(
   const label = document.createElement('span');
   label.className = 'seg-label';
   // Readable over any filmstrip/waveform: dark chip behind light text.
-  label.style.cssText = 'position:relative;background:rgba(0,0,0,0.6);color:#e8e8e8;' +
+  label.style.cssText = 'position:relative;z-index:2;background:rgba(0,0,0,0.6);color:#e8e8e8;' +
     'padding:1px 5px;border-radius:4px;font-size:11px;';
   label.textContent = truncateLabel(`${srcLabel} · ${durS}s`, 22);
   block.appendChild(label);

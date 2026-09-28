@@ -182,6 +182,14 @@
     .block.audio {
       border-color: var(--audio-edge); background: var(--audio-block);
     }
+    /* Filmstrip legibility (editor-followups_20260928): a dark bottom
+       gradient under the segment label — thumbs/frames stay visible, the
+       label chip stays readable over any frame. */
+    .block::before {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
+      pointer-events: none; z-index: 1;
+      background: linear-gradient(to top, rgba(4, 7, 11, 0.78), rgba(4, 7, 11, 0));
+    }
     .block.audio::after {
       content: ""; position: absolute; inset: 0; pointer-events: none;
       background: repeating-linear-gradient(115deg,

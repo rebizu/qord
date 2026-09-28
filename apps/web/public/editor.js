@@ -5454,7 +5454,7 @@
     const durS = ((seg.toUs - seg.fromUs) / 1e6).toFixed(1);
     const label = document.createElement("span");
     label.className = "seg-label";
-    label.style.cssText = "position:relative;background:rgba(0,0,0,0.6);color:#e8e8e8;padding:1px 5px;border-radius:4px;font-size:11px;";
+    label.style.cssText = "position:relative;z-index:2;background:rgba(0,0,0,0.6);color:#e8e8e8;padding:1px 5px;border-radius:4px;font-size:11px;";
     label.textContent = truncateLabel(`${srcLabel} \xB7 ${durS}s`, 22);
     block.appendChild(label);
     const position = () => {
@@ -6535,6 +6535,9 @@
     },
     overlayHandles() {
       return selectedOverlayHandles();
+    },
+    rebuild(redrawOnly) {
+      editor.rebuild(redrawOnly);
     },
     select(seg) {
       editor.selected = seg;
