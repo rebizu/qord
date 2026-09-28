@@ -1,0 +1,23 @@
+Task: Write failing tests + Implement overlay geometry core (phase 1, both tasks)
+
+Commit 510b426.
+
+Summary: @qord/editor gains overlayLines/overlayBounds/overlayHitTest
+(injected TextMeasurer, framework-free; red confirmed first — no
+matching exports). Bounds: align-aware unrotated rect + anchor +
+rotation + per-line layout (text/centerY/width); line block centers on
+the anchor so single-line degenerates exactly to the historic draw
+(glyph middle on the anchor). Hit-test: topmost-first (EDL array order
+= z-order), inverse-rotated point test (transpose of the canvas
+rotation matrix), 4 px click padding. Draw path (tools/editor
+drawOne) refactored onto the same per-line layout with a measureText-
+backed browser measurer over a detached offscreen ctx — single-line
+pixel-identical, multi-line now drawn everywhere the shared path runs.
+21 checks green; editor bundle builds.
+
+Files: packages/editor/{src/overlays.ts,test/overlay-geometry.test.*,
+package.json}; tools/editor/overlays.ts; apps/web/public/editor.js.
+
+Why: bounds/hit-test are the contract the Phase 2 canvas handles
+consume; keeping the math in the node-tested package keeps the
+framework-free rule.
