@@ -36,12 +36,12 @@ checkpoints, git notes). All paths repo-relative.
       path (code-verified identical) `c2c0f29`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Filmstrip styling + battery
+## Phase 4: Filmstrip styling + battery [checkpoint: 5fa0292]
 
-- [ ] Task: Filmstrip visual pass: rounded corners, thin border, dark
+- [x] Task: Filmstrip visual pass: rounded corners, thin border, dark
       bottom gradient under segment labels (presentation-only; decode/
-      cache untouched); screenshot check
-- [ ] Task: Full battery: `pnpm -r build`, all package tests,
+      cache untouched); screenshot check `5fa0292`
+- [x] Task: Full battery: `pnpm -r build`, all package tests,
       `npm run selftest`, `dotnet test`; nothing visual presented
-      without a fresh screenshot
+      without a fresh screenshot `5fa0292`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
