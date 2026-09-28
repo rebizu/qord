@@ -3034,7 +3034,19 @@ var SfuConnection = class _SfuConnection {
     this.send(Verbs.join(this.options.room, this.options.name));
     const joinReply = await this.waitForLine();
     if (joinReply.kind !== "ok") throw new Error(`JOIN refused: ${describe(joinReply)}`);
-    await this.authWithToken(this.options.token);
+    const tokens = this.options.authTokens ?? [this.options.token];
+    let authed = false;
+    let lastRefusal = null;
+    for (const t of tokens) {
+      this.send(Verbs.auth(t));
+      const authReply = await this.waitForLine();
+      if (authReply.kind === "ok") {
+        authed = true;
+      } else {
+        lastRefusal = authReply;
+      }
+    }
+    if (!authed) throw new Error(`AUTH refused: ${describe(lastRefusal)}`);
     this.status.emit("joined");
   }
   /** Sends AUTH with a token on the open connection and resolves on OK.
@@ -3264,7 +3276,8 @@ var QordBot = class _QordBot {
    * audio sid untouched. The CONFIG header is honest: real dims AND real
    * audio fields (mono 16 kHz) — the header is what makes the sid
    * recordable and what lets players extract the audio track. Envelope
-   * mediaType stays honest per packet: 1 audio, 2 video. */
+   * mediaType stays honest per packet (browser convention: 0 video,
+   * 1 audio). */
   async playMixed(source, video) {
     if (this.closed) throw new Error("bot is closed");
     if (this.pump) throw new Error("play() already running");

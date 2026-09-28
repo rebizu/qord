@@ -82,7 +82,14 @@ function main() {
   const sparse = computePeaks(tiny, 0, 3, 6);
   check(sparse.min.length === 6, "overspecified buckets still allocate");
   check(sparse.max[0] === 0 && sparse.min[0] === 0, "empty buckets are zeroed");
-  check(sparse.max[1] === -0.9 && sparse.min[1] === -0.9, "single-sample bucket has min === max");
+  check(
+    sparse.max[1] === sparse.min[1] && Math.abs(sparse.max[1] - 0.1) < 1e-6,
+    "single-sample bucket has min === max (0.1)"
+  );
+  check(
+    sparse.max[3] === sparse.min[3] && Math.abs(sparse.max[3] + 0.9) < 1e-6,
+    "negative sample bucket has min === max (-0.9)"
+  );
   const silence = computePeaks(new Float32Array(8e3), 0, 8e3, 8);
   check(silence.min.every((v) => v === 0) && silence.max.every((v) => v === 0), "silence is all zeros");
   const empty = computePeaks(tiny, 2, 2, 4);

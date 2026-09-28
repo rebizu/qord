@@ -823,7 +823,7 @@ async function main() {
     check(page !== null, "chrome opened the web client");
     if (!page) throw new Error("no page target");
     const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
-    void ws.send("Page.enable");
+    await ws.send("Page.enable");
     await ws.evaluate(PAGE_HELPERS);
     await ws.evaluate(`localStorage.setItem('qord.session', ${JSON.stringify(owner.session)}); true`);
     await ws.evaluate(`location.href = '/edit/${editId}'`);

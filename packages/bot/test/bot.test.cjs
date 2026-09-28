@@ -488,7 +488,19 @@ var SfuConnection = class _SfuConnection {
     this.send(Verbs.join(this.options.room, this.options.name));
     const joinReply = await this.waitForLine();
     if (joinReply.kind !== "ok") throw new Error(`JOIN refused: ${describe(joinReply)}`);
-    await this.authWithToken(this.options.token);
+    const tokens = this.options.authTokens ?? [this.options.token];
+    let authed = false;
+    let lastRefusal = null;
+    for (const t of tokens) {
+      this.send(Verbs.auth(t));
+      const authReply = await this.waitForLine();
+      if (authReply.kind === "ok") {
+        authed = true;
+      } else {
+        lastRefusal = authReply;
+      }
+    }
+    if (!authed) throw new Error(`AUTH refused: ${describe(lastRefusal)}`);
     this.status.emit("joined");
   }
   /** Sends AUTH with a token on the open connection and resolves on OK.
@@ -3163,6 +3175,9 @@ var QovStreamSender = class {
 };
 
 // src/index.ts
+var QOV_PACKET_VIDEO = 0;
+var ENVELOPE_MEDIA_VIDEO = 0;
+var ENVELOPE_MEDIA_AUDIO = 1;
 var QordBot = class _QordBot {
   connection;
   identity;
@@ -3243,6 +3258,80 @@ var QordBot = class _QordBot {
           return;
         }
         qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
+        sender.flushAudioBatch();
+        frames++;
+      }, this.options.frameMs);
+    });
+    source.close();
+    if (!this.closed) {
+      if (this.options.speakingAnnouncer) this.connection.send(Verbs.speaking(false));
+      this.unpublish();
+    }
+    return frames;
+  }
+  /** Mixed publish (mixed-recordings_20260925): ONE sid carrying video
+   * frames interleaved with the source's QOA audio. Still ONE audio PUBLISH
+   * — bots are voice-only, and the SFU is envelope-only (it routes and
+   * records by sid, never opening packets), so video chunk packets ride the
+   * audio sid untouched. The CONFIG header is honest: real dims AND real
+   * audio fields (mono 16 kHz) — the header is what makes the sid
+   * recordable and what lets players extract the audio track. Envelope
+   * mediaType stays honest per packet (browser convention: 0 video,
+   * 1 audio). */
+  async playMixed(source, video) {
+    if (this.closed) throw new Error("bot is closed");
+    if (this.pump) throw new Error("play() already running");
+    const { sid } = this.options;
+    this.connection.send(Verbs.publish(sid, "audio"));
+    const qov = new QovEncoder(
+      video.width,
+      video.height,
+      video.fps,
+      1,
+      4 | 16,
+      16,
+      true,
+      50,
+      void 0,
+      1,
+      MULTIRATE.sampleRate,
+      false,
+      false
+    );
+    qov.writeHeader();
+    this.connection.send(Verbs.config(sid, Buffer.from(qov.headerBytes()).toString("base64")));
+    const sender = new QovStreamSender(
+      (packet) => this.connection.sendMedia(writeMediaEnvelope(
+        sid,
+        packet.length > 5 && packet[5] === QOV_PACKET_VIDEO ? ENVELOPE_MEDIA_VIDEO : ENVELOPE_MEDIA_AUDIO,
+        packet
+      ))
+    );
+    qov.onChunk = (chunk) => sender.sendChunk(chunk, (chunk[0] ?? 0) >= 16);
+    this.published = true;
+    const announcer = new SpeakingAnnouncer();
+    if (this.options.speakingAnnouncer) {
+      announcer.feed(false);
+      const state = announcer.feed(true);
+      if (state === "on") this.connection.send(Verbs.speaking(true));
+    }
+    const frameSamples = Math.round(MULTIRATE.sampleRate * this.options.frameMs / 1e3);
+    let frames = 0;
+    await new Promise((resolve) => {
+      this.playResolve = resolve;
+      this.pump = setInterval(() => {
+        const pcm = source.readFrame();
+        if (pcm === null) {
+          this.stop();
+          return;
+        }
+        qov.encodeAudio(pcm, Math.round(frames * frameSamples * (1e6 / MULTIRATE.sampleRate)));
+        const pixels = video.frameAt(frames);
+        if (pixels !== null) {
+          const ts = Math.round(frames * 1e6 / video.fps);
+          if (frames % 10 === 0) qov.encodeKeyframe(pixels, ts);
+          else qov.encodePFrame(pixels, ts);
+        }
         sender.flushAudioBatch();
         frames++;
       }, this.options.frameMs);
