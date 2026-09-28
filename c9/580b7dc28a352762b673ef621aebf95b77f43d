@@ -1,31 +1,14 @@
-Task: Implement --mixed in example bot + Live gate (phases 2, both tasks)
+Phase 2 Verification & Checkpoint — Mixed Audio+Video Recordings
 
-Commit c9580b7.
-
-Summary: @qord/bot playMixed(source, video) — one audio PUBLISH (bots
-voice-only; SFU is envelope-only so Video packets ride the audio sid),
-honest CONFIG (dims + mono 16 kHz), per-tick encodeAudio + frameAt
-encode through the chunk-type-aware sendChunk branch (video flushes the
-audio batch first, keeping frame ids ordered), envelope mediaType per
-packet (1 audio / 2 video — browser VoiceReceiver filters mediaType==1
-so voice rooms are unaffected). Node-tested via fake socket
-(test/mixed.test.ts, 11 checks: wire order, honest header bytes vs a
-reference encoder, both packet kinds flow, null frameAt skips ticks,
-stop() unpublishes). Example CLI: --mixed [song.wav], gate counts both
-kinds. Live gate tools/gate/mixed_record.ts (real server): both runs
-exit 0 (43 video + 39 audio envelopes), recorded mixed file decodes
-standalone — 36 frames, 57600 audio samples, classifyMedia=mixed.
-
-Debugging lessons baked into the gate: expect() must CONSUME matched
-backlog lines (the second INVITE_MINT capture re-matched the first
-reply and the run-2 listener authed with a burned invite); RECORD_START
-needs PUBLISHED + a 500ms settle (CONFIG race); pkill patterns must not
-match the invoking shell's own cmdline.
-
-Files: packages/bot/src/index.ts, test/mixed.test.{ts,cjs}, package.json;
-tools/bots/example.{ts,cjs}; tools/gate/mixed_record.{ts,cjs} (+ script),
-mixed_decode.ts (minFrames variant).
-
-Why: the bot mixed sid is the agent-verifiable proof that one mixed
-file works end to end — publish → SFU → recorder → HTTP → decode —
-without touching recorder or wire.
+Scope: 5cc1059 (phase 1 checkpoint) → c9580b7. Automated: pnpm --filter
+@qord/bot test (BOT MIXED/HANDSHAKE/PUMP TESTS GREEN — 11 new playMixed
+checks); pnpm --filter @qord/bots build clean. Live gate (pnpm --filter
+@qord/gate mixed-record against a fresh real SFU on :8099, MIXED LIVE
+GATE GREEN): example bot --mixed --gate exits 0 twice (43 video + 39
+audio envelopes on sid 7, rms 0.194); owner RECORD_START mid-stream →
+RECORD_STOP finalized rec 1; GET /recordings/1 (member token) → 200;
+standalone decode: classifyMedia=mixed, 36 frames indexed (≥15), honest
+mono/16 kHz header, first+last frames decode across audio chunks, audio
+track extracts 57600 samples. User confirmed checkpoint 2026-09-28.
+Manual visual pass deferred to the Phase 3 owner device check (the bot
+publishes no UI).
