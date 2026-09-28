@@ -1,0 +1,22 @@
+Task: Recorder proof: bot mixed recording decodes standalone with both media
+
+Commit 5cc1059.
+
+Summary: two-half proof that the recorder handles interleaved media
+without any recorder change. C# half:
+RecordingManagerTests.MixedInterleavedChunksPassThroughByteForByte feeds
+video+audio+video through one sid and asserts the file equals header +
+chunks in arrival order + END — verbatim pass-through, envelope-only
+holds (recorder sources show zero diff). Node half: tools/gate/
+mixed_decode.ts selfcheck builds a mixed .qov the way the recorder lays
+files out (honest mono/16 kHz header, interleaved keyframes/P-frames +
+QOA audio) and decodes standalone via QovStreamingDecoder: 12 frames
+indexed and decoded across audio chunks, getAudioTracks extracts 19200
+samples at 16 kHz, classifyMedia says mixed. Builder helpers exported
+for the Phase 2 live gate to decode what the REAL recorder writes.
+
+Files: server/Qord.Sfu.Tests/RecordingTests.cs, tools/gate/mixed_decode.{ts,cjs},
+tools/gate/package.json (mixed-decode script + @qord/editor dep), pnpm-lock.yaml.
+
+Why: the spec's core bet is that recorder + wire already tolerate mixed
+sids — this pins that as tests instead of assuming it.
