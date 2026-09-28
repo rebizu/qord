@@ -18,7 +18,7 @@ checkpoints, git notes). All paths repo-relative.
       expected unchanged (envelope-only) — assert, don't assume `5cc1059`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Bot mixed mode (TDD where pure + live gate)
+## Phase 2: Bot mixed mode (TDD where pure + live gate) [checkpoint: c9580b7]
 
 - [x] Task: Implement `--mixed <wav>` in `tools/bots/example.ts`: ONE sid
       (video CONFIG with honest audio fields) whose timer interleaves
