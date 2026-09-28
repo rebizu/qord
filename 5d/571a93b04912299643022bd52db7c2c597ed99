@@ -1,0 +1,41 @@
+Task: Combined camera publisher + Live check (phase 3, both tasks)
+
+Commit 5d571a9.
+
+Summary: cameraOn (non-survival) publishes ONE video sid; VideoSender
+combined mode interleaves gated Opus mic windows via feedAudio (the
+VoiceSender.setSink redirect happens AFTER DTX/PTT gating and SPEAKING,
+so suppression stays honest and rings keep working); the standalone
+audio sid is unpublished and re-allocated on cameraOff. Honest CONFIG
+(dims + mono 16 kHz). Envelope mediaType per packet (0 video / 1 audio
+browser convention — also fixed the Phase 2 bot's 2-stamp). Peers hear
+combined sids: VideoReceiver routes audio envelopes to a sink wired to
+VoiceReceiver.ensureCombined playback (no second SUBSCRIBE — that would
+clobber the rung record). Survival: camera topology rebuilt via
+cameraOff→cameraOn (video-only rung 2 + own audio sid); screen keeps
+the in-place switch. BONUS FIX (required for recordability): the voice
+connection now attaches the stored session identity after the token
+handoff (multi-token AUTH, refusal keeps identity) — voice publishers
+were anonymous, and the recorder refuses anonymous publishers, so no
+voice/camera recording could ever carry attribution.
+
+Live gate tools/gate/mixed_browser.ts (real headless Chrome, fake
+camera+mic, CDP Runtime.evaluate driving the real UI): claim → voice →
+camera ⇒ PUBS exactly 'camuser:<sid>:video:1'; RECORD_START/STOP ⇒ 200
+fetch ⇒ 83 video frames + 28 opus AUDIO chunks, classifyMedia=mixed,
+first+last frames decode; survival toggle ⇒ video:2 + audio pubs, 4s
+recording classifies plain video. 22 checks green.
+
+Gate-driven lessons: PUBS is backfill-only (no request verb — snapshot
+via a fresh observer socket); one room per socket (RequireNotJoined);
+invite auth must FOLLOW the session auth on the socket or the
+membership grant is not attributed to the account; CDP target
+selection must wait for the app URL; pkill -f patterns must never
+match the invoking shell (bracket trick).
+
+Files: apps/web/src/lib/voice/{voiceSession,sender,receiver,
+video-sender,video-receiver}.ts; tools/gate/mixed_browser.{ts,cjs};
+packages/bot/{src/index.ts,test/mixed.test.*} (mediaType fix).
+
+Why: the browser combined publisher is the product-facing half of the
+track — one recordable sid per person, picture + sound in one file.
