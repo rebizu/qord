@@ -6,16 +6,16 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Probe 'mixed' kind + recorder proof (TDD, node-first)
 
-- [ ] Task: Write failing tests (`@qord/editor`): classification over
+- [x] Task: Write failing tests (`@qord/editor`): classification over
       chunk-type lists — both kinds present ⇒ `mixed`; video-only / audio-only
-      unchanged; empty/unknown unchanged
-- [ ] Task: Implement the mixed-aware classifier in `@qord/editor` + wire
+      unchanged; empty/unknown unchanged `63dc8e5`
+- [x] Task: Implement the mixed-aware classifier in `@qord/editor` + wire
       the page probe (`tools/editor/sources.ts`) to scan chunk types from
       the index (not just first byte); update CatalogSource/editor lane
-      plumbing for `mixed` — tests green
-- [ ] Task: Recorder proof: bot mixed recording decodes standalone with
+      plumbing for `mixed` — tests green `6220cbb`
+- [x] Task: Recorder proof: bot mixed recording decodes standalone with
       both media (extend a gate script or a node selfcheck); recorder code
-      expected unchanged (envelope-only) — assert, don't assume
+      expected unchanged (envelope-only) — assert, don't assume `5cc1059`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Bot mixed mode (TDD where pure + live gate)
