@@ -31,13 +31,13 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Browser combined publisher
 
-- [ ] Task: Camera-on publishes ONE combined video sid: the video encode
+- [x] Task: Camera-on publishes ONE combined video sid: the video encode
       loop interleaves the mic capture (existing QOA path) — honest CONFIG
       (dims + audioChannels/rate); mic-only / camera-off / survival paths
-      unchanged (survival keeps video-only low rung)
-- [ ] Task: Live check (owner-assisted for real devices; agent-verified via
+      unchanged (survival keeps video-only low rung) `5d571a9`
+- [x] Task: Live check (owner-assisted for real devices; agent-verified via
       a scripted mic-less fallback or synthetic audio injection):
-      combined sid publishes, records, and the file classifies `mixed`
+      combined sid publishes, records, and the file classifies `mixed` `5d571a9`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Consumers — editor, SessionPlayer, clip player, watch stage
