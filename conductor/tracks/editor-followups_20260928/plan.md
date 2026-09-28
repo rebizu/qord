@@ -28,12 +28,12 @@ checkpoints, git notes). All paths repo-relative.
       via the __qordEditor hook; screenshots reviewed before presenting `ea6c8ca`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Multi-line text end-to-end
+## Phase 3: Multi-line text end-to-end [checkpoint: c2c0f29]
 
-- [ ] Task: Panel text input → textarea persisting `\n` into ov.text
+- [x] Task: Panel text input → textarea persisting `\n` into ov.text
       (validation unchanged); preview pixel check: a two-line overlay
       renders two stacked lines; export rides the unchanged shared draw
-      path (code-verified identical)
+      path (code-verified identical) `c2c0f29`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Filmstrip styling + battery
