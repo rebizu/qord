@@ -61,3 +61,6 @@ checkpoints, git notes). All paths repo-relative.
       sources doc; AGENTS.md notes the honest-CONFIG rule for combined
       publishers `ea72a6e`
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase: Review Fixes
+- [~] Task: Apply review suggestions
