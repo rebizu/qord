@@ -1,22 +1,16 @@
-Task: Recorder proof: bot mixed recording decodes standalone with both media
+Phase 1 Verification & Checkpoint — Mixed Audio+Video Recordings
 
-Commit 5cc1059.
+Scope: 8a6ab09 (track start) → 5cc1059. Automated battery (all green):
+pnpm --filter @qord/editor test (13 new classifyMedia checks + all
+existing suites, incl. repaired peaks assertions); npm run build:editor
+(typecheck + bundle clean — was red on main, fixed); pnpm --filter
+@qord/gate mixed-decode (MIXED DECODE SELFCHECK GREEN — mixed .qov in
+recorder layout decodes standalone: frames across audio chunks, audio
+track extracts, classifyMedia=mixed); dotnet test --filter
+RecordingManagerTests (11/11 incl. MixedInterleavedChunksPassThrough-
+ByteForByte — recorder sources untouched, verified via git diff).
 
-Summary: two-half proof that the recorder handles interleaved media
-without any recorder change. C# half:
-RecordingManagerTests.MixedInterleavedChunksPassThroughByteForByte feeds
-video+audio+video through one sid and asserts the file equals header +
-chunks in arrival order + END — verbatim pass-through, envelope-only
-holds (recorder sources show zero diff). Node half: tools/gate/
-mixed_decode.ts selfcheck builds a mixed .qov the way the recorder lays
-files out (honest mono/16 kHz header, interleaved keyframes/P-frames +
-QOA audio) and decodes standalone via QovStreamingDecoder: 12 frames
-indexed and decoded across audio chunks, getAudioTracks extracts 19200
-samples at 16 kHz, classifyMedia says mixed. Builder helpers exported
-for the Phase 2 live gate to decode what the REAL recorder writes.
-
-Files: server/Qord.Sfu.Tests/RecordingTests.cs, tools/gate/mixed_decode.{ts,cjs},
-tools/gate/package.json (mixed-decode script + @qord/editor dep), pnpm-lock.yaml.
-
-Why: the spec's core bet is that recorder + wire already tolerate mixed
-sids — this pins that as tests instead of assuming it.
+Manual verification (deferred by nature): visual editor checks need a
+mixed recording, which only exists from Phase 2 on — the owner-confirmed
+plan is to run the visual pass after Phase 2's live gate produces a real
+mixed file. User confirmed checkpoint 2026-09-28.
