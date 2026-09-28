@@ -1,0 +1,21 @@
+Task: Filmstrip styling + Full battery (phase 4, both tasks)
+
+Commit 5fa0292.
+
+Summary: .block::before dark bottom gradient (46% height, fade to
+transparent) under the segment label; label chip z-index 2 so it stays
+legible over thumbs; audio blocks keep their stripe ::after (gradient
++ stripe coexist). Rounded corners/border already existed from
+editor-polish. Thumbnail decode/cache untouched. Gate: filmstrip
+section asserts computed radius/border/gradient on a real rendered
+block + 7-filmstrip.png reviewed; __qordEditor.rebuild() exposed for
+drivers (zoom-fit no-ops at index 0 — not a rebuild trigger).
+Battery: pnpm -r build 0 errors; editor/protocol/voice/bot-media/bot/
+clip-player suites green; npm run selftest SELF-TEST GREEN;
+dotnet test 231/231.
+
+Files: apps/web/public/editor.html; tools/editor/timeline.ts;
+tools/editor/page.ts; tools/gate/editor_handles.{ts,cjs}; bundles.
+
+Why: label legibility over filmstrips was the last named follow-up;
+the battery closes the track.
