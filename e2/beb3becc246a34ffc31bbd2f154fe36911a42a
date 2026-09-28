@@ -1,0 +1,17 @@
+v0.6.0 release-cut Phase 2 — full gate battery vs the packaged container (localhost:8080), all green on e2beb3b bytes.
+
+Battery (each against a fresh container DB unless noted):
+1. m4_record (19 checks: record → serve → decode → scrub → clip) — GREEN
+2. sessions_live (SESSION_START/STOP, multi-track, recovery) — GREEN
+3. bot envelope gate (tools/bots/example.cjs --gate) — GREEN
+4. mixed-record (bot --mixed → real recording → standalone decode) — GREEN
+5. mixed-browser (headless Chrome, fake devices → combined publish → record → decode → clip → editor placement) — GREEN
+6. editor-handles (overlay drag/select/rotate/size gate) — GREEN
+7. m4_crash (record → SIGKILL container → restart → RecoverOrphans → verify) — GREEN
+8. search probe (FTS hit + cross-room isolation) — GREEN (dev :8099 + container)
+9. perms probe (open-post OK → posting=admin member ERR → ROOM_ROLE promote OK) — GREEN (dev :8099 + container)
+10. vod_live mechanics vs container: publish rung=1 + CONFIG + RECORD_START → LIVE rec=1 → publisher SIGKILL → row auto-finalized state=completed, size=128808, publisher attributed (publisher#2062); verified via RECORDINGS listing as an owner session.
+
+Triage: every failure was battery-harness, no product defects — MSG takes text=<escaped> and has NO OK (broadcast is the ack); probes each need a fresh DB (the bootstrap is one-shot — a sibling probe burns it); container writes data/ as root (alpine:3 wipe in fresh()); token extraction needs case-insensitive hex + the invite is awk field 3; Raw.expect scans the backlog so stale JOIN/AUTH OKs satisfy later expects (flush() before CLAIMED/promotion); ROOM_ROLE user= is the numeric uid from CLAIMED; the per-recipient SETTINGS copy is the ordering barrier before asserting enforcement.
+
+Repo suites (selftest / dotnet test / pnpm -r build) run in the Phase 4 final battery per plan. Owner-run device passes (fresh-eyes CHECKLIST, listen-tests) land in Phase 3's CHECKLIST refresh.
