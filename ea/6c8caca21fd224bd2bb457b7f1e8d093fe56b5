@@ -1,28 +1,13 @@
-Task: Canvas handles + CDP interaction check (phase 2, both tasks)
+Phase 2 Verification & Checkpoint — Editor Interactions
 
-Commit ea6c8ca.
-
-Summary: overlay-handles.ts wires the stage pointer handlers (select/
-move/rotate/size via overlayBounds+overlayHitTest), draws the dashed
-frame + rotation arm + size square in the preview loop, syncs the
-panel (highlight, scroll, drag-end re-render), and adds Escape/
-Delete. state.ts gains selectedOverlay; preview.ts paints handles
-after the overlay pass; page.ts wires + exposes selectedOverlay/
-overlayHandles in the __qordEditor hook. Gate editor-handles (real
-headless Chrome, CDP): 12 checks green — including rotation 45° and
-size 24→48 via dispatched pointer events on the module-computed
-handle points — with step screenshots (2-selected, 5-sized) reviewed:
-frame/arm/knob track the text at any rotation.
-
-Warts caught by the visual pass: panel number fields went stale after
-canvas drags (fixed: re-render on the selection event); gate initially
-mirrored the handle math and diverged (fixed: the hook returns the
-module's own points — single source of truth). TRAP: build:editor
-writes public/editor.js, but the SERVED page only updates after a
-vite build (dist) + webdist copy — stale dist cost three gate runs.
-
-Files: tools/editor/{overlay-handles,overlays,preview,page,state}.ts;
-apps/web/public/editor.js; tools/gate/editor_handles.{ts,cjs}+script.
-
-Why: direct canvas manipulation was the headline editor follow-up;
-the gate pins the interactions as regressions.
+Scope: 510b426 (phase 1 checkpoint) → ea6c8ca. Automated: editor
+handles gate (tools/gate editor-handles, real headless Chrome over
+CDP driving the real /edit page) 12/12: panel add → click-select →
+panel row highlight sync → drag x/y (0.375/0.65) → rotation handle
+45.0° → size handle 24→48 → Escape deselect → Delete (no-op without
+selection, removes when selected). Step screenshots /tmp/editor-
+handles/*.png reviewed by the agent: dashed frame + rotation arm +
+size square track the text at 0° and 45°; panel row highlighted.
+Wart found + fixed in the visual pass: panel number fields went stale
+after canvas drags (now re-render on the selection event). User
+confirmed checkpoint 2026-09-28.
