@@ -42,7 +42,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   targetOrigin), "copy link" in the admin invite panel [7599051]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Native shell — multi-server config, paste + qord:// join
+## Phase 4: Native shell — multi-server config, paste + qord:// join [checkpoint: c3dd0a6]
 
 - [x] Task: Write failing node tests — `qord-shell.json` server-list config
   (normalize/validate, single-entry → list migration); join-URL routing from
