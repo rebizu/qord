@@ -8,7 +8,7 @@ evidence.
 
 ## Phase 1: Image rebuild + container smoke
 
-- [ ] Task: Clean-context `docker compose build` at HEAD, fresh `./data`,
+- [x] Task: Clean-context `docker compose build` at HEAD, fresh `./data`,
       boot check (tokens once, healthcheck green), static parity (`/`,
       `/editor.html`, `/clips-player.js`, `/auth/oidc/complete.html`) +
       the federation surfaces (`/.well-known/qord.json`,
