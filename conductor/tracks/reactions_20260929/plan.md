@@ -56,3 +56,6 @@ golden fixture + BOTH sides in ONE commit.
   GREEN 17 checks; selftest GREEN; dotnet 281/281; protocol 10/10
   suites; pnpm -r build clean; live visual pass in Phase 3)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions 5342581
