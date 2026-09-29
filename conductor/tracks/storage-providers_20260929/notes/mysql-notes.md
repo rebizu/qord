@@ -91,3 +91,26 @@ recordings → recording_sessions → clips → edits. Ids preserved via
 explicit-id inserts; after import: PG `setval(pg_get_serial_sequence(t,
 id), max(id))` per table, MySQL `ALTER TABLE t AUTO_INCREMENT = max+1`.
 Refuse when the target has any rows; never write the SQLite source.
+
+
+## MySQL dialect lessons (learned in Phase 4 — keep for future migrations)
+
+- `CREATE INDEX IF NOT EXISTS` does NOT exist (MariaDB-only) — indexes go
+  INLINE in the CREATE TABLE (`INDEX idx_... (cols)`), which is itself
+  idempotent per open.
+- `CREATE OR REPLACE TRIGGER` does NOT exist either (MariaDB-only) — use
+  `DROP TRIGGER IF EXISTS` + `CREATE TRIGGER` (the SQLite house pattern).
+  MySQL has no WHEN clause on triggers — the guard moves into a
+  BEGIN..END body; the server parses it inside a batched schema string
+  (DELIMITER is a CLI fiction).
+- Every derived table needs its own alias (`FROM (...) AS recent`) —
+  SQLite/PG don't care.
+- MySqlConnector defaults to FOUND-rows semantics (`UseAffectedRows=false`),
+  so `ON DUPLICATE KEY UPDATE x = x` returns 1 on BOTH branches — the
+  React idempotency check asks first (SELECT exists) instead of trusting
+  the affected count. Never use INSERT IGNORE (downgrades unrelated
+  errors to warnings).
+- MySQL PRESERVES alias case, so `SELECT x AS SenderUid` works for Dapper
+  record matching without quoting (PG folds — quoted there).
+- Explicit-id inserts AUTO-advance the AUTO_INCREMENT counter (unlike PG's
+  sequences) — the Phase 5 importer needs no realignment pass for MySQL.

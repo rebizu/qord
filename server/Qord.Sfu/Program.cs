@@ -19,8 +19,9 @@ var defaultRoom = "general";
 // One shared database composed once (storage-providers_20260929): the
 // schema bootstraps here and every store joins it. QORD_DB_PROVIDER picks
 // the family — sqlite (default: QORD_DB is a file path) or postgres
-// (QORD_DB is an Npgsql connection string). Unknown providers exit rather
-// than silently creating a rogue SQLite file.
+// (QORD_DB is an Npgsql connection string) or mysql (QORD_DB is a
+// MySqlConnector connection string). Unknown providers exit rather than
+// silently creating a rogue SQLite file.
 var dbProvider = (Environment.GetEnvironmentVariable("QORD_DB_PROVIDER") ?? "sqlite").Trim().ToLowerInvariant();
 var db = dbProvider switch
 {
@@ -145,6 +146,7 @@ static string DescribeDatabase(string provider, string dbPath) => provider switc
 {
     "sqlite" => Path.GetFullPath(dbPath),
     "postgres" => DescribePostgres(dbPath),
+    "mysql" => DescribeMySql(dbPath),
     _ => provider,
 };
 
@@ -158,6 +160,19 @@ static string DescribePostgres(string connectionString)
     catch (ArgumentException)
     {
         return "postgres (connection string not printable)";
+    }
+}
+
+static string DescribeMySql(string connectionString)
+{
+    try
+    {
+        var b = new MySqlConnector.MySqlConnectionStringBuilder(connectionString);
+        return $"mysql {b.Server}:{b.Port}/{b.Database}";
+    }
+    catch (ArgumentException)
+    {
+        return "mysql (connection string not printable)";
     }
 }
 

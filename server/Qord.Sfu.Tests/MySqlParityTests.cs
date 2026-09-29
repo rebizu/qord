@@ -1,0 +1,221 @@
+using Dapper;
+using MySqlConnector;
+using Xunit;
+using Qord.Sfu.Storage;
+
+namespace Qord.Sfu.Tests;
+
+// MySQL provider parity (storage-providers_20260929 Phase 4). Gated on
+// QORD_TEST_MY (a MySqlConnector connection string; the test creates and
+// drops its own uniquely-named database per test):
+//   docker run --rm -e MYSQL_ROOT_PASSWORD=qord -p 3306:3306 mysql:8
+//   QORD_TEST_MY="Server=127.0.0.1;User=root;Password=qord" \
+//     dotnet test --filter FullyQualifiedName~MySqlParityTests
+// Without the variable every test returns immediately (CI boxes without
+// docker stay green); the SQLite suites always run.
+public class MySqlParityTests : IDisposable
+{
+    private static readonly string? BaseConn = Environment.GetEnvironmentVariable("QORD_TEST_MY");
+
+    private readonly string? _dbName;
+    private readonly string? _connString;
+
+    public MySqlParityTests()
+    {
+        if (BaseConn is null)
+            return;
+        _dbName = "qord_parity_" + Guid.NewGuid().ToString("N")[..12];
+        var admin = new MySqlConnectionStringBuilder(BaseConn) { Database = "mysql" }.ConnectionString;
+        using var c = new MySqlConnection(admin);
+        // The name is guid-derived, never user input; CREATE DATABASE
+        // cannot take bound parameters.
+        c.Execute($"CREATE DATABASE {_dbName}");
+        _connString = new MySqlConnectionStringBuilder(BaseConn) { Database = _dbName }.ConnectionString;
+    }
+
+    [Fact]
+    public async Task FullStoreBatteryOverSharedMyFactory()
+    {
+        if (_connString is null)
+            return;
+        var family = StorageFamilies.Compose(new MyDb(_connString));
+        var db = family.Db;
+        var chat = family.Chat;
+        var tokens = family.Tokens;
+        var users = family.Identity.Users;
+        var sessions = family.Identity.Sessions;
+        var invites = family.Identity.Invites;
+        var bootstrap = family.Identity.Bootstrap;
+        var identities = family.Identity.Identities;
+        var bots = family.Identity.Bots;
+        var mods = family.Identity.Mods;
+        var roomAccess = family.RoomAccess;
+        var edits = family.Edits;
+        var recordings = new MyRecordingStore(db);
+        var clips = new MyClipStore(db);
+        var reactions = family.Reactions;
+
+        var user = users.Create("rene", UserRoles.Member);
+        users.AddMembership(user.Id, "general");
+        Assert.True(users.IsMember(user.Id, "general"));
+
+        var msgId = await chat.AppendAsync("general", "rene", user.Id, "hello", 1);
+        Assert.True(msgId > 0);
+        var recent = await chat.RecentAsync("general", 10);
+        Assert.Single(recent);
+        Assert.Equal("hello", recent[0].Text);
+
+        var invite = invites.Mint("general", 1);
+        Assert.True(invites.TryConsume(invite, "general", nowMs: 2));
+        Assert.False(invites.TryConsume(invite, "general", nowMs: 3));
+
+        tokens.Mint("general");
+        var sessionToken = sessions.Issue(user.Id);
+        Assert.Equal(user.Id, sessions.Resolve(sessionToken));
+
+        Assert.NotNull(bootstrap.EnsureBootstrapToken());
+
+        identities.Link("google", "sub-1", null, user.Id);
+        Assert.Equal(user.Id, identities.Resolve("google", "sub-1")!.UserId);
+
+        var (bot, botToken) = bots.Mint("jukebox", "general");
+        Assert.Equal(UserRoles.Bot, bots.Resolve(botToken)!.Role);
+
+        mods.Add("general", user.Id, ModActionKind.VoiceMute, expiresMs: null, reason: null, createdBy: "owner");
+        Assert.NotNull(mods.ActiveLookup("general", user.Id, ModActionKind.VoiceMute, nowMs: 4));
+
+        roomAccess.SetSettings("general", RoomAccess.Member, RoomAccess.Member, slowmodeSeconds: 5);
+        Assert.Equal(5, roomAccess.Settings("general").SlowmodeSeconds);
+
+        var edit = edits.Create("general", user.Id, "intro", "{}");
+        Assert.Equal("intro", edits.Find(edit.Id)!.Title);
+
+        var rec = recordings.Insert("general", sid: 1, publisher: user.Id, filePath: "/tmp/a.qov", startedMs: 1);
+        Assert.Equal("recording", recordings.Find(rec.Id)!.State);
+        Assert.Equal(1, (int)recordings.Find(rec.Id)!.Sid); // byte round-trip through the CAST
+        recordings.InsertSession("general", startedMs: 1);
+        Assert.NotNull(recordings.FindActiveSession("general"));
+
+        clips.Insert("general", rec.Id, user.Id, "QWERT123", "/tmp/c.qov", 1, 1, 1);
+        Assert.NotNull(clips.FindByShareId("QWERT123"));
+
+        var reacted = reactions.React(msgId, user.Id, "👍", createdMs: 5);
+        Assert.True(reacted.Added);
+        Assert.Equal(1, reactions.Summaries(msgId)[0].Count);
+        // Idempotent duplicate react — the race is the no-op path.
+        Assert.False(reactions.React(msgId, user.Id, "👍", createdMs: 6).Added);
+
+        Assert.Equal(user.Id, family.Identity.Users.Find(user.Id)!.Id);
+    }
+
+    [Fact]
+    public void DuplicateLinkAndShareIdSurfaceNeutralConflict()
+    {
+        if (_connString is null)
+            return;
+        var users = new MyUserStore(new MyDb(_connString));
+        var user = users.Create("rene", UserRoles.Member);
+        var identities = new MyIdentityStore(new MyDb(_connString));
+        identities.Link("google", "sub-dup", null, user.Id);
+
+        var linkEx = Assert.Throws<StorageConflictException>(() =>
+            identities.Link("google", "sub-dup", null, user.Id));
+        Assert.IsType<MySqlException>(linkEx.InnerException);
+
+        var clips = new MyClipStore(new MyDb(_connString));
+        clips.Insert("general", 1, user.Id, "ABCD2345", "/tmp/a.qov", 1, 1, 1);
+        var shareEx = Assert.Throws<StorageConflictException>(() =>
+            clips.Insert("general", 1, user.Id, "ABCD2345", "/tmp/b.qov", 1, 1, 2));
+        Assert.IsType<MySqlException>(shareEx.InnerException);
+    }
+
+    [Fact]
+    public async Task SearchRanksTombstonesHonestAndNeverErrorsOnHostileQueries()
+    {
+        if (_connString is null)
+            return;
+        var db = new MyDb(_connString);
+        var chat = new MyChatStore(db);
+        var reactions = new MyReactionStore(db);
+
+        var bravo = await chat.AppendAsync("general", "a", null, "alpha bravo", 1);
+        await chat.AppendAsync("general", "b", null, "alpha charlie", 2);
+
+        var hits = await chat.SearchAsync("general", "alpha");
+        Assert.Equal(2, hits.Count);
+
+        Assert.Single(await chat.SearchAsync("general", "bravo"));
+
+        // Hostile syntax must simply answer (natural-language mode never
+        // errors), like the SQLite phrase fallback.
+        _ = await chat.SearchAsync("general", "release-v2 OR **(");
+
+        // Documented caveat: words of 1-2 chars don't match on default
+        // innodb_ft_min_token_size — answer, don't error.
+        _ = await chat.SearchAsync("general", "hi");
+
+        // Tombstone honesty: text cleared ⇒ de-indexed, gone, and the
+        // cascade trigger removed the reaction.
+        reactions.React(bravo, userId: 1, "👍", createdMs: 3);
+        await chat.TombstoneAsync(bravo);
+        Assert.Single(await chat.SearchAsync("general", "alpha"));
+        Assert.Empty(reactions.Summaries(bravo));
+    }
+
+    [Fact]
+    public void ReopenHealsDroppedTableAndKeepsMigrationMarker()
+    {
+        if (_connString is null)
+            return;
+        var first = new MyDb(_connString);
+        using (var probe = new MySqlConnection(_connString))
+            probe.Execute("DROP TABLE reactions");
+
+        var _ = new MyDb(_connString); // every-open schema reconciliation
+        using (var probe = new MySqlConnection(_connString))
+        {
+            probe.Execute("INSERT INTO reactions (message_id, user_id, emoji, created_ms) VALUES (1, 1, '👍', 1)");
+            // Exactly one migration marker: reopen must not duplicate it.
+            Assert.Equal(1, probe.ExecuteScalar<long>("SELECT COUNT(*) FROM schema_migrations WHERE version = 1"));
+        }
+    }
+
+    [Fact]
+    public void ExplicitIdImportsAdvanceTheAutoIncrementCounter()
+    {
+        if (_connString is null)
+            return;
+        var db = new MyDb(_connString);
+        var users = new MyUserStore(db);
+        using (var probe = new MySqlConnection(_connString))
+        {
+            // The Phase 5 importer inserts rows with their SQLite ids. MySQL
+            // (unlike Postgres) advances the counter past explicit ids by
+            // itself — no per-table setval pass needed.
+            probe.Execute("""
+                INSERT INTO users (id, name, discrim, role, created_ms)
+                VALUES (500, 'imported', '1234', 'member', 1)
+                """);
+        }
+
+        var created = users.Create("post-import", UserRoles.Member);
+        Assert.True(created.Id > 500);
+    }
+
+    public void Dispose()
+    {
+        if (_dbName is null)
+            return;
+        try
+        {
+            MySqlConnection.ClearAllPools();
+            var admin = new MySqlConnectionStringBuilder(BaseConn!) { Database = "mysql" }.ConnectionString;
+            using var c = new MySqlConnection(admin);
+            c.Execute($"DROP DATABASE IF EXISTS {_dbName}");
+        }
+        catch (MySqlException)
+        {
+            // Best-effort cleanup; a leaked parity database is harmless.
+        }
+    }
+}

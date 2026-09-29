@@ -35,6 +35,13 @@ public static class StorageFamilies
             new PgIdentityStores(db),
             new PgRoomAccessStore(db),
             new PgEditStore(db)),
+        MyDb => new(db,
+            new MyTokenStore(db),
+            new MyChatStore(db),
+            new MyReactionStore(db),
+            new MyIdentityStores(db),
+            new MyRoomAccessStore(db),
+            new MyEditStore(db)),
         _ => throw new InvalidOperationException(
             $"no storage family registered for {db.GetType().Name}"),
     };
