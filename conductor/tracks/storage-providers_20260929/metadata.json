@@ -1,0 +1,9 @@
+{
+  "trackId": "storage-providers_20260929",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-29",
+  "milestone": "Pluggable storage: provider-neutral seam (shared IDbConnectionFactory, StorageConflictException, store interfaces), versioned migration runner, Postgres (Npgsql/tsvector) + MySQL (MySqlConnector/FULLTEXT) providers behind QORD_DB_PROVIDER, first-boot QORD_IMPORT_DB one-way import, deploy profiles + OPERATIONS.md; SQLite stays default and byte-identical; no wire changes; clustering explicitly out of scope",
+  "dependsOn": "reactions_20260929 (ordering only; reactions schema must land first — same storage files)",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test on SQLite default); env-gated parity suites green against real Postgres + MySQL (store scenarios, conflict semantics, search incl. tombstone honesty); loopback xUnit suite green via provider flip; live gate battery run against both providers; populated-SQLite import verified into both; OPERATIONS.md + deploy profiles; AGENTS.md notes"
+}
