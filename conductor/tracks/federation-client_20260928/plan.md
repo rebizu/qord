@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Depends on
 `users-invites_20260922`, `oidc-signup_20260922`, `native-ga_20260923`.
 
-## Phase 1: Server-side — manifest, /join page, wildcard CORS (C#)
+## Phase 1: Server-side — manifest, /join page, wildcard CORS (C#) [checkpoint: adb0161]
 
 - [x] Task: Write failing xUnit tests — `/.well-known/qord.json` always
   mapped (shape: server/name/description/icon); `/join/<token>` serves the
