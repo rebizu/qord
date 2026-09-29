@@ -171,7 +171,7 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         Assert.Equal("OK", await ReadEventLineAsync(owner));
         Assert.StartsWith("UNREACTED", await ReadEventLineAsync(owner)); // owner's own copy
         var lowered = await ReadEventLineAsync(kimWs);
-        Assert.Matches($"^UNREACTED msg={msgId} user={rene.User.Id} emoji={ThumbUp} count=1$", lowered);
+        Assert.Matches($"^UNREACTED msg={msgId} user={rene.User.Id} name=rene emoji={ThumbUp} count=1$", lowered);
 
         // Unreacting a pair that isn't there: OK, silent.
         await SendLineAsync(owner, $"UNREACT room=general msg={msgId} emoji={ThumbUp}");

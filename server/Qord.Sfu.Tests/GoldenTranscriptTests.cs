@@ -180,7 +180,7 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("reacted").GetString(),
             SfuLines.Reacted(41, 7, "rene", "👍", 2));
         Assert.Equal(serverLines.GetProperty("unreacted").GetString(),
-            SfuLines.Unreacted(41, 7, "👍", 1));
+            SfuLines.Unreacted(41, 7, "rene", "👍", 1));
         Assert.Equal(serverLines.GetProperty("reactionsRow").GetString(),
             SfuLines.Reactions(41, "👍", 2, new[] { "rene", "bob" }));
     }
@@ -359,6 +359,8 @@ public class GoldenTranscriptTests
         Assert.Equal("UNREACTED", unreacted.Verb);
         Assert.Equal(events.GetProperty("unreacted").GetProperty("msg").GetInt64(),
             long.Parse(unreacted.Args["msg"]));
+        Assert.Equal(events.GetProperty("unreacted").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(unreacted.Args["name"]));
         Assert.Equal(events.GetProperty("unreacted").GetProperty("count").GetInt64(),
             long.Parse(unreacted.Args["count"]));
 

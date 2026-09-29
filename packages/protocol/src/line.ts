@@ -309,7 +309,7 @@ export type ServerEvent =
   | { kind: 'banRow'; user: string; reason: string | null; expiresMs: number | null; createdBy: string | null }
   | { kind: 'msgdel'; msg: number }
   | { kind: 'reacted'; msg: number; user: number; name: string; emoji: string; count: number }
-  | { kind: 'unreacted'; msg: number; user: number; emoji: string; count: number }
+  | { kind: 'unreacted'; msg: number; user: number; name: string; emoji: string; count: number }
   | { kind: 'reactions'; msg: number; emoji: string; count: number; names: string[] }
   | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
@@ -617,6 +617,7 @@ export function parseServerLine(line: string): ServerEvent {
         kind: 'unreacted',
         msg: Number(parsed.args['msg'] ?? '0'),
         user: Number(parsed.args['user'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
         emoji: decodeArg(parsed.args['emoji'] ?? ''),
         count: Number(parsed.args['count'] ?? '0'),
       };

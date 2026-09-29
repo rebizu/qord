@@ -238,8 +238,9 @@ public static class SfuLines
         => $"REACTED msg={messageId} user={userId} name={Uri.EscapeDataString(name)}"
            + $" emoji={Uri.EscapeDataString(emoji)} count={count}";
 
-    public static string Unreacted(long messageId, long userId, string emoji, int count)
-        => $"UNREACTED msg={messageId} user={userId} emoji={Uri.EscapeDataString(emoji)} count={count}";
+    public static string Unreacted(long messageId, long userId, string name, string emoji, int count)
+        => $"UNREACTED msg={messageId} user={userId} name={Uri.EscapeDataString(name)}"
+           + $" emoji={Uri.EscapeDataString(emoji)} count={count}";
 
     /// <summary>History-replay aggregate row: names escape individually and
     /// join with RAW commas (MEMBERS precedent — a comma inside a name

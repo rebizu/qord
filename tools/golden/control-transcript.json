@@ -108,7 +108,7 @@
     "roleLine": "ROLE user=7 role=moderator",
     "msgTombstone": "MSG from=target ts=1790000000000 text= user=4 id=9 deleted=1",
     "reacted": "REACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=2",
-    "unreacted": "UNREACTED msg=41 user=7 emoji=%F0%9F%91%8D count=1",
+    "unreacted": "UNREACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=1",
     "reactionsRow": "REACTIONS msg=41 emoji=%F0%9F%91%8D count=2 names=rene,bob"
   },
   "events": {
@@ -483,6 +483,7 @@
       "kind": "unreacted",
       "msg": 41,
       "user": 7,
+      "name": "rene",
       "emoji": "👍",
       "count": 1
     },

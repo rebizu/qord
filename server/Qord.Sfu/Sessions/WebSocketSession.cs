@@ -973,7 +973,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     await SendLineAsync(SfuLines.Ok(), ct);
                     if (removed.Removed)
                         await RoomRelay.BroadcastAsync(_rooms, RoomName!,
-                            SfuLines.Unreacted(reactMsg, actor.Id, emoji, removed.Count));
+                            SfuLines.Unreacted(reactMsg, actor.Id, actor.Name, emoji, removed.Count));
                 }
                 break;
             }

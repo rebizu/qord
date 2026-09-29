@@ -22,11 +22,11 @@ interface ReactionGroup {
 
 export class ReactionState {
   /** msg id → emoji → aggregate, in first-seen emoji order. */
-  private groups = new Map<number, Map<string, ReactionGroup>>();
+  private readonly groups = new Map<number, Map<string, ReactionGroup>>();
   /** msg id → emojis the local user CONFIRMED holds via user id match on
    * a live line (the reload path matches by name instead — names are not
    * unique, an accepted v1 approximation). */
-  private liveMine = new Map<number, Set<string>>();
+  private readonly liveMine = new Map<number, Set<string>>();
   private myUserId: number | null;
   private myName: string | null;
 
@@ -63,10 +63,11 @@ export class ReactionState {
   }
 
   /** UNREACTED live relay: reconcile to the wire count; a chip at zero is
-   * gone. My own unreact also drops my name locally — the names list rides
-   * backfills only, so the approximation would otherwise keep marking the
-   * chip mine after I withdraw it. */
-  unreacted(msg: number, user: number, emoji: string, count: number): void {
+   * gone. The relay names the actor — drop that name locally for ANY
+   * actor, not just me: the names list rides backfills only, so without
+   * this a withdrawn reactor would linger in everyone's tooltip until the
+   * next reload. */
+  unreacted(msg: number, user: number, name: string, emoji: string, count: number): void {
     const group = this.groups.get(msg);
     if (!group) return;
     const mine = this.myUserId !== null && user === this.myUserId;
@@ -75,9 +76,7 @@ export class ReactionState {
     } else {
       const existing = group.get(emoji);
       if (existing) {
-        const names = mine && this.myName !== null
-          ? existing.names.filter((n) => n !== this.myName)
-          : existing.names;
+        const names = name.length > 0 ? existing.names.filter((n) => n !== name) : existing.names;
         group.set(emoji, { count, names });
       }
     }

@@ -228,7 +228,7 @@
         reactionsVersion++;
         break;
       case 'unreacted':
-        reactionState.unreacted(ev.msg, ev.user, ev.emoji, ev.count);
+        reactionState.unreacted(ev.msg, ev.user, ev.name, ev.emoji, ev.count);
         reactionsVersion++;
         break;
       case 'members': {

@@ -46,12 +46,17 @@ function main(): number {
   check(stable[1].count === 2 && stable[1].names.filter((n) => n === 'rene').length === 1,
     'same user twice keeps one name and the wire count');
 
-  console.log('unreacted reconciles and clears:');
-  rs.unreacted(41, 7, '👍', 1);
+  console.log('unreacted reconciles, drops the name, and clears:');
+  rs.reacted(45, 9, 'sam', '👍', 2);
+  rs.unreacted(45, 9, 'sam', '👍', 1);
+  let chips45 = rs.chips(45);
+  check(chips45[0]?.count === 1 && !chips45[0].names.includes('sam'),
+    "another user's unreact drops their name from the local list");
+  rs.unreacted(41, 7, 'rene', '👍', 1);
   let chips41 = rs.chips(41);
   check(chips41.find((c) => c.emoji === '👍')?.count === 1, 'count drops with the relay');
   check(rs.chips(41).find((c) => c.emoji === '👍')?.mine === false, 'my unreact clears the marker');
-  rs.unreacted(41, 9, '👍', 0);
+  rs.unreacted(41, 9, 'sam', '👍', 0);
   check(rs.chips(41).find((c) => c.emoji === '👍') === undefined, 'a chip at zero is gone');
 
   console.log('tombstone clears everything:');
