@@ -59,17 +59,17 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   via the provider flip [207a70b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 5: First-boot import + deploy + docs
+## Phase 5: First-boot import + deploy + docs [checkpoint: 5c9233b]
 
-- [ ] Task: Write failing tests — `QORD_IMPORT_DB` on an empty provider db
+- [x] Task: Write failing tests — `QORD_IMPORT_DB` on an empty provider db
   imports every table (ids preserved, FK-safe order, batched); a
   NON-empty target refuses to import; the SQLite source file is never
   modified; post-import AUTH with a pre-import session token works and
-  history/search/reactions match
-- [ ] Task: Implement the importer; deploy compose profiles (postgres +
+  history/search/reactions match [5c9233b]
+- [x] Task: Implement the importer; deploy compose profiles (postgres +
   mysql services, env wiring); Dockerfile provider packages; OPERATIONS.md
   provider section (config, import, per-provider search caveats, backups);
-  README pointer
+  README pointer [5c9233b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 6: Parity battery + close
