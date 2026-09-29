@@ -1,0 +1,9 @@
+Task: Two-server live gate + CORS in-gate checks (federation-client_20260928 phase 5)
+
+tools/gate/federation.ts (pnpm --filter @qord/gate federation): spawns two
+real SFUs (fresh dbs, ephemeral ports, Server__Name=Alpha/Beta Hub) and
+checks 21 assertions — manifest identity, /join page, join-URL round trip,
+foreign claim with prefilled name, origin-scoped ServerList storage,
+cross-origin AUTH refusal both ways, wildcard CORS + preflights
+(content-type, range), static root CORS-free. FEDERATION GATE GREEN.
+Files: federation.ts, federation.cjs, package.json script.
