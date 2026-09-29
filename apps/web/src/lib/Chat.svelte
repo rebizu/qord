@@ -6,6 +6,8 @@
     webSocketFactory,
     Verbs,
     canDeleteMessage,
+    ReactionState,
+    REACTION_PALETTE,
     canModerate,
     moderationTarget,
     type Identity,
@@ -116,6 +118,12 @@
     }
   }
 
+  /** React/unreact toggle from a chip or palette button (the reducer's
+   * `mine` flag is the source of truth for which verb to send). */
+  function toggleReaction(wireId: number, emoji: string, mine: boolean): void {
+    connection.send(mine ? Verbs.unreact(room, wireId, emoji) : Verbs.react(room, wireId, emoji));
+  }
+
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && searchOpen) {
       clearSearch();
@@ -147,6 +155,10 @@
   let members = $state<{ key: string; name: string; bot?: boolean; user?: number }[]>([
     { key: `u:${identity?.user ?? 0}`, name: me, user: identity?.user },
   ]);
+  // Reaction aggregates (reactions_20260929): the reducer is plain TS —
+  // this version counter makes Svelte re-render the chips when events land.
+  const reactionState = new ReactionState(identity?.user ?? null, identity?.name ?? null);
+  let reactionsVersion = $state(0);
   let status = $state('joined');
   let composer = $state('');
   let listEl: HTMLUListElement | undefined = $state();
@@ -200,9 +212,24 @@
         break;
       case 'msgdel':
         // Moderation tombstone (moderation-core_20260929): the row keeps
-        // its place in history with a placeholder.
+        // its place in history with a placeholder; the cascade clears any
+        // reactions.
         messages = messages.map((m) =>
           m.wireId === ev.msg ? { ...m, deleted: true, text: '' } : m);
+        reactionState.clear(ev.msg);
+        reactionsVersion++;
+        break;
+      case 'reactions':
+        reactionState.backfill(ev.msg, ev.emoji, ev.count, ev.names);
+        reactionsVersion++;
+        break;
+      case 'reacted':
+        reactionState.reacted(ev.msg, ev.user, ev.name, ev.emoji, ev.count);
+        reactionsVersion++;
+        break;
+      case 'unreacted':
+        reactionState.unreacted(ev.msg, ev.user, ev.emoji, ev.count);
+        reactionsVersion++;
         break;
       case 'members': {
         // Post-AUTH backfill replaces the provisional list. Backfill names
@@ -397,6 +424,30 @@
                 title="delete message"
                 onclick={() => connection.send(Verbs.msgDel(message.wireId!))}
               >✕</button>
+            {/if}
+            {#if message.wireId !== undefined && identity}
+              {@const chips = (reactionsVersion, reactionState.chips(message.wireId))}
+              <span class="quick-reactions" aria-label="react">
+                {#each REACTION_PALETTE as paletteEmoji (paletteEmoji)}
+                  <button
+                    type="button"
+                    title="react {paletteEmoji}"
+                    onclick={() => toggleReaction(message.wireId!, paletteEmoji, chips.some((c) => c.emoji === paletteEmoji && c.mine))}
+                  >{paletteEmoji}</button>
+                {/each}
+              </span>
+              {#if chips.length > 0}
+                <span class="reaction-chips">
+                  {#each chips as chip (chip.emoji)}
+                    <button
+                      type="button"
+                      class:mine={chip.mine}
+                      title={chip.names.join(', ') + (chip.count > chip.names.length ? ` +${chip.count - chip.names.length}` : '')}
+                      onclick={() => toggleReaction(message.wireId!, chip.emoji, chip.mine)}
+                    >{chip.emoji} {chip.count}</button>
+                  {/each}
+                </span>
+              {/if}
             {/if}
           {/if}
         </li>
@@ -604,6 +655,49 @@
     gap: 8px;
     align-items: baseline;
     font-size: 14px;
+    flex-wrap: wrap;
+    position: relative;
+  }
+  /* Quick palette reveals on row hover; chips always show once present. */
+  .quick-reactions {
+    display: none;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .messages li:hover .quick-reactions,
+  .quick-reactions:focus-within {
+    display: inline-flex;
+  }
+  .quick-reactions button {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 2px;
+    opacity: 0.75;
+  }
+  .quick-reactions button:hover {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  .reaction-chips {
+    display: inline-flex;
+    gap: 4px;
+    flex-basis: 100%;
+    padding-left: 2px;
+  }
+  .reaction-chips button {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--fg-1);
+    border-radius: 10px;
+    font-size: 12px;
+    padding: 0 7px;
+    cursor: pointer;
+  }
+  .reaction-chips button.mine {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .messages .who {
     color: var(--accent);
