@@ -71,3 +71,6 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   panel) [7ee7080]
 - [ ] Task: Phase Verification & Checkpoint — moderation-core gate, stop for
   review
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions [4159f98]
