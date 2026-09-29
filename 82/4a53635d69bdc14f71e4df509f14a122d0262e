@@ -1,0 +1,16 @@
+Phase 1 — image rebuild + container smoke (release-cut_20260929)
+
+docker compose build at HEAD (deploy-qord); fresh ./data; boot tokens
+printed once; /auth/methods 200. Static parity: / (388B), /editor.html,
+/editor.js (240899B, handles+textarea markers), /clips-player.js,
+/auth/oidc/complete.html — all 200. Federation surfaces on the container:
+/.well-known/qord.json {server:qord,name:qord}; /join/<token> 200;
+Access-Control-Allow-Origin: * on GET + 204 preflight on /edits. Chat
+bundle carries the moderation/federation markers (msgDel, popup handoff,
+slowmode). Battery opener: sessions_live GREEN vs the container
+(RECORDING_MAX_CONCURRENT=4, QORD_WS override).
+NOTE2
+git add conductor/tracks/release-cut_20260929/plan.md && git commit -q -m "conductor(plan): Record release-cut Phase 1 checkpoint" 2>/dev/null; git log --oneline -2
+__zcode_status=$?
+if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/tmp/zcode-ee7453a9-c857-4edc-ba8d-118e423c59b2-cwd'; fi
+exit "$__zcode_status"
