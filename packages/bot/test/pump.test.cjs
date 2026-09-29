@@ -20,7 +20,6 @@ function parseControlLine(text) {
     const key = token.slice(0, eq);
     const value = token.slice(eq + 1);
     if (key.length === 0) throw new ControlLineFormatError(`empty k=v key in '${token}'`);
-    if (value.length === 0) throw new ControlLineFormatError(`empty k=v value in '${token}'`);
     if (key in args) throw new ControlLineFormatError(`duplicate key '${key}'`);
     args[key] = value;
   }
@@ -74,6 +73,37 @@ var Verbs = {
   /** Admin: revoke a bot's token (the account row stays). */
   botRevoke(id) {
     return `BOT_REVOKE id=${id}`;
+  },
+  /** Moderation verbs (moderation-core_20260929). user= carries an account
+   * id, or a room-member NAME for anonymous kicks; optional args are
+   * omitted when undefined (inviteMint expires_ms precedent). */
+  kick(room, user) {
+    return `KICK room=${encodeURIComponent(room)} user=${user}`;
+  },
+  ban(room, user, opts) {
+    let line = `BAN room=${encodeURIComponent(room)} user=${user}`;
+    if (opts?.expiresMs !== void 0) line += ` expires_ms=${opts.expiresMs}`;
+    if (opts?.reason !== void 0) line += ` reason=${encodeURIComponent(opts.reason)}`;
+    return line;
+  },
+  unban(room, user) {
+    return `UNBAN room=${encodeURIComponent(room)} user=${user}`;
+  },
+  mute(room, user, expiresMs) {
+    return expiresMs !== void 0 ? `MUTE room=${encodeURIComponent(room)} user=${user} expires_ms=${expiresMs}` : `MUTE room=${encodeURIComponent(room)} user=${user}`;
+  },
+  unmute(room, user) {
+    return `UNMUTE room=${encodeURIComponent(room)} user=${user}`;
+  },
+  msgDel(messageId) {
+    return `MSGDEL msg=${messageId}`;
+  },
+  banList(room) {
+    return `BANLIST room=${encodeURIComponent(room)}`;
+  },
+  /** Owner-only role grant; the ROLE line is the direct reply. */
+  roleSet(userId, role) {
+    return `ROLE_SET user=${userId} role=${role}`;
   },
   publish(sid, media, rung, kind) {
     let line = `PUBLISH ${sid} ${media}`;
@@ -150,8 +180,12 @@ var Verbs = {
     return `SETTINGS room=${encodeURIComponent(room)}`;
   },
   /** Change a room's thresholds (effective room admin gated). */
-  settingsSet(room, post, voice) {
-    return `SETTINGS_SET room=${encodeURIComponent(room)} post=${post} voice=${voice}`;
+  /** slowmode_s is additive + optional (moderation-core_20260929):
+   * absent = keep the stored value, so old clients never reset it. */
+  settingsSet(room, post, voice, slowmodeS) {
+    let line = `SETTINGS_SET room=${encodeURIComponent(room)} post=${post} voice=${voice}`;
+    if (slowmodeS !== void 0) line += ` slowmode_s=${slowmodeS}`;
+    return line;
   },
   /** Grant a per-room role (effective room admin gated); role
    * 'member' clears the grant. */
@@ -206,7 +240,10 @@ function parseServerLine(line) {
       const text = decodeArg(parsed.args["text"] ?? "");
       const userRaw = parsed.args["user"];
       const user = userRaw !== void 0 ? Number(userRaw) : void 0;
-      return { kind: "msg", from, tsMs, text, user };
+      const idRaw = parsed.args["id"];
+      const id = idRaw !== void 0 ? Number(idRaw) : void 0;
+      const deleted = parsed.args["deleted"] === "1" || void 0;
+      return { kind: "msg", from, tsMs, text, user, id, deleted };
     }
     case "CLAIMED":
     case "IDENT": {
@@ -413,7 +450,8 @@ function parseServerLine(line) {
         room: decodeArg(parsed.args["room"] ?? ""),
         postMin: parsed.args["post_min"] ?? "member",
         voiceMin: parsed.args["voice_min"] ?? "member",
-        you: parsed.args["you"] ?? "member"
+        you: parsed.args["you"] ?? "member",
+        slowModeS: Number(parsed.args["slowmode_s"] ?? "0")
       };
     case "ROOM_ROLE":
       return {
@@ -429,6 +467,35 @@ function parseServerLine(line) {
         kind: "roomRoleRow",
         user: Number(parsed.args["user"] ?? "0"),
         name: decodeArg(parsed.args["name"] ?? ""),
+        role: parsed.args["role"] ?? "member"
+      };
+    case "KICKED":
+      return {
+        kind: "kicked",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        user: parsed.args["user"] ?? "",
+        by: decodeArg(parsed.args["by"] ?? "")
+      };
+    case "BANS":
+      return { kind: "bans", count: Number(parsed.args["count"] ?? "0") };
+    case "BAN_ROW": {
+      const rowExpires = parsed.args["expires_ms"];
+      const rowReason = parsed.args["reason"];
+      const rowCreated = parsed.args["created_by"];
+      return {
+        kind: "banRow",
+        user: parsed.args["user"] ?? "",
+        reason: rowReason !== void 0 ? decodeArg(rowReason) : null,
+        expiresMs: rowExpires !== void 0 ? Number(rowExpires) : null,
+        createdBy: rowCreated !== void 0 ? decodeArg(rowCreated) : null
+      };
+    }
+    case "MSGDEL":
+      return { kind: "msgdel", msg: Number(parsed.args["msg"] ?? "0") };
+    case "ROLE":
+      return {
+        kind: "role",
+        user: Number(parsed.args["user"] ?? "0"),
         role: parsed.args["role"] ?? "member"
       };
     case "HOME":
