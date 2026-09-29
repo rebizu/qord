@@ -35,7 +35,7 @@ golden fixture + BOTH sides in ONE commit.
   commit (drift gate) (3176124)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client — palette + chips
+## Phase 3: Client — palette + chips [checkpoint: bb62098]
 
 - [x] Task: Reaction state module (framework-free, node-tested in
   @qord/protocol): aggregate-map reducer applying REACTED / UNREACTED /
@@ -44,7 +44,7 @@ golden fixture + BOTH sides in ONE commit.
 - [x] Task: Chat.svelte — hover quick palette (👍 ❤️ 😂 😮 😢 🎉) with
   toggle react/unreact, count chips with reactor-name tooltips, own
   highlight, tombstones render neither palette nor chips
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate + battery + close
 
