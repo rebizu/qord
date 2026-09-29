@@ -1,0 +1,26 @@
+Phase 3 Verification & Checkpoint — Web client: switcher, foreign-join, OIDC popup
+
+Scope: 6919b59 → 7599051. Automated battery (all green): pnpm -r build
+(incl. the Svelte/Vite web bundle, 246 kB); pnpm --filter @qord/protocol
+test — 8/8 suites incl. POPUP TESTS GREEN (20 checks: consent gate,
+exact-origin acceptance, decideJoin matrix); dotnet test server/Qord.slnx —
+237/237 incl. the 2 new popup-mode loopback tests (opener binding,
+strict-origin 400s, popup fragment); npm run selftest green. Coverage:
+popup.ts and the OIDC server change directly tested; Svelte UI composition
+is verified by build + the phase-5 live gates (browser UI pass is the
+owner-run visual check).
+
+Manual verification (owner, two deployed servers + a browser):
+1. Admin panel → mint invite → 'copy link' → link has the form
+   https://<host>/join/inv_…; open it in a private window → the join page
+   hands into the login with the invite prefilled.
+2. From a page on server A, paste a B join link via ?join= → the dialog
+   shows B's manifest name; 'join with invite' lands in B's room.
+3. With OIDC on B: 'sign in with <label>' opens the popup; a consent click
+   is required before the session returns to A's page (devtools: the
+   postMessage targetOrigin is exactly A's origin).
+4. Switcher on the login screen lists both servers; switching re-resumes
+   the right scoped session.
+
+User confirmation deferred: autonomous run (owner away); visual pass is
+explicitly owner-run per the gate. Reported 2026-09-29.
