@@ -56,3 +56,8 @@ test/survival.test.cjs
 
 # watch test bundle
 packages/protocol/test/watch.test.cjs
+
+# gate + bot esbuild bundles: rebuild on demand, never release artifacts
+# (AGENTS.md: a stale bundle embeds an old protocol parser)
+tools/gate/*.cjs
+tools/bots/*.cjs
