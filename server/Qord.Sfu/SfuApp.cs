@@ -102,27 +102,42 @@ public sealed class SfuHost : IAsyncDisposable
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
         OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null,
-        FederationOptions? federation = null)
+        FederationOptions? federation = null, IDbConnectionFactory? db = null)
     {
         Oidc = oidc;
         Recordings = recordings;
         Clips = clips;
         Federation = federation ?? new FederationOptions();
+
+        // One shared database (storage-providers_20260929): the schema
+        // bootstraps once for the whole composition instead of per store.
+        // Pass `db` (any provider factory) or a dbPath for temp SQLite.
+        if (db is not null)
+        {
+            if (dbPath is not null)
+                throw new ArgumentException("give either db or dbPath, not both", nameof(dbPath));
+            var family = StorageFamilies.Compose(db);
+            _tokens = tokens ?? family.Tokens;
+            _chat = chatStore ?? family.Chat;
+            Reactions = family.Reactions;
+            Identity = family.Identity;
+            RoomAccess = family.RoomAccess;
+            Edits = family.Edits;
+            return;
+        }
+
         if (dbPath is null)
         {
             _tempDbPath = Path.Combine(Path.GetTempPath(), $"qord-host-{Guid.NewGuid():N}.db");
             dbPath = _tempDbPath;
         }
-
-        // One shared database (storage-providers_20260929): the schema
-        // bootstraps once for the whole composition instead of per store.
-        var db = new QordDb(dbPath);
-        _tokens = tokens ?? new SqliteTokenStore(db);
-        _chat = chatStore ?? new SqliteChatStore(db);
-        Reactions = new SqliteReactionStore(db);
-        Identity = new IdentityStores(db);
-        RoomAccess = new SqliteRoomAccessStore(db);
-        Edits = new SqliteEditStore(db);
+        var sqlite = new QordDb(dbPath);
+        _tokens = tokens ?? new SqliteTokenStore(sqlite);
+        _chat = chatStore ?? new SqliteChatStore(sqlite);
+        Reactions = new SqliteReactionStore(sqlite);
+        Identity = new IdentityStores(sqlite);
+        RoomAccess = new SqliteRoomAccessStore(sqlite);
+        Edits = new SqliteEditStore(sqlite);
     }
 
     public IUserStore Users => Identity.Users;

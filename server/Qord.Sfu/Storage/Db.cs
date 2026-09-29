@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
+using Npgsql;
 
 namespace Qord.Sfu.Storage;
 
@@ -37,13 +38,19 @@ public static class StorageConflicts
 {
     /// <summary>True for any provider storage fault — the session-level
     /// safety net answers ERR and keeps the socket, exactly as the old
-    /// SqliteException catch did.</summary>
-    public static bool IsStorageError(Exception e) => e is SqliteException;
+    /// SqliteException catch did. (Provider arms added with each provider;
+    /// MySQL joins in its phase.)</summary>
+    public static bool IsStorageError(Exception e) => e is SqliteException or NpgsqlException;
 
     /// <summary>True specifically for a UNIQUE/PK constraint violation
-    /// (SQLite: SQLITE_CONSTRAINT, error code 19).</summary>
-    public static bool IsUniqueConstraint(Exception e) =>
-        e is SqliteException { SqliteErrorCode: 19 };
+    /// (SQLite: SQLITE_CONSTRAINT, code 19; Postgres: unique_violation,
+    /// 23505).</summary>
+    public static bool IsUniqueConstraint(Exception e) => e switch
+    {
+        SqliteException { SqliteErrorCode: 19 } => true,
+        PostgresException { SqlState: "23505" } => true,
+        _ => false,
+    };
 
     /// <summary>Wraps a constraint violation into the neutral exception;
     /// non-conflict faults propagate untouched.</summary>

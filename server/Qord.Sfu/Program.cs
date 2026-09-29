@@ -17,8 +17,25 @@ var dbPath = Environment.GetEnvironmentVariable("QORD_DB") ?? "qord.db";
 var defaultRoom = "general";
 
 // One shared database composed once (storage-providers_20260929): the
-// schema bootstraps here and every store joins it.
-var db = new QordDb(dbPath);
+// schema bootstraps here and every store joins it. QORD_DB_PROVIDER picks
+// the family — sqlite (default: QORD_DB is a file path) or postgres
+// (QORD_DB is an Npgsql connection string). Unknown providers exit rather
+// than silently creating a rogue SQLite file.
+var dbProvider = (Environment.GetEnvironmentVariable("QORD_DB_PROVIDER") ?? "sqlite").Trim().ToLowerInvariant();
+var db = dbProvider switch
+{
+    "sqlite" => (IDbConnectionFactory)new QordDb(dbPath),
+    "postgres" => new PgDb(dbPath),
+    _ => UnknownProvider(dbProvider),
+};
+
+[System.Diagnostics.CodeAnalysis.DoesNotReturn]
+static IDbConnectionFactory UnknownProvider(string provider)
+{
+    Console.WriteLine($"  database: unknown QORD_DB_PROVIDER '{provider}' (sqlite|postgres)");
+    Environment.Exit(1);
+    throw new InvalidOperationException(); // unreachable
+}
 var tokens = new SqliteTokenStore(db);
 var chat = new SqliteChatStore(db);
 var identity = new IdentityStores(db);
@@ -110,7 +127,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
 {
     Console.WriteLine("qord SFU listening");
     Console.WriteLine($"  ws url  : {string.Join(", ", app.Urls)}ws");
-    Console.WriteLine($"  database: {Path.GetFullPath(dbPath)}");
+    Console.WriteLine($"  database: {DescribeDatabase(dbProvider, dbPath)}");
     Console.WriteLine($"  token   : {inviteToken} (room: {defaultRoom})");
     if (bootstrapToken is not null)
         Console.WriteLine($"  bootstrap: {bootstrapToken} (one-shot; first CLAIM becomes the owner)");
@@ -121,5 +138,27 @@ app.Lifetime.ApplicationStarted.Register(() =>
 });
 
 app.Run();
+
+/// <summary>The startup line's database descriptor: full path for SQLite,
+/// a credential-masked host/database for Postgres.</summary>
+static string DescribeDatabase(string provider, string dbPath) => provider switch
+{
+    "sqlite" => Path.GetFullPath(dbPath),
+    "postgres" => DescribePostgres(dbPath),
+    _ => provider,
+};
+
+static string DescribePostgres(string connectionString)
+{
+    try
+    {
+        var b = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        return $"postgres {b.Host}:{b.Port}/{b.Database}";
+    }
+    catch (ArgumentException)
+    {
+        return "postgres (connection string not printable)";
+    }
+}
 
 public partial class Program;
