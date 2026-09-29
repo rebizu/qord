@@ -7,14 +7,14 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 1: Server-side — manifest, /join page, wildcard CORS (C#)
 
-- [ ] Task: Write failing xUnit tests — `/.well-known/qord.json` always
+- [x] Task: Write failing xUnit tests — `/.well-known/qord.json` always
   mapped (shape: server/name/description/icon); `/join/<token>` serves the
   deep-link page with the token embedded, no auth; CORS: token-bearing
   endpoints (`/auth/methods`, recordings, clips, edits, bots) carry
   `Access-Control-Allow-Origin: *` + OPTIONS preflight, static/other paths
-  untouched
-- [ ] Task: Implement manifest endpoint, `/join/<token>` static page, CORS
-  scoped to token-bearing APIs
+  untouched [adb0161]
+- [x] Task: Implement manifest endpoint, `/join/<token>` static page, CORS
+  scoped to token-bearing APIs [ceb496f]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol & client-core modules (@qord/protocol, node-tested)
