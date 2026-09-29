@@ -13,7 +13,7 @@ golden fixture + BOTH sides in ONE commit.
   (never an exception); unreact removes; per-message aggregates return
   emoji → count + bounded reactor names (≤ 10); MSGDEL cascade removes the
   message's reactions; user 0 refused at the store seam
-- [ ] Task: Implement `reactions` schema + `SqliteReactionStore` to green;
+- [x] Task: Implement `reactions` schema + `SqliteReactionStore` to green (b777945);
   wire the cascade into the chat-store delete path
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
