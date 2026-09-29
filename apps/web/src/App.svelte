@@ -46,7 +46,7 @@
 
 {#if view.mode === 'login'}
   {#key activeOrigin}
-    <Login {activeOrigin} {servers} onStart={handleStart} onSwitch={handleSwitch} />
+    <Login origin={activeOrigin} {servers} onStart={handleStart} onSwitch={handleSwitch} />
   {/key}
 {:else}
   <Chat connection={view.connection} identity={view.identity} room={view.room} onLeave={handleLeave} />
