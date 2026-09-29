@@ -19,15 +19,15 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 2: Protocol & client-core modules (@qord/protocol, node-tested)
 
-- [ ] Task: Write failing node tests — `parseJoinLink` (absolute URL →
+- [x] Task: Write failing node tests — `parseJoinLink` (absolute URL →
   origin+token, bare token, malformed); manifest fetcher (injected fetch:
   ok / 404 / invalid JSON); server-list store (add/update/list/remove,
   per-origin uniqueness, session-scoping helpers); origin migration (legacy
   `qord.session` → `qord.<origin>.*`, absent key = no-op); `HOME` line parse
   + `ServerConnection` relocation over a scripted socket (reconnect node URL
-  → re-AUTH → re-JOIN)
-- [ ] Task: Implement modules to green (framework-free, own files per the
-  readability directive)
+  → re-AUTH → re-JOIN) [f03fedf]
+- [x] Task: Implement modules to green (framework-free, own files per the
+  readability directive) [6919b59]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Web client — switcher, foreign-join flow, OIDC popup
