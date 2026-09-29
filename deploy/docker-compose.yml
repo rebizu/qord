@@ -12,7 +12,15 @@ services:
       - ./data:/data
     environment:
       QORD_URLS: http://0.0.0.0:8080
-      QORD_DB: /data/qord.db
+      QORD_DB: ${QORD_DB:-/data/qord.db}
+      # Storage provider (storage-providers_20260929): sqlite (default) |
+      # postgres | mysql. With a server provider, QORD_DB carries that
+      # provider's connection string instead of a file path.
+      QORD_DB_PROVIDER: ${QORD_DB_PROVIDER:-sqlite}
+      # One-way first-boot import from an old SQLite qord.db (path INSIDE
+      # the container — mount the file to use it). Refuses a non-empty
+      # target; leave unset to skip.
+      QORD_IMPORT_DB: ${QORD_IMPORT_DB:-}
       QORD_RECORDINGS: /data/recordings
       # Recording caps (m4-vod-selfhost_20260922); defaults shown.
       Recording__MaxConcurrent: ${RECORDING_MAX_CONCURRENT:-2}

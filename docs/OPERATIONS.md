@@ -15,9 +15,11 @@ to the binary (`Auth__Oidc__Enabled` style = .NET's `__` → `:` nesting).
 | Variable | Default | Meaning |
 |---|---|---|
 | `QORD_URLS` | `http://127.0.0.1:8080` | bind address(es). Compose sets `http://0.0.0.0:8080`. Put a TLS proxy (e.g. the provided Caddyfile) in front for public HTTPS. |
-| `QORD_DB` | `qord.db` | SQLite database path |
+| `QORD_DB` | `qord.db` | SQLite database path — or, with a server provider (below), that provider's connection string |
 | `QORD_RECORDINGS` | `recordings/` | flat recording files (`.qov` per publisher sid) |
 | `QORD_CLIPS` | `clips/` | clip blobs, named by share id |
+| `QORD_DB_PROVIDER` | `sqlite` | `sqlite` \| `postgres` \| `mysql` — which storage family to compose (storage-providers_20260929) |
+| `QORD_IMPORT_DB` | unset | one-way first-boot import: path to an old SQLite `qord.db`, copied into the (empty) target on boot. Refuses a non-empty target; never modifies the source |
 | `QORD_WEBDIST` | `webdist` (next to binary) | web client static files |
 
 ### Recording caps
@@ -78,6 +80,48 @@ clips/           # browser-cut clip blobs, file name = 8-char share id
 - The one-shot `boot_` bootstrap token and the first room invite are
   printed to the log **once** on a fresh database
   (`docker compose logs qord | grep -E 'token|bootstrap'`).
+
+## Storage providers (Postgres / MySQL)
+
+SQLite is the default and stays first-class; Postgres and MySQL are
+first-class alternatives for operators who want a managed database server
+(backups, HA, familiar tooling). Pick with:
+
+```bash
+QORD_DB_PROVIDER=postgres
+QORD_DB="Host=db.internal;Username=qord;Password=…;Database=qord"
+# or: QORD_DB_PROVIDER=mysql
+#     QORD_DB="Server=db.internal;User=qord;Password=…;Database=qord"
+```
+
+- **Switching from SQLite**: stop the server, set the provider + connection
+  string, point `QORD_IMPORT_DB` at the old `qord.db`, start once — the
+  import copies users/sessions/invites/messages/reactions/recordings/clips/
+  edits rows with ids preserved (a pre-import session token keeps working).
+  The import refuses a non-empty target and never writes the SQLite file.
+  Postgres sequences are realigned after import; MySQL's counter advances
+  by itself. Remove `QORD_IMPORT_DB` for subsequent starts.
+- **What stays local regardless of provider**: recording and clip BYTES are
+  flat files under `QORD_RECORDINGS` / `QORD_CLIPS` (envelope-only — the
+  database holds metadata rows with absolute file paths). Moving hosts with
+  server storage means moving those directories too, at the same path.
+- **Search differences** (ordering parity, not score parity):
+  - SQLite: FTS5, bm25 ranking; broken query syntax degrades to a phrase match.
+  - Postgres: a `tsvector` generated column (`'simple'`, no stemming) +
+    `websearch_to_tsquery`; forgiving syntax, no fallback needed.
+  - MySQL: InnoDB `FULLTEXT`, natural-language mode + relevance ranking.
+    Words of 1–2 chars don't match (`innodb_ft_min_token_size` default 3);
+    CJK needs the `ngram` parser variant of the index.
+- **MySQL floor**: ≥ 8.0.16 (enforced CHECK constraints). Set
+  `innodb_ft_min_token_size=1` if you need short-word search (requires
+  rebuilding the FULLTEXT index after changing).
+- Live state (rooms, voice, publications) is process memory as before: one
+  server instance per database, as with SQLite — the provider swap buys
+  managed operations, not horizontal scale.
+- **Docker compose**: set `QORD_DB_PROVIDER`, `QORD_DB`, and (for a
+  migration) `QORD_IMPORT_DB` in `deploy/.env`; compose passes them
+  through. The server-provider database itself is NOT part of the compose
+  stack — point at a managed instance or add the service yourself.
 
 ## Backup & restore
 

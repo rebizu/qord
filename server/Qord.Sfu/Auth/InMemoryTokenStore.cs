@@ -9,6 +9,11 @@ public interface ITokenStore
 
     /// <summary>Returns true when <paramref name="token"/> is valid for <paramref name="room"/>.</summary>
     bool Validate(string token, string room);
+
+    /// <summary>Returns the room's existing token, minting one on first use —
+    /// a stable invite across restarts (storage-providers_20260929 moved
+    /// this onto the interface; Program composes the family generically).</summary>
+    string GetOrCreateRoomToken(string room);
 }
 
 /// <summary>In-memory token store (M0 skeleton). The SQLite/Dapper-backed
@@ -30,5 +35,13 @@ public sealed class InMemoryTokenStore : ITokenStore
             return false;
         return _tokens.TryGetValue(token, out var tokenRoom)
             && string.Equals(tokenRoom, room, StringComparison.Ordinal);
+    }
+
+    public string GetOrCreateRoomToken(string room)
+    {
+        if (_tokens.ContainsValue(room))
+            return _tokens.First(kvp => kvp.Value == room).Key;
+        var token = Mint(room);
+        return token;
     }
 }

@@ -27,29 +27,45 @@ var db = dbProvider switch
 {
     "sqlite" => (IDbConnectionFactory)new QordDb(dbPath),
     "postgres" => new PgDb(dbPath),
+    "mysql" => new MyDb(dbPath),
     _ => UnknownProvider(dbProvider),
 };
+
+// One-way first-boot import (storage-providers_20260929 Phase 5): point
+// QORD_IMPORT_DB at the old SQLite qord.db when switching providers. The
+// import refuses a non-empty target and never touches the source file.
+var importFrom = Environment.GetEnvironmentVariable("QORD_IMPORT_DB");
+if (importFrom is not null)
+{
+    var imported = SqliteImporter.Import(db, importFrom);
+    Console.WriteLine($"  imported : {imported} row(s) from {Path.GetFullPath(importFrom)}");
+}
 
 [System.Diagnostics.CodeAnalysis.DoesNotReturn]
 static IDbConnectionFactory UnknownProvider(string provider)
 {
-    Console.WriteLine($"  database: unknown QORD_DB_PROVIDER '{provider}' (sqlite|postgres)");
+    Console.WriteLine($"  database: unknown QORD_DB_PROVIDER '{provider}' (sqlite|postgres|mysql)");
     Environment.Exit(1);
     throw new InvalidOperationException(); // unreachable
 }
-var tokens = new SqliteTokenStore(db);
-var chat = new SqliteChatStore(db);
-var identity = new IdentityStores(db);
-var roomAccess = new SqliteRoomAccessStore(db);
-var edits = new SqliteEditStore(db);
-var reactions = new SqliteReactionStore(db);
+// The store family follows the provider (storage-providers_20260929):
+// composing by hand here is how the SQLite family ended up wired to a
+// Postgres factory in the Phase 5 live boot — the third time this exact
+// composition trap has fired (perms-track lesson, twice before).
+var storage = StorageFamilies.Compose(db);
+var tokens = storage.Tokens;
+var chat = storage.Chat;
+var identity = storage.Identity;
+var roomAccess = storage.RoomAccess;
+var edits = storage.Edits;
+var reactions = storage.Reactions;
 var rooms = new RoomRegistry();
 
 // Recordings (m4-vod-selfhost_20260922): bytes under QORD_RECORDINGS,
 // metadata in the shared db, caps from the Recording config section.
 var recordingsDir = Environment.GetEnvironmentVariable("QORD_RECORDINGS") ?? "recordings";
 var recordingRetentionDays = builder.Configuration.GetValue("Recording:RetentionDays", 0);
-var recordings = new RecordingManager(db, recordingsDir, new RecordingCaps(
+var recordings = new RecordingManager(storage.Recordings, recordingsDir, new RecordingCaps(
     MaxConcurrent: builder.Configuration.GetValue("Recording:MaxConcurrent", 2),
     MaxFileBytes: builder.Configuration.GetValue("Recording:MaxFileBytes", 1L << 30)));
 
@@ -70,7 +86,7 @@ catch (Exception e)
 // QORD_CLIPS, share ids in the shared db, caps from the Clip config section.
 var clipsDir = Environment.GetEnvironmentVariable("QORD_CLIPS") ?? "clips";
 var clipRetentionDays = builder.Configuration.GetValue("Clip:RetentionDays", 0);
-var clips = new ClipManager(db, clipsDir, new ClipCaps(
+var clips = new ClipManager(storage.Clips, clipsDir, new ClipCaps(
     MaxBytes: builder.Configuration.GetValue("Clip:MaxBytes", 64L << 20)));
 
 // Retention sweep on an hourly cadence (0 days = keep forever, no timer).

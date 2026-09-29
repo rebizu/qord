@@ -40,13 +40,15 @@ public sealed class ClipManager
     private readonly ClipCaps _caps;
 
     public ClipManager(string dbPath, string directory, ClipCaps caps)
-        : this(new QordDb(dbPath), directory, caps)
+        : this(new SqliteClipStore(new QordDb(dbPath)), directory, caps)
     {
     }
 
-    public ClipManager(IDbConnectionFactory db, string directory, ClipCaps caps)
+    /// <summary>Composes over an explicit store — the provider's family
+    /// store (see RecordingManager's note on the composition trap).</summary>
+    public ClipManager(IClipStore store, string directory, ClipCaps caps)
     {
-        _store = new SqliteClipStore(db);
+        _store = store;
         _directory = directory;
         _caps = caps;
         Directory.CreateDirectory(directory);

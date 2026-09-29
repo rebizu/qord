@@ -199,6 +199,47 @@ public class PostgresParityTests : IDisposable
         Assert.True(created.Id > 500);
     }
 
+    [Fact]
+    public async Task ImportFromSqlitePopulatesProvider()
+    {
+        if (_connString is null)
+            return;
+        // Populate a real SQLite source through the stores.
+        var sourcePath = Path.Combine(Path.GetTempPath(), $"qord-imp-{Guid.NewGuid():N}.db");
+        try
+        {
+            var src = new QordDb(sourcePath);
+            var user = new SqliteUserStore(src).Create("rene", UserRoles.Owner);
+            var token = new SqliteSessionStore(src).Issue(user.Id);
+            var msgId = await new SqliteChatStore(src).AppendAsync("general", "rene", user.Id, "imported hello", 42);
+            new SqliteReactionStore(src).React(msgId, user.Id, "👍", createdMs: 43);
+
+            var imported = SqliteImporter.Import(new PgDb(_connString), sourcePath);
+            Assert.True(imported >= 4);
+
+            // AUTH with a pre-import session token works on Postgres.
+            var family = StorageFamilies.Compose(new PgDb(_connString));
+            Assert.Equal(user.Id, family.Identity.Sessions.Resolve(token));
+            var history = await family.Chat.RecentAsync("general", 10);
+            Assert.Single(history);
+            Assert.Equal("imported hello", history[0].Text);
+            Assert.Equal(1, family.Reactions.Summaries(msgId)[0].Count);
+            var fresh = family.Identity.Users.Create("post-import", UserRoles.Member);
+            Assert.True(fresh.Id > user.Id); // sequence realigned
+        }
+        finally
+        {
+            try
+            {
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                File.Delete(sourcePath);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (_dbName is null)

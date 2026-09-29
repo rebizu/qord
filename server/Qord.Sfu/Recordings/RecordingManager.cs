@@ -69,13 +69,17 @@ public sealed class RecordingManager
     private readonly Dictionary<(string Room, byte Sid), (long PublisherUid, byte[] Header)> _headers = new();
 
     public RecordingManager(string dbPath, string directory, RecordingCaps caps)
-        : this(new QordDb(dbPath), directory, caps)
+        : this(new SqliteRecordingStore(new QordDb(dbPath)), directory, caps)
     {
     }
 
-    public RecordingManager(IDbConnectionFactory db, string directory, RecordingCaps caps)
+    /// <summary>Composes over an explicit store — Program passes the
+    /// provider's family store (storage-providers_20260929: a hardcoded
+    /// SQLite store here ran SQLite SQL against Postgres in the live boot,
+    /// the composition trap's fourth appearance).</summary>
+    public RecordingManager(IRecordingStore store, string directory, RecordingCaps caps)
     {
-        _store = new SqliteRecordingStore(db);
+        _store = store;
         _directory = directory;
         _caps = caps;
         Directory.CreateDirectory(directory);
