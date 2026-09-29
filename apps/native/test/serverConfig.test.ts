@@ -6,6 +6,10 @@ import {
   normalizeServerUrl,
   probeServer,
   FileConfigStore,
+  joinUrlFromArgv,
+  listServers,
+  parseJoinTarget,
+  routeJoinInput,
   type JsonFs,
 } from '../src/serverConfig';
 
@@ -129,6 +133,91 @@ async function main(): Promise<number> {
     const { fetch } = fetchStub(200, {}, { hangUntilAbort: true });
     const result = await probeServer(fetch, 'http://x:8080', 30);
     check(!result.ok, 'hanging server → not ok (timeout honored)');
+  }
+
+  // --- federation (federation-client_20260928 phase 4): server list,
+  // join-target parsing, argv routing.
+
+  console.log('server list config:');
+  {
+    const legacy = listServers({ serverUrl: 'http://a:8080' });
+    check(legacy.length === 1 && legacy[0].url === 'http://a:8080' && legacy[0].name === 'a:8080',
+      'legacy single-entry config migrates to a one-server list (host as name)');
+    const listed = listServers({
+      serverUrl: 'http://b:8080',
+      servers: [
+        { url: 'http://a:8080', name: 'A hub' },
+        { url: 'http://b:8080' },
+      ],
+    });
+    check(listed.length === 2 && listed[0].url === 'http://b:8080' && listed[0].name === 'b:8080'
+      && listed[1].name === 'A hub',
+      'stored list survives; names default to host when absent');
+    const missing = listServers({ serverUrl: 'http://active:8080', servers: [{ url: 'http://other:8080' }] });
+    check(missing.length === 2 && missing[0].url === 'http://active:8080',
+      'active server missing from the list is prepended');
+    const broken = listServers({
+      serverUrl: 'http://ok:8080',
+      servers: [
+        { url: 'not a url' },
+        { url: '' },
+        { name: 'no url' } as unknown as { url: string; name?: string },
+        { url: 'http://fine:1' },
+      ],
+    });
+    check(broken.length === 2 && broken.every((s) => s.url.startsWith('http://')),
+      'unnormalizable entries are dropped, never thrown');
+    check(listServers(null).length === 0, 'no config lists nothing');
+  }
+  {
+    const fs = memFs();
+    const store = new FileConfigStore(fs, CFG);
+    store.write({
+      serverUrl: 'http://a:8080',
+      servers: [{ url: 'http://a:8080' }, { url: 'http://b:8080', name: 'B' }],
+    });
+    const readBack = store.read();
+    check(readBack?.servers?.length === 2 && readBack.servers[1].name === 'B',
+      'server list round-trips through the config file');
+    const bad = new FileConfigStore(memFs({ [CFG]: '{"serverUrl":"http://a","servers":"nope"}' }), CFG);
+    check(bad.read()?.servers === undefined, 'non-array servers field degrades to legacy shape');
+  }
+
+  console.log('join target parsing:');
+  {
+    const web = parseJoinTarget('https://hub.example/join/inv_abc');
+    check(web !== null && web.url === 'https://hub.example' && web.token === 'inv_abc',
+      'web join URL → origin + token');
+    const ported = parseJoinTarget('http://localhost:8080/join/tok_x');
+    check(ported?.url === 'http://localhost:8080' && ported.token === 'tok_x', 'port kept verbatim');
+    const scheme = parseJoinTarget('qord://join/inv_abc');
+    check(scheme !== null && scheme.url === null && scheme.token === 'inv_abc',
+      'qord:// join → token only (shell resolves the server)');
+    const bare = parseJoinTarget('  inv_pasted  ');
+    check(bare?.url === null && bare.token === 'inv_pasted', 'bare invite token → token only');
+    check(parseJoinTarget('https://hub.example/other/inv_x') === null, 'wrong path refused');
+    check(parseJoinTarget('hello world') === null, 'plain text refused');
+    check(parseJoinTarget('') === null, 'empty refused');
+  }
+
+  console.log('join routing:');
+  {
+    const link = routeJoinInput('https://hub.example/join/inv_abc');
+    check(link.kind === 'join' && link.url === 'https://hub.example', 'join URL routes to join with a server');
+    const bare = routeJoinInput('qord://join/inv_abc');
+    check(bare.kind === 'join' && bare.url === null, 'qord:// routes to join on the current server');
+    const server = routeJoinInput('myserver:8080');
+    check(server.kind === 'server' && server.url === 'http://myserver:8080',
+      'plain address routes to the connect screen');
+    check(routeJoinInput('???').kind === 'none', 'garbage routes nowhere');
+  }
+
+  console.log('argv routing:');
+  {
+    check(joinUrlFromArgv(['/usr/bin/qord', 'qord://join/inv_x']) === 'qord://join/inv_x',
+      'protocol URL found in argv');
+    check(joinUrlFromArgv(['--flag']) === null, 'plain argv yields nothing');
+    check(joinUrlFromArgv([]) === null, 'empty argv yields nothing');
   }
 
   console.log(failures === 0 ? 'PASS' : `FAIL (${failures})`);
