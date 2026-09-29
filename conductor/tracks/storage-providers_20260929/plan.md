@@ -5,20 +5,20 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Ordered after
 `reactions_20260929` (same storage files land first).
 
-## Phase 1: Provider-neutral seam (SQLite-only, zero behavior change)
+## Phase 1: Provider-neutral seam (SQLite-only, zero behavior change) [checkpoint: 5a27796]
 
-- [~] Task: Write failing tests — neutral conflict semantics: a UNIQUE
+- [x] Task: Write failing tests — neutral conflict semantics: a UNIQUE
   violation crossing into session/manager code surfaces as
   `StorageConflictException` (CLAIM name race → `ERR "conflict, try again"`
   with the socket alive; ClipManager share-id collision deletes the orphan
   file, remints, retries ≤3; OidcService link races swallow-and-resolve);
   all stores accept a shared `IDbConnectionFactory` and the schema
-  bootstraps exactly once for N stores
-- [ ] Task: Implement `IDbConnectionFactory` + `StorageConflictException`;
+  bootstraps exactly once for N stores [5a27796]
+- [x] Task: Implement `IDbConnectionFactory` + `StorageConflictException`;
   `QordDb` becomes the SQLite implementation; one factory composed in
   Program.cs injected into every store; interfaces for the 12 concrete
   stores; re-target the 6 catch sites; SfuApp/WebSocketSession/endpoints
-  consume interfaces — all existing suites green untouched
+  consume interfaces — all existing suites green untouched [5a27796]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Versioned migration runner
