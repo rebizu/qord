@@ -1,0 +1,9 @@
+{
+  "trackId": "moderation-core_20260929",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-29",
+  "milestone": "Moderation floor: account-level moderator role + owner-only ROLE_SET, KICK/BAN/UNBAN (timed, mod_actions store, enforced at AUTH/JOIN/CLAIM), enforced voice MUTE/UNMUTE, MSGDEL with external-content FTS delete trigger, per-room slowmode (default off), BANLIST; golden fixture both sides; zero content scanning",
+  "dependsOn": "federation-client_20260928 (ordering only; no code dependency)",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test, new node suites); loopback xUnit proves kick/ban/mute/msgdel/slowmode enforcement incl. mint-then-claim ban catch and FTS never serving deleted text; moderator-vs-admin verb matrix exact; live gate round trip (moderator + target + bystander); PROTOCOL.md + README moderation docs; owner-run visual pass handed off"
+}
