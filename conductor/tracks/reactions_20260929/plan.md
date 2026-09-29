@@ -7,7 +7,7 @@ golden fixture + BOTH sides in ONE commit.
 
 ## Phase 1: Storage — reactions table + store (C#, TDD)
 
-- [ ] Task: Write failing xUnit tests — `reactions` table migrates
+- [x] Task: Write failing xUnit tests — `reactions` table migrates
   idempotently on existing DBs; react upsert honours
   UNIQUE(message_id, user_id, emoji) with the race surfacing as a conflict
   (never an exception); unreact removes; per-message aggregates return
