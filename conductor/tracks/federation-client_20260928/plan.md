@@ -32,14 +32,14 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 3: Web client — switcher, foreign-join flow, OIDC popup
 
-- [ ] Task: Write failing node tests — popup handoff validation
+- [x] Task: Write failing node tests — popup handoff validation
   (exact-origin match, consent-required, reject foreign or consentless
   messages); join-flow decision (active origin vs invite origin × advertised
-  methods → claim vs OIDC)
-- [ ] Task: Implement switcher UI (one live connection), foreign-join dialog
+  methods → claim vs OIDC) [e74885d]
+- [x] Task: Implement switcher UI (one live connection), foreign-join dialog
   (manifest + methods in parallel, prefilled CLAIM), OIDC popup mode (login
   flag threading → complete.html consent page → postMessage with exact
-  targetOrigin), "copy link" in the admin invite panel
+  targetOrigin), "copy link" in the admin invite panel [7599051]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Native shell — multi-server config, paste + qord:// join
