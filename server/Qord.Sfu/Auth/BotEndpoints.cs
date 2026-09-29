@@ -9,7 +9,7 @@ namespace Qord.Sfu.Auth;
 /// appears in the POST response only. Failures are 4xx — never a crash.</summary>
 public static class BotEndpoints
 {
-    public static void MapBots(this WebApplication app, IdentityStores identity)
+    public static void MapBots(this WebApplication app, IIdentityStores identity)
     {
         // Mint: admin token + name + room → 201 with the one-time bot_ token.
         app.MapPost("/bots", (string? token, string? name, string? room) =>
@@ -51,7 +51,7 @@ public static class BotEndpoints
         });
     }
 
-    private static bool IsAdmin(IdentityStores identity, string? token)
+    private static bool IsAdmin(IIdentityStores identity, string? token)
     {
         var userId = identity.Sessions.Resolve(token ?? "");
         if (userId is null)

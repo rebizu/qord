@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Microsoft.Data.Sqlite;
 using Qord.Sfu.Storage;
 
 namespace Qord.Sfu.Recordings;
@@ -36,13 +35,18 @@ public sealed class ClipManager
     /// typed or dictated. 8 chars = 40 bits of crypto-random id.</summary>
     private const string ShareAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-    private readonly SqliteClipStore _store;
+    private readonly IClipStore _store;
     private readonly string _directory;
     private readonly ClipCaps _caps;
 
     public ClipManager(string dbPath, string directory, ClipCaps caps)
+        : this(new QordDb(dbPath), directory, caps)
     {
-        _store = new SqliteClipStore(dbPath);
+    }
+
+    public ClipManager(IDbConnectionFactory db, string directory, ClipCaps caps)
+    {
+        _store = new SqliteClipStore(db);
         _directory = directory;
         _caps = caps;
         Directory.CreateDirectory(directory);
@@ -72,11 +76,11 @@ public sealed class ClipManager
                 return _store.Insert(room, recordingId, uploader, shareId, filePath,
                     bytes.Length, durationMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             }
-            catch (SqliteException e) when (e.SqliteErrorCode == 19)
+            catch (StorageConflictException)
             {
-                // SQLITE_CONSTRAINT: the UNIQUE share id collided. Anything
-                // else (busy, I/O) must propagate — masking it as a collision
-                // would retry 3 full writes and end in a bogus error.
+                // UNIQUE(share_id) — the store surfaces the neutral conflict.
+                // Anything else (busy, I/O) must propagate — masking it as a
+                // collision would retry 3 full writes and end in a bogus error.
                 try
                 {
                     File.Delete(filePath);

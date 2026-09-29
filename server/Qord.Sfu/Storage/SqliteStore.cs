@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Qord.Sfu.Auth;
@@ -5,13 +6,15 @@ using Qord.Sfu.Auth;
 namespace Qord.Sfu.Storage;
 
 /// <summary>
-/// Shared SQLite plumbing: schema bootstrap plus a connection factory. A
-/// connection is opened per operation (pooled by Microsoft.Data.Sqlite) so
-/// concurrent sessions never share one connection — Microsoft.Data.Sqlite
-/// does not allow overlapping commands on a single connection. All server
-/// data access goes through Dapper (owner decision 2026-09-21).
+/// Shared SQLite plumbing: schema bootstrap plus the SQLite implementation
+/// of <see cref="IDbConnectionFactory"/>. A connection is opened per
+/// operation (pooled by Microsoft.Data.Sqlite) so concurrent sessions never
+/// share one connection — Microsoft.Data.Sqlite does not allow overlapping
+/// commands on a single connection. All server data access goes through
+/// Dapper (owner decision 2026-09-21). One instance is composed in
+/// Program.cs and shared by every store (storage-providers_20260929).
 /// </summary>
-public sealed class QordDb
+public sealed class QordDb : IDbConnectionFactory
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS messages (
@@ -301,6 +304,8 @@ public sealed class QordDb
         connection.Open();
         return connection;
     }
+
+    DbConnection IDbConnectionFactory.Open() => OpenConnection();
 }
 
 /// <summary>One search hit: the message's identity plus its chat fields —
@@ -310,18 +315,20 @@ public sealed record ChatSearchRow(long Id, string Room, string From, long TsMs,
 /// <summary>Dapper-backed chat persistence.</summary>
 public sealed class SqliteChatStore : IChatStore
 {
-    private readonly QordDb _db;
+    private readonly IDbConnectionFactory _db;
 
-    public SqliteChatStore(string dbPath) => _db = new QordDb(dbPath);
+    public SqliteChatStore(string dbPath) : this(new QordDb(dbPath))
+    {
+    }
 
-    public SqliteChatStore(QordDb db) => _db = db;
+    public SqliteChatStore(IDbConnectionFactory db) => _db = db;
 
     public async Task<long> AppendAsync(string room, string sender, string text, long tsMs)
         => await AppendAsync(room, sender, null, text, tsMs);
 
     public async Task<long> AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return await connection.ExecuteScalarAsync<long>(
             """
             INSERT INTO messages (room, sender, sender_uid, text, ts_ms) VALUES (@room, @sender, @senderUid, @text, @tsMs);
@@ -334,7 +341,7 @@ public sealed class SqliteChatStore : IChatStore
     /// it — moderation-core_20260929).</summary>
     public StoredMessage? FindMessage(long id)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var row = connection.QuerySingleOrDefault(
             "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, room AS Room FROM messages WHERE id = @id",
             new { id });
@@ -350,7 +357,7 @@ public sealed class SqliteChatStore : IChatStore
     /// triggers retire the text from the index (moderation-core_20260929).</summary>
     public async Task TombstoneAsync(long id)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         await connection.ExecuteAsync(
             "UPDATE messages SET text = '', deleted = 1 WHERE id = @id",
             new { id });
@@ -358,7 +365,7 @@ public sealed class SqliteChatStore : IChatStore
 
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         // Newest N by id, then flipped to replay order (oldest first).
         // Dynamic mapping: on an empty result set SQLite cannot report a
         // decltype for the sender_uid expression and Microsoft.Data.Sqlite
@@ -393,7 +400,7 @@ public sealed class SqliteChatStore : IChatStore
         if (string.IsNullOrWhiteSpace(query))
             throw new ArgumentException("empty query", nameof(query));
         limit = Math.Clamp(limit, 1, 50);
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         try
         {
             return await SearchCore(connection, room, EscapeFtsQuery(query), limit);
@@ -412,7 +419,7 @@ public sealed class SqliteChatStore : IChatStore
     }
 
     private static async Task<IReadOnlyList<ChatSearchRow>> SearchCore(
-        SqliteConnection connection, string room, string ftsQuery, int limit)
+        DbConnection connection, string room, string ftsQuery, int limit)
     {
         var rows = await connection.QueryAsync(
             """
@@ -436,16 +443,18 @@ public sealed class SqliteChatStore : IChatStore
 /// <summary>Dapper-backed room-token persistence (auth v1: tokens-only).</summary>
 public sealed class SqliteTokenStore : ITokenStore
 {
-    private readonly QordDb _db;
+    private readonly IDbConnectionFactory _db;
 
-    public SqliteTokenStore(string dbPath) => _db = new QordDb(dbPath);
+    public SqliteTokenStore(string dbPath) : this(new QordDb(dbPath))
+    {
+    }
 
-    public SqliteTokenStore(QordDb db) => _db = db;
+    public SqliteTokenStore(IDbConnectionFactory db) => _db = db;
 
     public string Mint(string room)
     {
         var token = $"tok_{Guid.NewGuid():N}";
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var createdMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         connection.Execute(
             "INSERT INTO tokens (token, room, created_ms) VALUES (@token, @room, @createdMs)",
@@ -462,7 +471,7 @@ public sealed class SqliteTokenStore : ITokenStore
     {
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(room))
             return false;
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var tokenRoom = connection.QuerySingleOrDefault<string>(
             "SELECT room FROM tokens WHERE token = @token", new { token });
         return tokenRoom is not null && string.Equals(tokenRoom, room, StringComparison.Ordinal);
@@ -472,7 +481,7 @@ public sealed class SqliteTokenStore : ITokenStore
     /// use — gives a stable invite across server restarts.</summary>
     public string GetOrCreateRoomToken(string room)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var existing = connection.QuerySingleOrDefault<string>(
             "SELECT token FROM tokens WHERE room = @room LIMIT 1", new { room });
         if (existing is not null)

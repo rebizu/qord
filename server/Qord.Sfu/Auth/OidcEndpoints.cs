@@ -15,7 +15,7 @@ public static class OidcEndpoints
     public const string CallbackPath = "/auth/oidc/callback";
     public const string CompletePath = "/auth/oidc/complete.html";
 
-    public static void MapOidcAuth(this WebApplication app, OidcOptions? oidc, IdentityStores identity)
+    public static void MapOidcAuth(this WebApplication app, OidcOptions? oidc, IIdentityStores identity)
     {
         app.MapGet(MethodsPath, () => Results.Json(new
         {

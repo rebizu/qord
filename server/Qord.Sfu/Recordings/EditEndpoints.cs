@@ -15,7 +15,7 @@ public static class EditEndpoints
     /// (the editor keeps timelines small — segment records, never media).</summary>
     public const long MaxEdlBytes = 64 * 1024;
 
-    public static void MapEdits(this WebApplication app, IdentityStores identity, SqliteEditStore edits)
+    public static void MapEdits(this WebApplication app, IIdentityStores identity, IEditStore edits)
     {
         var userFor = (string? token) =>
         {
@@ -147,7 +147,7 @@ public static class EditEndpoints
         }
     }
 
-    private static string OwnerLabel(IdentityStores identity, long userId)
+    private static string OwnerLabel(IIdentityStores identity, long userId)
     {
         var user = identity.Users.Find(userId);
         return user is null ? "unknown" : $"{user.Name}#{user.Discriminator}";

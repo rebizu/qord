@@ -53,7 +53,7 @@ public class ClipStoreTests : IDisposable
     {
         var user = _users.Create("rene", UserRoles.Member);
         _store.Insert("general", 1, user.Id, "SAME2345", "/tmp/a.qov", 1, 1, 1);
-        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(
+        Assert.Throws<Qord.Sfu.Storage.StorageConflictException>(
             () => _store.Insert("general", 2, user.Id, "SAME2345", "/tmp/b.qov", 1, 1, 1));
     }
 

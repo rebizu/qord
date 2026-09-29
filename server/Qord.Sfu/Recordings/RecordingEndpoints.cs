@@ -12,7 +12,7 @@ public static class RecordingEndpoints
 {
     public const string Path = "/recordings/{id:long}";
 
-    public static void MapRecordings(this WebApplication app, RecordingManager? recordings, IdentityStores identity)
+    public static void MapRecordings(this WebApplication app, RecordingManager? recordings, IIdentityStores identity)
     {
         if (recordings is null)
             return;

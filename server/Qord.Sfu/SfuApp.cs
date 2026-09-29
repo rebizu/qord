@@ -22,13 +22,13 @@ public static class SfuApp
         ITokenStore tokens,
         IChatStore chat,
         RoomRegistry rooms,
-        IdentityStores? identity = null,
+        IIdentityStores? identity = null,
         OidcOptions? oidc = null,
         RecordingManager? recordings = null,
         ClipManager? clips = null,
-        SqliteRoomAccessStore? roomAccess = null,
-        SqliteEditStore? edits = null,
-        SqliteReactionStore? reactions = null,
+        IRoomAccessStore? roomAccess = null,
+        IEditStore? edits = null,
+        IReactionStore? reactions = null,
         FederationOptions? federation = null,
         Action<WebApplication>? configure = null)
     {
@@ -98,7 +98,7 @@ public sealed class SfuHost : IAsyncDisposable
 
     public RoomRegistry Rooms { get; } = new();
 
-    public IdentityStores Identity { get; }
+    public IIdentityStores Identity { get; }
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
         OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null,
@@ -114,17 +114,20 @@ public sealed class SfuHost : IAsyncDisposable
             dbPath = _tempDbPath;
         }
 
-        _tokens = tokens ?? new SqliteTokenStore(dbPath);
-        _chat = chatStore ?? new SqliteChatStore(dbPath);
-        Reactions = new SqliteReactionStore(dbPath);
-        Identity = new IdentityStores(dbPath);
-        RoomAccess = new SqliteRoomAccessStore(dbPath);
-        Edits = new SqliteEditStore(dbPath);
+        // One shared database (storage-providers_20260929): the schema
+        // bootstraps once for the whole composition instead of per store.
+        var db = new QordDb(dbPath);
+        _tokens = tokens ?? new SqliteTokenStore(db);
+        _chat = chatStore ?? new SqliteChatStore(db);
+        Reactions = new SqliteReactionStore(db);
+        Identity = new IdentityStores(db);
+        RoomAccess = new SqliteRoomAccessStore(db);
+        Edits = new SqliteEditStore(db);
     }
 
-    public SqliteUserStore Users => Identity.Users;
-    public SqliteInviteStore Invites => Identity.Invites;
-    public SqliteBotStore Bots => Identity.Bots;
+    public IUserStore Users => Identity.Users;
+    public IInviteStore Invites => Identity.Invites;
+    public IBotStore Bots => Identity.Bots;
 
     /// <summary>OIDC provider options this host was composed with (null = off).</summary>
     public OidcOptions? Oidc { get; }
@@ -140,15 +143,15 @@ public sealed class SfuHost : IAsyncDisposable
     public FederationOptions Federation { get; }
 
     /// <summary>Per-channel permission store backing this host.</summary>
-    public SqliteRoomAccessStore RoomAccess { get; }
+    public IRoomAccessStore RoomAccess { get; }
 
     /// <summary>Clip-editor EDL store backing this host
     /// (clip-editor_20260924).</summary>
-    public SqliteEditStore Edits { get; }
+    public IEditStore Edits { get; }
 
     /// <summary>Message-reaction store backing this host
     /// (reactions_20260929).</summary>
-    public SqliteReactionStore Reactions { get; }
+    public IReactionStore Reactions { get; }
 
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();

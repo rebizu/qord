@@ -84,10 +84,11 @@ already deliberately DB-backed with that future in mind
 -   **Wire untouched**: no WS verbs change, golden transcript untouched,
     PROTOCOL.md untouched. `npm run selftest` green throughout.
 -   Existing 27 xUnit files (temp-file SQLite) stay green untouched as the
-    default-provider suite; the 3 `Assert.Throws<SqliteException>` tests
-    stay valid at the store seam (provider-specific families may throw
-    provider exceptions at their own seam; the neutral exception is what
-    crosses into session/manager code).
+    default-provider suite; store-seam UNIQUE assertions flip to the
+    neutral type (2 sites: the OIDC duplicate-link and duplicate-clip-share
+    tests, inner provider exception asserted alongside); schema-level raw
+    connection assertions stay provider-specific. Provider-parity suites
+    assert `StorageConflictException` uniformly across providers.
 -   Envelope-only untouched: storage sees rows, never media.
 -   Provider-parity suites are env-gated (`QORD_TEST_PG` / `QORD_TEST_MY`
     connection strings) and SKIP silently when unset — CI and owner boxes

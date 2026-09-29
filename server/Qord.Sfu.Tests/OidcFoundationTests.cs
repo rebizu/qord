@@ -141,8 +141,9 @@ public class SqliteIdentityStoreTests : IDisposable
         identities.Link("google", "108452187654", "rene@gmail.com", user.Id);
 
         // The callback flow resolves first and links only when absent, so the
-        // UNIQUE violation only fires on a race — surfaced, not swallowed.
-        Assert.Throws<SqliteException>(() =>
+        // UNIQUE violation only fires on a race — surfaced, not swallowed,
+        // as the provider-neutral conflict type (storage-providers_20260929).
+        Assert.Throws<StorageConflictException>(() =>
             identities.Link("google", "108452187654", "rene@gmail.com", user.Id));
     }
 

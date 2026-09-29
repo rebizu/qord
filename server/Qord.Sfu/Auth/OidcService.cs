@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Data.Sqlite;
 using Qord.Sfu.Protocol;
 using Qord.Sfu.Storage;
 
@@ -47,11 +46,11 @@ public sealed class OidcService
     public sealed record OidcCallbackResult(string Session, string? Opener);
 
     private readonly OidcOptions _options;
-    private readonly IdentityStores _identity;
+    private readonly IIdentityStores _identity;
     private readonly ConcurrentDictionary<string, PendingLogin> _pending = new();
     private OidcDiscovery? _discovery;
 
-    public OidcService(OidcOptions options, IdentityStores identity)
+    public OidcService(OidcOptions options, IIdentityStores identity)
     {
         _options = options;
         _identity = identity;
@@ -237,7 +236,7 @@ public sealed class OidcService
             {
                 _identity.Identities.Link(Provider, claims.Sub, claims.Email, match.Id);
             }
-            catch (SqliteException)
+            catch (StorageConflictException)
             {
                 // Resolve/link race: another login linked this uid first.
             }
@@ -254,7 +253,7 @@ public sealed class OidcService
             {
                 _identity.Identities.Link(Provider, claims.Sub, claims.Email, user.Id);
             }
-            catch (SqliteException)
+            catch (StorageConflictException)
             {
                 // Resolve/link race: the uid is already linked; use that row.
                 userId = _identity.Identities.Resolve(Provider, claims.Sub)!.UserId;

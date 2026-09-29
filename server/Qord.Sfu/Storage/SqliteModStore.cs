@@ -22,12 +22,34 @@ public sealed record ModAction(
     string? CreatedBy,
     long CreatedMs);
 
+/// <summary>Moderation action persistence (room-scoped bans/voice mutes).
+/// Everything DB-backed so clustering inherits moderation for free.</summary>
+public interface IModStore
+{
+    /// <summary>Records an action; the lookup answers "is there an active
+    /// one", so re-banning just adds a row and removal retires them all.</summary>
+    ModAction Add(string room, long userId, string kind, long? expiresMs, string? reason, string? createdBy);
+
+    /// <summary>The active action for (room, user, kind) at nowMs, or null —
+    /// expired rows answer null here (lazy expiry).</summary>
+    ModAction? ActiveLookup(string room, long userId, string kind, long nowMs);
+
+    /// <summary>Active rows of one kind in a room (BANLIST: newest first).</summary>
+    IReadOnlyList<ModAction> ListActive(string room, string kind, long nowMs);
+
+    /// <summary>Retires every row for (room, user, kind); true when any existed.</summary>
+    bool Remove(string room, long userId, string kind);
+
+    /// <summary>Deletes expired rows across all rooms/kinds; returns the count.</summary>
+    int SweepExpired(long nowMs);
+}
+
 /// <summary>Dapper-backed moderation store (moderation-core_20260929).
 /// Enforcement reads are LAZY: expiry is checked at lookup time, so a timed
 /// ban retires itself without any timer; SweepExpired is the hourly
 /// tidy-up that keeps the table from growing forever. Everything DB-backed
 /// so clustering inherits moderation for free.</summary>
-public sealed class SqliteModStore
+public sealed class SqliteModStore : IModStore
 {
     private const string SelectAction =
         """
@@ -37,18 +59,20 @@ public sealed class SqliteModStore
         FROM mod_actions
         """;
 
-    private readonly QordDb _db;
+    private readonly IDbConnectionFactory _db;
 
-    public SqliteModStore(string dbPath) => _db = new QordDb(dbPath);
+    public SqliteModStore(string dbPath) : this(new QordDb(dbPath))
+    {
+    }
 
-    public SqliteModStore(QordDb db) => _db = db;
+    public SqliteModStore(IDbConnectionFactory db) => _db = db;
 
     /// <summary>Records an action; later rows win nothing — the lookup
     /// answers "is there an active one", so re-banning just adds a row and
     /// removal retires them all.</summary>
     public ModAction Add(string room, long userId, string kind, long? expiresMs, string? reason, string? createdBy)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var id = connection.QuerySingle<long>(
             """
             INSERT INTO mod_actions (room, user_id, kind, expires_ms, reason, created_by, created_ms)
@@ -73,7 +97,7 @@ public sealed class SqliteModStore
     /// expiry) without needing the sweep.</summary>
     public ModAction? ActiveLookup(string room, long userId, string kind, long nowMs)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.QuerySingleOrDefault<ModAction>(
             $"{SelectAction} WHERE room = @room AND user_id = @userId AND kind = @kind"
             + " AND (expires_ms IS NULL OR expires_ms > @nowMs)"
@@ -85,7 +109,7 @@ public sealed class SqliteModStore
     /// newest first), expired rows excluded.</summary>
     public IReadOnlyList<ModAction> ListActive(string room, string kind, long nowMs)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.Query<ModAction>(
             $"{SelectAction} WHERE room = @room AND kind = @kind"
             + " AND (expires_ms IS NULL OR expires_ms > @nowMs)"
@@ -97,7 +121,7 @@ public sealed class SqliteModStore
     /// existed (UNBAN/UNMUTE report "was there something to lift").</summary>
     public bool Remove(string room, long userId, string kind)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.Execute(
             "DELETE FROM mod_actions WHERE room = @room AND user_id = @userId AND kind = @kind",
             new { room, userId, kind }) > 0;
@@ -107,7 +131,7 @@ public sealed class SqliteModStore
     /// count. Hourly, Program.cs only — never in tests.</summary>
     public int SweepExpired(long nowMs)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.Execute(
             "DELETE FROM mod_actions WHERE expires_ms IS NOT NULL AND expires_ms <= @nowMs",
             new { nowMs });

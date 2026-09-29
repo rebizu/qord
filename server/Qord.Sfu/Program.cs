@@ -16,19 +16,22 @@ builder.WebHost.UseUrls(
 var dbPath = Environment.GetEnvironmentVariable("QORD_DB") ?? "qord.db";
 var defaultRoom = "general";
 
-var tokens = new SqliteTokenStore(dbPath);
-var chat = new SqliteChatStore(dbPath);
-var identity = new IdentityStores(dbPath);
-var roomAccess = new SqliteRoomAccessStore(dbPath);
-var edits = new SqliteEditStore(dbPath);
-var reactions = new SqliteReactionStore(dbPath);
+// One shared database composed once (storage-providers_20260929): the
+// schema bootstraps here and every store joins it.
+var db = new QordDb(dbPath);
+var tokens = new SqliteTokenStore(db);
+var chat = new SqliteChatStore(db);
+var identity = new IdentityStores(db);
+var roomAccess = new SqliteRoomAccessStore(db);
+var edits = new SqliteEditStore(db);
+var reactions = new SqliteReactionStore(db);
 var rooms = new RoomRegistry();
 
 // Recordings (m4-vod-selfhost_20260922): bytes under QORD_RECORDINGS,
 // metadata in the shared db, caps from the Recording config section.
 var recordingsDir = Environment.GetEnvironmentVariable("QORD_RECORDINGS") ?? "recordings";
 var recordingRetentionDays = builder.Configuration.GetValue("Recording:RetentionDays", 0);
-var recordings = new RecordingManager(dbPath, recordingsDir, new RecordingCaps(
+var recordings = new RecordingManager(db, recordingsDir, new RecordingCaps(
     MaxConcurrent: builder.Configuration.GetValue("Recording:MaxConcurrent", 2),
     MaxFileBytes: builder.Configuration.GetValue("Recording:MaxFileBytes", 1L << 30)));
 
@@ -49,7 +52,7 @@ catch (Exception e)
 // QORD_CLIPS, share ids in the shared db, caps from the Clip config section.
 var clipsDir = Environment.GetEnvironmentVariable("QORD_CLIPS") ?? "clips";
 var clipRetentionDays = builder.Configuration.GetValue("Clip:RetentionDays", 0);
-var clips = new ClipManager(dbPath, clipsDir, new ClipCaps(
+var clips = new ClipManager(db, clipsDir, new ClipCaps(
     MaxBytes: builder.Configuration.GetValue("Clip:MaxBytes", 64L << 20)));
 
 // Retention sweep on an hourly cadence (0 days = keep forever, no timer).

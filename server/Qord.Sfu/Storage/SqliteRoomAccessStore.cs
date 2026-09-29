@@ -36,20 +36,46 @@ public sealed record RoomSettings(string PostMin, string VoiceMin, long Slowmode
 /// <summary>One granted per-room role, with the account name for listings.</summary>
 public sealed record RoomRoleRow(long UserId, string Name, string Discrim, string Role);
 
+/// <summary>Per-channel permission persistence: action thresholds plus
+/// per-room role grants. Unknown users/rooms read as plain members.</summary>
+public interface IRoomAccessStore
+{
+    /// <summary>The room's thresholds; a room with no row is fully open.</summary>
+    RoomSettings Settings(string room);
+
+    void SetSettings(string room, string postMin, string voiceMin, long? slowmodeSeconds = null);
+
+    /// <summary>The user's granted per-room role; 'member' when none.</summary>
+    string RoomRole(string room, long userId);
+
+    /// <summary>Grants a per-room role; 'member' removes the row (it is the
+    /// implicit default, not a grant).</summary>
+    void SetRoomRole(string room, long userId, string role);
+
+    /// <summary>The role that actually governs this user in this room: the
+    /// higher of the account-derived role and any per-room grant.</summary>
+    string EffectiveRole(string room, long userId);
+
+    /// <summary>Granted roles for a room, with account names, alphabetical.</summary>
+    IReadOnlyList<RoomRoleRow> RoomRoles(string room);
+}
+
 /// <summary>Dapper-backed per-channel permissions: action thresholds plus
 /// per-room role grants. Unknown users/rooms read as plain members.</summary>
-public sealed class SqliteRoomAccessStore
+public sealed class SqliteRoomAccessStore : IRoomAccessStore
 {
-    private readonly QordDb _db;
+    private readonly IDbConnectionFactory _db;
 
-    public SqliteRoomAccessStore(string dbPath) => _db = new QordDb(dbPath);
+    public SqliteRoomAccessStore(string dbPath) : this(new QordDb(dbPath))
+    {
+    }
 
-    public SqliteRoomAccessStore(QordDb db) => _db = db;
+    public SqliteRoomAccessStore(IDbConnectionFactory db) => _db = db;
 
     /// <summary>The room's thresholds; a room with no row is fully open.</summary>
     public RoomSettings Settings(string room)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var row = connection.QuerySingleOrDefault<RoomSettings>(
             "SELECT post_min AS PostMin, voice_min AS VoiceMin, slowmode_s AS SlowmodeSeconds FROM room_settings WHERE room = @room",
             new { room });
@@ -60,7 +86,7 @@ public sealed class SqliteRoomAccessStore
     {
         RoomAccess.Validate(postMin);
         RoomAccess.Validate(voiceMin);
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         // slowmode_s is additive (moderation-core_20260929): absent from the
         // verb = keep the stored value, so old clients never reset it.
         var current = Settings(room);
@@ -76,7 +102,7 @@ public sealed class SqliteRoomAccessStore
     /// <summary>The user's granted per-room role; 'member' when none.</summary>
     public string RoomRole(string room, long userId)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.QuerySingleOrDefault<string>(
             "SELECT role FROM room_roles WHERE room = @room AND user_id = @userId",
             new { room, userId }) ?? RoomAccess.Member;
@@ -87,7 +113,7 @@ public sealed class SqliteRoomAccessStore
     public void SetRoomRole(string room, long userId, string role)
     {
         RoomAccess.Validate(role);
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         if (role == RoomAccess.Member)
         {
             connection.Execute("DELETE FROM room_roles WHERE room = @room AND user_id = @userId",
@@ -107,7 +133,7 @@ public sealed class SqliteRoomAccessStore
     /// admin) and any per-room grant. Unknown users are plain members.</summary>
     public string EffectiveRole(string room, long userId)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         var accountRole = connection.QuerySingleOrDefault<string>(
             "SELECT role FROM users WHERE id = @userId", new { userId });
         var fromAccount = accountRole is UserRoles.Owner or UserRoles.Admin
@@ -122,7 +148,7 @@ public sealed class SqliteRoomAccessStore
     /// <summary>Granted roles for a room, with account names, alphabetical.</summary>
     public IReadOnlyList<RoomRoleRow> RoomRoles(string room)
     {
-        using var connection = _db.OpenConnection();
+        using var connection = _db.Open();
         return connection.Query<RoomRoleRow>(
             """
             SELECT r.user_id AS UserId, u.name AS Name, u.discrim AS Discrim, r.role AS Role

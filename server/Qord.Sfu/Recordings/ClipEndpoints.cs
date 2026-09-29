@@ -14,7 +14,7 @@ namespace Qord.Sfu.Recordings;
 public static class ClipEndpoints
 {
     public static void MapClips(this WebApplication app, ClipManager? clips,
-        RecordingManager? recordings, IdentityStores identity, RoomRegistry rooms)
+        RecordingManager? recordings, IIdentityStores identity, RoomRegistry rooms)
     {
         if (clips is null)
             return;

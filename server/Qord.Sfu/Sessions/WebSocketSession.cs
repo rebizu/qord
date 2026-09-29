@@ -21,11 +21,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly ITokenStore _tokens;
     private readonly IChatStore _chat;
     private readonly RoomRegistry _rooms;
-    private readonly IdentityStores _identity;
+    private readonly IIdentityStores _identity;
     private readonly Recordings.RecordingManager? _recordings;
     private readonly Rooms.WatchRegistry? _watches;
-    private readonly Storage.SqliteRoomAccessStore? _roomAccess;
-    private readonly Storage.SqliteReactionStore? _reactions;
+    private readonly IRoomAccessStore? _roomAccess;
+    private readonly IReactionStore? _reactions;
 
     /// <summary>The reactable emoji set (reactions_20260929): the quick
     /// palette bounds the spam surface — a user can hold at most one
@@ -51,9 +51,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private const int MaxConfigDataChars = 8192;
 
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
-        IdentityStores identity, Recordings.RecordingManager? recordings = null,
-        Storage.SqliteRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
-        Storage.SqliteReactionStore? reactions = null)
+        IIdentityStores identity, Recordings.RecordingManager? recordings = null,
+        IRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
+        IReactionStore? reactions = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -193,10 +193,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             // never a reason to drop the session.
             await SendLineAsync(SfuLines.Error(ex.Message), ct);
         }
-        catch (Microsoft.Data.Sqlite.SqliteException)
+        catch (Exception ex) when (ex is StorageConflictException || StorageConflicts.IsStorageError(ex))
         {
             // Storage conflicts (e.g. the UNIQUE(name, discrim) race between
             // concurrent claims) are ERRs too — raw SQL text stays server-side.
+            // The neutral seam (storage-providers_20260929) keeps provider
+            // packages out of this file.
             await SendLineAsync(SfuLines.Error("conflict, try again"), ct);
         }
     }

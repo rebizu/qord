@@ -61,7 +61,7 @@ public sealed class RecordingManager
         public long SizeBytes;
     }
 
-    private readonly SqliteRecordingStore _store;
+    private readonly IRecordingStore _store;
     private readonly string _directory;
     private readonly RecordingCaps _caps;
     private readonly object _gate = new();
@@ -69,8 +69,13 @@ public sealed class RecordingManager
     private readonly Dictionary<(string Room, byte Sid), (long PublisherUid, byte[] Header)> _headers = new();
 
     public RecordingManager(string dbPath, string directory, RecordingCaps caps)
+        : this(new QordDb(dbPath), directory, caps)
     {
-        _store = new SqliteRecordingStore(dbPath);
+    }
+
+    public RecordingManager(IDbConnectionFactory db, string directory, RecordingCaps caps)
+    {
+        _store = new SqliteRecordingStore(db);
         _directory = directory;
         _caps = caps;
         Directory.CreateDirectory(directory);
