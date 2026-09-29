@@ -64,7 +64,7 @@ AUTH ses_abc123            → OK + IDENT user=1 name=alice discrim=1234 role=me
 |---|---|---|---|
 | `JOIN` | `room` [positional], `name=` (optional) | — | enter a room; nameless allowed (identity attaches at AUTH) |
 | `AUTH` | `token` (positional) | — | authenticate; see handshake above |
-| `MSG` | `text=` | session, `post_min` | chat message (bots refused) |
+| `MSG` | `text=` | session, `post_min`, slowmode | chat message (bots refused); a per-room `slowmode_s` gap is enforced per session — too fast is an ERR, never an abort |
 | `PRESENCE` | `muted=` `deafened=` | session | voice state broadcast |
 | `SPEAKING` | `state=on\|off` | session | speaking indicator |
 | `PUBLISH` | `sid` [positional], `media=audio\|video`, `rung=1\|2` (video requires), `kind=screen` (optional) | session, `voice_min` for audio; bots: one audio sid only, video refused | start publishing a media track |
@@ -112,7 +112,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `TOKEN token=…` | reply to TOKEN | legacy room token |
 | `JOINED name= [user=] [discrim=] [bot=1]` | broadcast | identity fields only for claimed accounts |
 | `LEFT name=` | broadcast | — |
-| `MSG from= ts= text= [user=]` | broadcast | `user=` only for claimed accounts |
+| `MSG from= ts= text= [user=] id= [deleted=1]` | broadcast + history replay | `user=` only for claimed accounts; `id=` is the stored row (the MSGDEL handle); tombstone replays carry empty `text=` and `deleted=1` — an EMPTY k=v value is legal wire data |
 | `MEMBERS names=a,b` | reply to JOIN | presence backfill note: joins only (M1 note) |
 | `PUBS entries=name:sid:media[:rung][:kind],…` | reply | current publications |
 | `PUBLISHED name= sid= media= [rung=] [kind=screen]` | broadcast | mirrors PUBLISH |

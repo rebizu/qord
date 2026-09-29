@@ -600,3 +600,44 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   client; a chrome error page KEEPS the target URL (isSfuPage false-passes)
   and denies localStorage — wait for document readiness before touching
   storage.
+
+## Moderation core notes (added after moderation-core_20260929)
+
+- Roles: account-level `moderator` sits between member and admin —
+  `UserRoles.IsModerationAdmin` (owner/admin/moderator) gates the
+  moderation verbs; `IsAdmin` is UNCHANGED (INVITE_MINT/SETTINGS_SET/
+  RECORD_START etc. refuse moderators); `IsGrantable` = admin|moderator|
+  member (owner is bootstrap, bots are minted). ROLE_SET is owner-only,
+  never-self, replies `ROLE user= role=` directly. **ROLE_SET must take
+  effect on LIVE sessions**: enforcement reads `CurrentRole()` (fresh from
+  the store) — the session's `User` snapshot predates the grant and using
+  it made the moderator's own verbs refuse until reconnect (caught by the
+  live gate).
+- Enforcement seams: bans at AUTH ses/bot, invite-AUTH **before burning the
+  invite** when an identity is attached (the mint-then-claim catch), and
+  CLAIM post-mint (formal — fresh accounts can't be banned; the account-
+  scoped limit is documented). Mute at the voice_min seam (audio PUBLISH +
+  audio-sid SUBSCRIBE) with server-side teardown of live audio
+  (`UnpublishAllAudioAsync` — recordings finalize first, UNPUBLISHED
+  relays). Enforcement reads mods lazily (expiry at lookup); the hourly
+  sweep is Program.cs-only.
+- Kick teardown = socket **ABORT, never CloseAsync**: the close handshake
+  waits for the peer's ack which a kicked client with no outstanding
+  receive never sends; the stall escaped as a non-caught exception that
+  killed the MODERATOR's connection. Tests: kicked sockets read as
+  WebSocketException (reset), not a clean Close frame.
+- Wire: empty k=v VALUES are legal (tombstone replay sends `text=`) —
+  both parsers relaxed, empty KEYS/duplicates still malformed. MSG lines
+  carry additive `id=` (the MSGDEL handle) and `deleted=1` on tombstone
+  replay. FTS integrity = triggers: AFTER DELETE **and AFTER UPDATE OF
+  text** (the update trigger is what makes tombstones search-honest — a
+  delete-only trigger misses the tombstone UPDATE).
+- Recovery joins in gates/tests use the CLIENT RESUME FLOW (session AUTH
+  refused → invite on the same socket) — a fresh CLAIM mints a NEW
+  account, and moderation is account-scoped: the "same user returning" is
+  the original id only through the resume path.
+- Gate/test-herding: SfuHost opts into DOTNET_USE_POLLING_FILE_WATCHER
+  (each WebApplication's config-reload watcher holds an inotify instance;
+  a ~45-host suite run exhausted the 256 limit mid-run) and clears its
+  SQLite connection pools on dispose; xUnit sockets that get kicked read
+  WebSocketException — expect-helpers must catch and stop.

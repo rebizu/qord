@@ -39,6 +39,35 @@ On a fresh database the server prints:
   to the origin that issued them, and one live connection is active at a
   time. See [Linking two servers](#linking-two-servers).
 
+## Moderation
+
+Rooms are moderated by **account-level moderators and up** (plus per-room
+`admin` grants — the same effective-admin rule as channel settings):
+
+- **Granting**: `ROLE_SET user=<id> role=<moderator|admin|member>` is
+  **owner-only** (owner UI: the member list's `role…` action). Moderators
+  can kick, ban, mute and delete messages; they cannot mint invites or
+  change channel settings — those stay owner/admin.
+- **Kick** removes room membership and closes the target's session; **ban**
+  additionally blocks every re-entry seam (session AUTH, the invite retry,
+  claim) until `UNBAN` or expiry — `BAN room= user= [expires_ms=]
+  [reason=]`, listed in the moderators' ban panel (`BANLIST`). Bans are
+  **account-scoped**: anonymous (pre-account) members can be kicked by
+  name but not banned — entry control for them stays invites.
+- **Mute** is enforced server-side at the voice gates: a muted account
+  can't publish or subscribe to audio, and a live mic is torn down
+  immediately (`UNPUBLISHED` to the room). `expires_ms` is optional;
+  expired actions retire themselves.
+- **Message deletion** (`MSGDEL msg=<id>`) is author-or-moderator;
+  messages tombstone in place (history shows "message deleted") and the
+  search index is synced by triggers so deleted text is never served.
+- **Slowmode** is per-room (`SETTINGS_SET … slowmode_s=<seconds>`, `0`
+  = off): the gap is enforced per session with an ERR, never a
+  disconnect.
+- Every moderation refusal is an ERR on the wire, never a session abort;
+  moderation is **access control + text lifecycle only — the SFU never
+  inspects message or media content**.
+
 ## Linking two servers
 
 Two qord deployments are "linked" at invite granularity: **the admin forms
