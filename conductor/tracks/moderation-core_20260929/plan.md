@@ -20,15 +20,15 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 2: Room moderation verbs — KICK/BAN/UNBAN/MUTE/UNMUTE/BANLIST + relays
 
-- [ ] Task: Write failing tests — golden transcript fixture extended with
+- [x] Task: Write failing tests — golden transcript fixture extended with
   the new verbs/lines, executed by BOTH @qord/protocol and Qord.Sfu.Tests;
   loopback xUnit: KICK removes membership + closes the target's room session
   + KICKED relay (anonymous kickable by name); BAN blocks AUTH/JOIN/CLAIM
   incl. mint-then-claim; timed ban expires lazily; MUTE blocks audio PUBLISH
   + tears down a live publish; UNBAN/UNMUTE restore; BANLIST listing shape;
   every refusal is ERR, never a session abort; member/moderator gating per
-  Phase 1 matrix
-- [ ] Task: Implement the verbs, relays, and enforcement seams
+  Phase 1 matrix [6da90a6 + 4547a09]
+- [x] Task: Implement the verbs, relays, and enforcement seams
   (AUTH/JOIN/CLAIM + audio gates) to green — golden fixture + PROTOCOL.md
   same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
