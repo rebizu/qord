@@ -1,0 +1,7 @@
+Task: Docs — PROTOCOL.md, README linking walkthrough, protocol-handler per-OS doc (federation-client_20260928 phase 5)
+
+PROTOCOL.md: HOME reserved line + Federation surface section. README:
+'Linking two servers' + operator notes (identity config, CORS posture).
+apps/native/README: protocol-handler per-OS (Linux verified; mac/win
+registration ships, click-through owner-run). AGENTS.md: track notes.
+Files: docs/PROTOCOL.md, README.md, apps/native/README.md, AGENTS.md [fc022f1].
