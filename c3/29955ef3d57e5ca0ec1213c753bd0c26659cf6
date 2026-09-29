@@ -1,0 +1,34 @@
+Phase 4 Verification & Checkpoint — final battery + tag v0.7.0 (track complete)
+
+Image rebuilt at the final tree (announce fix ce6f746 included). Full
+heavy battery re-run on fresh container cycles, all green:
+sessions_live (3 session tracks decode), m4_record (19 checks),
+mixed_record, mixed_browser (real headless Chrome: combined publish →
+record → decode → clip → editor placement, survival topology intact),
+editor_handles (drag/rotate/size handles), m4_crash (SIGKILL → restart →
+RecoverOrphans healed → END chunk present → 60 frames decode).
+
+Probe suite on one shared fresh cycle: bot envelope gate (39 envelopes,
+role=bot), moderation 25-check WS probe (ROLE_SET/KICK/BAN/MUTE/UNMUTE/
+BANLIST/MSGDEL + FTS honesty, ban seams at AUTH, resume-flow recovery),
+search probe (round trip, hyphenated-bareword FTS5 fallback, room
+isolation), perms paired probe (open → gated → promoted → posts OK),
+federation curls (manifest, /join/<token> page, wildcard CORS preflight).
+One probe-side collection transient on the first search run (green on
+rerun; the checks are stateless server behavior — triple-green across
+cycles including Phase 2).
+
+In-tree: npm run selftest SELF-TEST GREEN; dotnet test server/Qord.slnx
+269/269; pnpm -r build clean.
+
+Release ships: federation client (join links, origin-scoped sessions,
+switcher, OIDC popup, qord:// handler, wildcard CORS) + moderation core
+(moderator role, kick/ban/mute/slowmode, MSGDEL with FTS integrity) plus
+the two battery defects fixed with red/green evidence (9749a09 scoped
+session reads; ce6f746 same-name identity announce). Tag v0.7.0 on this
+commit; main + notes + tag pushed.
+
+Owner debts carried (not agent-run): fresh-eyes CHECKLIST pass incl.
+listen test 16-18 with the new moderation/link-sharing pass (21-25),
+3-OS native checklist, visual passes for the moderation menus and the
+federation switcher/dialog/popup, qord:// on real hardware.
