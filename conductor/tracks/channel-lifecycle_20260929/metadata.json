@@ -1,0 +1,9 @@
+{
+  "trackId": "channel-lifecycle_20260929",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-29",
+  "milestone": "Explicit channels: channels + channel_categories registry (name-keyed, advisory text|voice kind, topic, position, categories), admin CHANNEL_CREATE/UPDATE (rename cascade over all name-keyed tables + live room)/ARCHIVE/UNARCHIVE + CATEGORY_*, CHANNELS listing + CHANNEL broadcast, LEAVE verb for in-place switching, join discipline (unknown/archived ERR, INVITE_MINT requires existing), client sidebar + admin panel; provider-neutral (SQLite/PG/MySQL parity); backward compatibility waived by owner decision",
+  "dependsOn": "reactions_20260929 (ordering only; no code dependency)",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test, node suites); loopback proves CRUD + rename cascade + archive-kick + LEAVE→JOIN + admin/member/bot matrix; parity channel scenarios green on Postgres + MySQL; golden fixture both sides + PROTOCOL.md one commit; live gate channels green; owner-run visual pass handed off"
+}
