@@ -1,0 +1,21 @@
+Phase 4 Verification & Checkpoint — Native shell: multi-server config, paste + qord:// join
+
+Scope: 7599051 → c3dd0a6. Automated battery (all green): pnpm --filter
+@qord/native test — PASS (config/list/join-routing/argv checks added);
+pnpm --filter @qord/native build (tsc clean); pnpm -r build 0 errors;
+protocol suites green; dotnet 237/237. Coverage: serverConfig.ts additions
+directly tested (list migration, join grammar, routing); main.ts wiring is
+composition exercised by the phase-5 CDP gate (paste-join) — Electron
+second-instance events cannot fire under a node test harness.
+
+Manual verification (owner, built shell):
+1. qord-shell.json with servers[] → connect screen lists quick-picks.
+2. Paste a join URL into the connect screen → connects and lands in the
+   app with the invite prefilled (?join= handoff).
+3. After deb/AppImage install: xdg-open qord://join/<token> opens the
+   shell and routes the token (single instance forwards to the running
+   window).
+4. macOS/Windows protocol registration: owner-run stretch (dmg/nsis).
+
+User confirmation deferred: autonomous run; live CDP gate follows in
+phase 5. Reported 2026-09-29.
