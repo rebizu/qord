@@ -60,9 +60,9 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 5: Gates + docs + close
 
-- [ ] Task: Live gate (extends `tools/gate`): moderator + target + bystander
+- [x] Task: Live gate (extends `tools/gate`): moderator + target + bystander
   node clients — kick/ban/mute/MSGDEL round trip against a running SFU,
-  verifying relays, re-entry refusal, and unmute/unban recovery
+  verifying relays, re-entry refusal, and unmute/unban recovery [0f840e6]
 - [ ] Task: Docs — PROTOCOL.md (all new verbs/lines), README moderation
   section (roles + ROLE_SET, timed actions, documented anonymous limit and
   no-scan stance)
