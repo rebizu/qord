@@ -46,17 +46,17 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   [44ed9a7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: MySQL provider (MySqlConnector)
+## Phase 4: MySQL provider (MySqlConnector) [checkpoint: 207a70b]
 
-- [ ] Task: Write failing env-gated parity tests (`QORD_TEST_MY`) — same
+- [x] Task: Write failing env-gated parity tests (`QORD_TEST_MY`) — same
   matrix as Phase 3 plus the MySQL-specifics: `LAST_INSERT_ID()` identity
   reads within one batch, VARCHAR-length uniqueness (name+discrim, token
   hashes, share ids), FULLTEXT search parity + <3-char-word caveat pinned
-  by test
-- [ ] Task: Implement the MySQL schema + store family (AUTO_INCREMENT +
+  by test [207a70b]
+- [x] Task: Implement the MySQL schema + store family (AUTO_INCREMENT +
   `LAST_INSERT_ID()` batches, `INSERT IGNORE`/`ON DUPLICATE KEY UPDATE`,
   InnoDB FULLTEXT), provider config; loopback suite green against MySQL
-  via the provider flip
+  via the provider flip [207a70b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: First-boot import + deploy + docs
