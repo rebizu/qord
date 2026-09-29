@@ -35,14 +35,14 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 3: Message deletion + FTS integrity + slowmode
 
-- [ ] Task: Write failing tests — MSGDEL author-or-moderator (others ERR),
+- [x] Task: Write failing tests — MSGDEL author-or-moderator (others ERR),
   tombstone relay + history placeholder, **FTS search no longer returns the
   deleted row** (external-content delete trigger), double-delete ERR;
   slowmode — SETTINGS_SET additive `slowmode_s=` + SETTINGS broadcast growth
   (fixture), per-session inter-message gap enforced with ERR, 0/off default
-  leaves existing suites untouched
-- [ ] Task: Implement MSGDEL + FTS delete trigger + slowmode enforcement to
-  green
+  leaves existing suites untouched [d78eec0]
+- [x] Task: Implement MSGDEL + FTS delete trigger + slowmode enforcement to
+  green [d78eec0]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Client — mod actions, tombstones, settings, ROLE_SET panel
