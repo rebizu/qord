@@ -1,0 +1,10 @@
+Task: Write failing xUnit tests — manifest, /join page, CORS (federation-client_20260928 phase 1)
+
+FederationHttpTests (4 facts): manifest always mapped, configured identity
+round-trips, absent keys when unset; /join/<token> 200 text/html with token
+embedded, no auth, any token shape; wildcard ACAO on all token-bearing
+endpoints + 204 preflights echoing requested headers (content-type, range);
+/, /c, /edit, /ws CORS-free, preflight not intercepted elsewhere. Files:
+server/Qord.Sfu.Tests/FederationHttpTests.cs (new). Why: pins the exact
+federation HTTP contract (spec functional req 3) before implementation —
+red confirmed by compile failure on the missing FederationOptions surface.
