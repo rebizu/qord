@@ -222,8 +222,13 @@ the instance).
 
 **What's inside** (everything below runs in the single container): text chat
 with per-room FTS5 search; persistent accounts (`name#1234`) claimed via
-invite/bootstrap tokens, plus opt-in Google sign-in; per-channel post/voice
-role gates; N-way voice and 2-rung simulcast video with a survival-mode
+invite/bootstrap tokens, plus opt-in Google sign-in; **moderation** —
+account-level moderators and up kick/ban/mute/slowmode and delete messages
+(tombstones in place, search synced), with a moderators' ban panel; per-channel
+post/voice role gates; **link sharing** — invites copy as `https://<host>/join/…`
+deep links, sessions stay scoped to the issuing origin, and the login switcher
+holds one identity per server (see [Linking two servers](#linking-two-servers));
+N-way voice and 2-rung simulcast video with a survival-mode
 toggle; screen share; admin-gated **recording sessions** (one envelope-only
 file per publisher, synced multi-track playback); browser-cut **clips** with
 public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders
@@ -251,6 +256,11 @@ bytes to it.
 | `RECORDING_RETENTION_DAYS` | `0` (keep forever) | background sweep deletes older completed recordings |
 | `CLIP_MAX_BYTES` | `67108864` (64 MiB) | per-clip upload cap |
 | `CLIP_RETENTION_DAYS` | `0` (keep forever) | background sweep deletes older clips |
+| `SERVER_NAME` | `qord` | server identity in `/.well-known/qord.json` and the `/join/…` pages (optional extras: `Server__Description`, `Server__Icon` — a URL — set directly in compose) |
+
+**Naming your server** feeds the federation surfaces: the manifest
+(`GET /.well-known/qord.json`), the `/join/<token>` deep-link page, and the
+foreign-join dialog on OTHER servers when their users open your links.
 
 **Google sign-in on a public host** needs HTTPS and a preserved Host header:
 point your domain at the box and run the provided

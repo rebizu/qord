@@ -641,3 +641,29 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   a ~45-host suite run exhausted the 256 limit mid-run) and clears its
   SQLite connection pools on dispose; xUnit sockets that get kicked read
   WebSocketException — expect-helpers must catch and stop.
+
+## Release-cut v0.7.0 notes (added after release-cut_20260929 Phase 2)
+
+- **Identity announce keys on the ATTACHED IDENTITY, never the display
+  name** (`AnnounceIdentityCorrection(user, previousUser, previousName)`):
+  announce fires when no account was attached or the account changed. The
+  old name-equality guard silenced the announce for the COMMON claimed
+  flow (login socket CLAIMs, chat socket JOINs name=<account>, then AUTH
+  ses_ — the join broadcast is anonymous by construction), so rosters
+  keyed members `n:<name>` and ChannelSettings' roleTargets /
+  MemberActions had no ids to target. Clients already handle the
+  LEFT+JOINED pair (bot placeholder dance precedent); re-announces are
+  idempotent upserts. Pinned by
+  `IdentityLoopbackTests.SameNameSessionAuthStillAnnouncesTheAccount`.
+- Session reads in app/editor code go through the ACTIVE ORIGIN's scoped
+  store (`activeSessionToken()` / `qord.<origin>.session`); any direct
+  `qord.session` read is a federation bug (voice attribution, editor
+  probes — both caught live by the container battery).
+- `tools/gate/*.cjs` bundles are GITIGNORED build artifacts — a stale one
+  embeds an old protocol parser (perms_live crashed on tombstone history
+  replay with the pre-empty-k=v grammar). Rebuild before live gates;
+  they are not release artifacts.
+- Probes/gates sharing a database must RESET global state they depend on
+  (channel post thresholds, mutes): a perms probe that gates `general`
+  to admins-only breaks the next probe's member posts. Battery-killer
+  that looks like a moderation bug and isn't.

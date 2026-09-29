@@ -28,4 +28,11 @@ services:
       Auth__Oidc__ClientId: ${AUTH_OIDC_CLIENT_ID:-}
       Auth__Oidc__ClientSecret: ${AUTH_OIDC_CLIENT_SECRET:-}
       Auth__Oidc__Label: ${AUTH_OIDC_LABEL:-}
+      # Server identity — /.well-known/qord.json and the /join/<token>
+      # deep-link pages (federation-client_20260928). Name defaults to
+      # "qord"; Description/Icon are optional (an empty-string env would
+      # still render, so they live in a .env as real values or stay out).
+      Server__Name: ${SERVER_NAME:-qord}
+      # Server__Description: a cozy corner for voice
+      # Server__Icon: https://example.com/icon.png
     restart: unless-stopped

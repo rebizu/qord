@@ -1,7 +1,8 @@
 # qord fresh-eyes self-host checklist (owner-run, < 15 min)
 
-The repeatable M4-gate walkthrough: from a clean `deploy/data` to a working
-instance with two members, voice/video, a recording, a clip and a share link.
+The repeatable release-gate walkthrough: from a clean `deploy/data` to a
+working instance with two members, voice/video, a recording, a clip, a
+share link, a moderation round trip and a join link.
 Every step lists the command (or click) and the **expected outcome** — if a
 step doesn't produce it, the gate fails.
 
@@ -83,6 +84,26 @@ window (or private window) for the two-member steps.
     synth chord. File playback: add `--file song.wav` (native WAV;
     MP3 needs the optional decoder — see `tools/bots/README.md`), or
     `--mixed song.wav` to publish through the combined mixed path.
+
+## Moderation + link sharing (~2 min, needs the two windows still open)
+
+21. **Grant a moderator**: window one (owner) → window two's member in the
+    list → `⋯` → `role…` → `moderator` → window two's account is now a
+    moderator (window two's `⋯` menu on OTHERS now offers kick/ban/mute).
+22. **Delete a message**: window one posts a message → window two hovers
+    it and presses the `✕` button → it tombstones to "message deleted" in
+    BOTH windows, and the magnifier no longer finds its text.
+23. **Mute + recover**: window two → window one's `⋯` → `mute` → window
+    one's live mic tears down and publishing refuses while muted (the
+    server gate, not the local mic toggle); `⋯` → unmute restores it.
+24. **Slowmode**: window one → *channel settings* → slowmode `5` → window
+    two posts twice quickly → the second ERRs with the remaining wait →
+    set the field back to `0`.
+25. **Share a join link**: window one → invites panel → mint (any uses) →
+    **copy link** → open `http://localhost:8080/join/inv_…` in the private
+    window → the join page shows the server name and hands the token into
+    the login pre-filled; claiming it lands the third member in `general`
+    (and the login switcher now lists the session).
 
 ## Housekeeping
 

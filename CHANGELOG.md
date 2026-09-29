@@ -3,6 +3,42 @@
 All notable changes to qord. Versions follow the milestone tiers in
 `conductor/product.md`; dates are ship dates (project started 2026-09-21).
 
+## [0.7.0] — 2026-09-29
+
+Container re-verification release: the gate battery re-run green against
+the packaged image, now including moderation, federation, search and
+permissions probes.
+
+- **Federation client** (`federation-client_20260928`): the app is a user
+  agent holding N servers — invites copy as `https://<host>/join/…`
+  deep links (manifest at `/.well-known/qord.json` drives the page and
+  the foreign-join dialog), sessions are stored and refused
+  **origin-scoped** (a token for A is never sent to B), the login
+  switcher holds one identity per server, OIDC sign-in works in a popup
+  with an explicit consent click, the desktop shell gets switcher parity
+  plus `qord://join/<token>`, and token-bearing API paths answer
+  wildcard CORS so any qord page can call any deployment. Servers never
+  talk to each other — the admin forms the contract, the user holds the
+  edge.
+- **Moderation** (`moderation-core_20260929`): account-level `moderator`
+  role granted by the owner (`ROLE_SET`), with kick (membership +
+  session close), ban (every re-entry seam: session AUTH, invite retry,
+  claim; `BANLIST`/`UNBAN`, timed bans retire lazily), server-side mute
+  (publish/subscribe refusal, live mic teardown), slowmode
+  (`SETTINGS_SET … slowmode_s=`), and message deletion
+  (author-or-moderator) tombstoning in place with the FTS index synced
+  by triggers so deleted text is never served. Every refusal is an ERR,
+  never a session abort; moderation stays access control + text
+  lifecycle — the SFU never inspects content.
+- **Battery fixes**: voice publishes and editor probes read the session
+  through the active origin's scoped store (the legacy-key reads went
+  anonymous post-federation — caught live by the browser gate), and a
+  claimed member joining under their own name now announces their
+  account id to the room (the name-equality guard starved rosters, so
+  the room-roles and moderation menus had no targets — same class of
+  bug as the bots track's placeholder dance, now guarded on identity
+  attach instead).
+
 ## [0.6.0] — 2026-09-28
 
 Container re-verification release: the full gate battery (now including
