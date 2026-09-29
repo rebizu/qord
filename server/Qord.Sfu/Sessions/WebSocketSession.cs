@@ -276,6 +276,125 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 break;
             }
 
+            case SfuVerbs.Kick:
+            {
+                var kickRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var kickUser = RequireArg(control, "user");
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(kickRoom);
+                var by = ModeratorLabel();
+                var victims = ResolveModerationTargets(kickRoom, kickUser);
+                foreach (var victim in victims)
+                    if (victim.User is { } vu)
+                        _identity.Users.RemoveMembership(vu.Id, kickRoom);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, kickRoom, SfuLines.Kicked(kickRoom, kickUser, by));
+                foreach (var victim in victims)
+                    await victim.CloseByModerationAsync();
+                break;
+            }
+
+            case SfuVerbs.Ban:
+            {
+                var banRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var banUser = RequireArg(control, "user");
+                var banExpires = control.Args.TryGetValue("expires_ms", out var rawExpires)
+                    ? long.Parse(rawExpires)
+                    : (long?)null;
+                var banReason = control.Args.TryGetValue("reason", out var rawReason)
+                    ? Uri.UnescapeDataString(rawReason)
+                    : null;
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(banRoom);
+                // Bans are ACCOUNT-scoped (anonymous-name bans are refused —
+                // documented limit; entry control for them stays invites).
+                if (!long.TryParse(banUser, out var banId))
+                    throw new ControlLineFormatException("bans are account-scoped — give the account id");
+                var banTarget = _identity.Users.Find(banId)
+                    ?? throw new ControlLineFormatException("no such user");
+                _identity.Mods.Add(banRoom, banTarget.Id, ModActionKind.Ban, banExpires, banReason,
+                    ModeratorLabel());
+                _identity.Users.RemoveMembership(banTarget.Id, banRoom);
+                var by = ModeratorLabel();
+                var victims = LiveAccountSessions(banRoom, banTarget.Id);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, banRoom,
+                    SfuLines.Kicked(banRoom, banUser, by));
+                foreach (var victim in victims)
+                    await victim.CloseByModerationAsync();
+                break;
+            }
+
+            case SfuVerbs.Unban:
+            {
+                var unbanRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var unbanUser = RequireArg(control, "user");
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(unbanRoom);
+                if (!long.TryParse(unbanUser, out var unbanId)
+                    || !_identity.Mods.Remove(unbanRoom, unbanId, ModActionKind.Ban))
+                    throw new ControlLineFormatException("no such ban");
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+            }
+
+            case SfuVerbs.Mute:
+            {
+                var muteRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var muteUser = RequireArg(control, "user");
+                var muteExpires = control.Args.TryGetValue("expires_ms", out var rawMuteExpires)
+                    ? long.Parse(rawMuteExpires)
+                    : (long?)null;
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(muteRoom);
+                if (!long.TryParse(muteUser, out var muteId))
+                    throw new ControlLineFormatException("mutes are account-scoped — give the account id");
+                var muteTarget = _identity.Users.Find(muteId)
+                    ?? throw new ControlLineFormatException("no such user");
+                _identity.Mods.Add(muteRoom, muteTarget.Id, ModActionKind.VoiceMute, muteExpires, null,
+                    ModeratorLabel());
+                await SendLineAsync(SfuLines.Ok(), ct);
+                // A live audio publish is torn down server-side.
+                foreach (var victim in LiveAccountSessions(muteRoom, muteTarget.Id))
+                    await victim.UnpublishAllAudioAsync();
+                break;
+            }
+
+            case SfuVerbs.Unmute:
+            {
+                var unmuteRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var unmuteUser = RequireArg(control, "user");
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(unmuteRoom);
+                if (!long.TryParse(unmuteUser, out var unmuteId)
+                    || !_identity.Mods.Remove(unmuteRoom, unmuteId, ModActionKind.VoiceMute))
+                    throw new ControlLineFormatException("no such mute");
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+            }
+
+            case SfuVerbs.BanList:
+            {
+                var banlistRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(banlistRoom);
+                var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var bans = _identity.Mods.ListActive(banlistRoom, ModActionKind.Ban, nowMs);
+                await SendLineAsync(SfuLines.Bans(bans.Count), ct);
+                foreach (var ban in bans)
+                    await SendLineAsync(SfuLines.BanRow(ban.UserId,
+                        ban.Reason is null ? null : Uri.EscapeDataString(ban.Reason),
+                        ban.ExpiresMs,
+                        ban.CreatedBy is null ? null : Uri.EscapeDataString(ban.CreatedBy)), ct);
+                break;
+            }
+
             case SfuVerbs.BotMint:
                 // Bots (bot-api_20260924): admin-gated mint; the token rides
                 // the BOT reply exactly once and never again.
@@ -334,7 +453,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Voice gate (channel-permissions_20260923): joining voice is
                 // publishing audio — check voice_min before taking the sid.
                 if (media == SfuMedia.Audio)
+                {
                     RequireAllowed(post: false);
+                    RequireNotVoiceMuted();
+                }
                 Room().Publish(this, pubSid, media, rung, kind);
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung, kind));
                 await SendLineAsync(SfuLines.Ok(), ct);
@@ -554,9 +676,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 var sub = SfuSubscribe.Parse(control);
                 // Listening to gated voice is gated too: audio-sid
-                // subscriptions check voice_min.
+                // subscriptions check voice_min — and voice mutes
+                // (moderation-core_20260929).
                 if (Room().TryGetPublication(sub.Sid, out var gatePub) && gatePub?.Media == SfuMedia.Audio)
+                {
                     RequireAllowed(post: false);
+                    RequireNotVoiceMuted();
+                }
                 Room().Subscribe(this, sub.Sid, sub.Rung);
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
@@ -814,6 +940,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             Name = user.Name;
             AnnounceIdentityCorrection(user, previousName);
 
+            // Ban seam (moderation-core_20260929): a banned account is
+            // refused with a distinct reason, membership notwithstanding.
+            if (IsBanned(RoomName!, user.Id))
+            {
+                await SendLineAsync(SfuLines.Error("banned from this room"), ct);
+                return false;
+            }
+
             if (!_identity.Users.IsMember(user.Id, RoomName!))
             {
                 await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
@@ -843,6 +977,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             Name = bot.Name;
             AnnounceIdentityCorrection(bot, botPreviousName);
 
+            if (IsBanned(RoomName!, bot.Id))
+            {
+                await SendLineAsync(SfuLines.Error("banned from this room"), ct);
+                return false;
+            }
+
             if (!_identity.Users.IsMember(bot.Id, RoomName!))
             {
                 await SendLineAsync(SfuLines.Error("not a member of this room"), ct);
@@ -856,6 +996,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
         // Invite path: burn one use; the legacy ITokenStore is the back-compat
         // shim for pre-identity token sources (tests, external minters).
+        // Ban seam BEFORE consuming (moderation-core_20260929): a session
+        // carrying an attached identity (session AUTH refused → invite
+        // retry) must not buy its way past a ban — the mint-then-claim
+        // catch. Anonymous sessions can't be banned (account-scoped).
+        if (User is { } candidate && IsBanned(RoomName!, candidate.Id))
+        {
+            await SendLineAsync(SfuLines.Error("banned from this room"), ct);
+            return false;
+        }
         var granted = _identity.Invites.TryConsume(token, RoomName!, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                       || _tokens.Validate(token, RoomName!);
         Authenticated = granted;
@@ -925,6 +1074,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             user = _identity.Users.Create(claim.Name, UserRoles.Member,
                 preferredDiscriminator: claim.Discriminator);
             _identity.Users.AddMembership(user.Id, claim.Room);
+        }
+
+        // Ban seam post-mint (moderation-core_20260929): a fresh account
+        // can't be banned, but the boot path and any future account-
+        // resolving claim must not mint membership past a ban row.
+        if (IsBanned(claim.Room, user.Id))
+        {
+            await SendLineAsync(SfuLines.Error("banned from this room"), ct);
+            return;
         }
 
         var session = _identity.Sessions.Issue(user.Id);
@@ -1000,6 +1158,112 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         if (User is null || !UserRoles.IsAdmin(User.Role))
             throw new ControlLineFormatException("admin required");
+    }
+
+    /// <summary>Moderation gate (moderation-core_20260929): account role
+    /// folds up (owner/admin/moderator) or the per-room room_roles admin;
+    /// per-room 'moderator' and bots never pass (ModerationGate). Anonymous
+    /// sessions carry no account and are refused here.</summary>
+    private void RequireModerationAdmin(string room)
+    {
+        if (User is null)
+            throw new ControlLineFormatException("moderation admin required");
+        var effective = _roomAccess is null
+            ? RoomAccess.Member
+            : _roomAccess.EffectiveRole(room, User.Id);
+        if (!ModerationGate.CanModerate(User.Role, effective))
+            throw new ControlLineFormatException("moderation admin required");
+    }
+
+    /// <summary>Live WebSocket sessions in a room belonging to one account
+    /// (moderation-core_20260929).</summary>
+    private List<WebSocketSession> LiveAccountSessions(string room, long userId) =>
+        _rooms.MembersSnapshot(room)
+            .OfType<WebSocketSession>()
+            .Where(session => session.User?.Id == userId)
+            .ToList();
+
+    /// <summary>Kick target resolution: a numeric user= is an account id
+    /// (its live sessions in the room must exist — membership removal
+    /// happens at the call site); otherwise a room-member NAME, so
+    /// anonymous members are kickable (claimed members matched by name lose
+    /// membership too, at the call site).</summary>
+    private List<WebSocketSession> ResolveModerationTargets(string room, string userArg)
+    {
+        if (long.TryParse(userArg, out var userId))
+        {
+            if (_identity.Users.Find(userId) is null)
+                throw new ControlLineFormatException("no such user");
+            var accountVictims = LiveAccountSessions(room, userId);
+            if (accountVictims.Count == 0)
+                throw new ControlLineFormatException("target is not in this room");
+            return accountVictims;
+        }
+        var byName = _rooms.MembersSnapshot(room)
+            .OfType<WebSocketSession>()
+            .Where(session => session.Name == userArg)
+            .ToList();
+        if (byName.Count == 0)
+            throw new ControlLineFormatException("no such member");
+        return byName;
+    }
+
+    /// <summary>Ban check at the entry seams (AUTH ses/bot, invite AUTH
+    /// with an attached identity, CLAIM post-mint): an active ban refuses
+    /// with a DISTINCT reason the client can render as "banned".</summary>
+    private bool IsBanned(string room, long userId) =>
+        _identity.Mods.ActiveLookup(room, userId, ModActionKind.Ban,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not null;
+
+    /// <summary>Voice-mute enforcement (moderation-core_20260929): the same
+    /// seam as the voice_min gate — audio PUBLISH and audio-sid SUBSCRIBE.
+    /// Account-scoped, lazy expiry; anonymous sessions can't be muted.</summary>
+    private void RequireNotVoiceMuted()
+    {
+        if (User is null || _identity.Mods is null) return;
+        if (_identity.Mods.ActiveLookup(RoomName!, User.Id, ModActionKind.VoiceMute,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not null)
+            throw new ControlLineFormatException("you are muted in this room");
+    }
+
+    /// <summary>The name#discrim label moderation relays carry.</summary>
+    private string ModeratorLabel()
+        => User is null ? "server" : $"{User.Name}#{User.Discriminator}";
+
+    /// <summary>Server-side socket teardown (KICK/BAN): aborts the
+    /// underlying socket — deliberately NOT a CloseAsync handshake, which
+    /// waits for the peer's close-ack and would stall the moderator's own
+    /// dispatch when the target has no outstanding receive. An abort is
+    /// also the honest kick semantics; the run loop's finally owns the
+    /// rest (leave, recordings, watch). The KICKED relay is broadcast
+    /// BEFORE this so the target sees why it died.</summary>
+    public Task CloseByModerationAsync()
+    {
+        _socket.Abort();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Server-side voice teardown (MUTE): mirrors the UNPUBLISH
+    /// verb for every audio sid this session publishes — recordings
+    /// finalize first, then the room-wide UNPUBLISHED relay. Permission-
+    /// level teardown; envelope-only is untouched.</summary>
+    public async ValueTask UnpublishAllAudioAsync()
+    {
+        var room = Room();
+        foreach (var sid in room.AudioSidSnapshot(this))
+        {
+            var pub = room.FindPublication(sid);
+            var media = pub?.Media ?? SfuMedia.Audio;
+            var rung = pub?.Rung;
+            var kind = pub?.Kind;
+            var stopped = _recordings?.HandleUnpublish(RoomName!, sid);
+            if (stopped is not null)
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.Recording(stopped.Id, sid, "stopped"));
+            room.Unpublish(this, sid);
+            await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                SfuLines.Unpublished(Name, sid, media, rung, kind));
+        }
     }
 
     /// <summary>True when the session's identity is a bot account

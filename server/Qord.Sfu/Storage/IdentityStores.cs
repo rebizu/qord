@@ -121,6 +121,16 @@ public sealed class SqliteUserStore
             new { userId, room }) is not null;
     }
 
+    /// <summary>Removes standing membership (moderation-core_20260929 KICK/
+    /// BAN); true when a row existed.</summary>
+    public bool RemoveMembership(long userId, string room)
+    {
+        using var connection = _db.OpenConnection();
+        return connection.Execute(
+            "DELETE FROM room_members WHERE user_id = @userId AND room = @room",
+            new { userId, room }) > 0;
+    }
+
     /// <summary>Looks an account up by id.</summary>
     public QordUser? Find(long id)
     {

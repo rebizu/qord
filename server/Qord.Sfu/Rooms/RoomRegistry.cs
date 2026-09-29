@@ -55,6 +55,18 @@ public sealed class RoomRegistry
         }
     }
 
+    /// <summary>A snapshot of the live members of one room (moderation-core_
+    /// 20260929): kick/ban/mute resolve their targets against this.</summary>
+    public IReadOnlyList<ISfuSession> MembersSnapshot(string roomName)
+    {
+        lock (_gate)
+        {
+            return _rooms.TryGetValue(roomName, out var room)
+                ? room.Members.ToList()
+                : [];
+        }
+    }
+
     public bool TryGetRoom(string roomName, out Room? room)
     {
         lock (_gate)

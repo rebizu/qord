@@ -270,6 +270,19 @@ public sealed class Room
         }
     }
 
+    /// <summary>The audio sids one session publishes (moderation-core_
+    /// 20260929): MUTE tears exactly these down, envelope-only.</summary>
+    public List<byte> AudioSidSnapshot(ISfuSession session)
+    {
+        lock (_gate)
+        {
+            return _publications.Values
+                .Where(p => ReferenceEquals(p.Publisher, session) && p.Media == SfuMedia.Audio)
+                .Select(p => p.Sid)
+                .ToList();
+        }
+    }
+
     /// <summary>Snapshot of live publications (for the PUBS backfill line).</summary>
     public List<(string Name, byte Sid, SfuMedia Media, int? Rung, string? Kind)> PublicationSnapshot()
     {
