@@ -1,3 +1,4 @@
+using Dapper;
 using Qord.Sfu.Storage;
 using Xunit;
 
@@ -140,7 +141,7 @@ public class ReactionsStoreTests : IDisposable
     }
 
     [Fact]
-    public void TableIsRecreatedOnReopenAfterDrop()
+    public async Task TableIsRecreatedOnReopenAfterDrop()
     {
         SeedUsers(2);
         using (var connection = _db.OpenConnection())
@@ -150,7 +151,7 @@ public class ReactionsStoreTests : IDisposable
         // pre-reactions database heals itself, no migration row needed.
         var reopened = new SqliteReactionStore(new QordDb(_dbPath));
         _users.Create("late", UserRoles.Member);
-        var msg = _chat.AppendAsync("general", "alice", "after drop", 2_000).Result;
+        var msg = await _chat.AppendAsync("general", "alice", "after drop", 2_000);
         Assert.True(reopened.React(msg, 1, "👍", 2_100).Added);
     }
 

@@ -229,6 +229,30 @@ public sealed class QordDb
         );
         CREATE INDEX IF NOT EXISTS idx_mod_actions_target
             ON mod_actions(room, user_id, kind);
+
+        -- Message reactions (reactions_20260929): attributed emoji toggles
+        -- per (message, user) — one per emoji per user, many emojis allowed.
+        -- Anonymous senders (user 0) never hold rows: reactions are
+        -- account-scoped like bans. The cascade lives in TRIGGERS — qord
+        -- connections do not enable foreign keys (the FTS triggers are the
+        -- house precedent), so ON DELETE CASCADE alone would be dead letter.
+        CREATE TABLE IF NOT EXISTS reactions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id INTEGER NOT NULL REFERENCES messages(id),
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            emoji      TEXT    NOT NULL,
+            created_ms INTEGER NOT NULL,
+            UNIQUE (message_id, user_id, emoji)
+        );
+        CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions(message_id, emoji);
+        CREATE TRIGGER IF NOT EXISTS reactions_message_tombstone
+        AFTER UPDATE OF deleted ON messages WHEN new.deleted = 1 BEGIN
+            DELETE FROM reactions WHERE message_id = new.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS reactions_message_delete
+        AFTER DELETE ON messages BEGIN
+            DELETE FROM reactions WHERE message_id = old.id;
+        END;
         """;
 
     private const string MessagesSenderUidMigration =
