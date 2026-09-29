@@ -31,15 +31,20 @@ evidence.
       moderation UIs; xUnit red→green, 269/269, container probes green)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: README + CHECKLIST refresh
+## Phase 3: README + CHECKLIST refresh [checkpoint: 8010b23]
 
-- [ ] Task: Compose env re-audit (Server__* additions; `docker compose
+- [x] Task: Compose env re-audit (Server__* additions; `docker compose
       config` validates); README self-host section reflects federation +
-      moderation
-- [ ] Task: `deploy/CHECKLIST.md`: moderation pass (ROLE_SET, kick, mute,
+      moderation (8010b23 — Server__Name added, Description/Icon stay
+      commented; feature inventory + naming env documented; CHANGELOG
+      0.7.0 entry; AGENTS.md release notes)
+- [x] Task: `deploy/CHECKLIST.md`: moderation pass (ROLE_SET, kick, mute,
       tombstone, slowmode, BANLIST) + federation pass (manifest, /join
-      link, foreign join, switcher); keep <15 min total
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      link, foreign join, switcher); keep <15 min total (8010b23 —
+      moderation + link-sharing pass with the real UI labels; the
+      switcher story stays in README, the single-box checklist covers
+      the /join handoff)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Final battery + tag v0.7.0
 
