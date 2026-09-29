@@ -1386,17 +1386,30 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private string ModeratorLabel()
         => User is null ? "server" : $"{User.Name}#{User.Discriminator}";
 
-    /// <summary>Server-side socket teardown (KICK/BAN): aborts the
-    /// underlying socket — deliberately NOT a CloseAsync handshake, which
-    /// waits for the peer's close-ack and would stall the moderator's own
-    /// dispatch when the target has no outstanding receive. An abort is
-    /// also the honest kick semantics; the run loop's finally owns the
-    /// rest (leave, recordings, watch). The KICKED relay is broadcast
-    /// BEFORE this so the target sees why it died.</summary>
-    public Task CloseByModerationAsync()
+    /// <summary>Server-side socket teardown (KICK/BAN). The KICKED relay is
+    /// sent BEFORE this so the target sees why it died — and this close is
+    /// BOUNDED-graceful for exactly that reason: an instant abort's RST
+    /// discards the peer's unread kernel buffer, so under load the victim
+    /// could lose the KICKED line entirely (observed as suite-load flake).
+    /// CloseAsync lets the peer's receive pump drain the buffered line, but
+    /// it is wrapped in a hard 250 ms bound with the abort as fallback: a
+    /// peer with no outstanding receive never acks a close (the original
+    /// CloseAsync stall that killed the moderator's dispatch), and a dead
+    /// peer must not hold the moderator hostage. The run loop's finally
+    /// owns the rest (leave, recordings, watch).</summary>
+    public async Task CloseByModerationAsync()
     {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+            await _socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, "kicked", cts.Token);
+            return;
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+        {
+            // No ack in time (or transport already dead) — abort, as before.
+        }
         _socket.Abort();
-        return Task.CompletedTask;
     }
 
     /// <summary>Server-side media teardown (MUTE): mirrors the UNPUBLISH
