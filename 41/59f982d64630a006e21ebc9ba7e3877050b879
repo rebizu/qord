@@ -1,0 +1,15 @@
+Review Fixes — moderation-core_20260929 (conductor-review 2026-09-29)
+
+Three HIGH findings applied (4159f98) + one Medium:
+1. MUTE hole for combined publishers — mic rides a VIDEO sid; mute now
+   tears down every sid and gates all publishes.
+2. KICK/BAN relay race — the victim's KICKED could lose to the socket
+   abort; victims now get a direct awaited send, the room broadcast
+   excludes them (BroadcastExceptAsync).
+3. Moderation hierarchy — moderators could BAN the bootstrap owner
+   (lockout); owner targets refuse everyone, admin targets refuse non-
+   owner actors. UNBAN/UNMUTE stay open (remedial).
+Medium: ROLE_SET owner gate on CurrentRole() for consistency.
+Pinned in RoomModerationLoopbackTests. Full battery green post-fix:
+dotnet 268/268, protocol 9/9 suites, both live gates GREEN, selftest
+green, pnpm -r build clean.
