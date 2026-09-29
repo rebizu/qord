@@ -1,0 +1,12 @@
+Task: Implement manifest endpoint, /join/<token> static page, CORS on token-bearing APIs (federation-client_20260928 phase 1)
+
+FederationOptions (Server:Name/Description/Icon, defaults qord) +
+FederationEndpoints: MapFederation (/.well-known/qord.json always mapped;
+/join/{token} handoff page — HtmlEncode'd identity, JSON-encoded token,
+location.replace to /?join=<token>) and UseFederationCors (prefix-scoped
+wildcard CORS, 204 preflights echoing Access-Control-Request-Headers,
+Max-Age 600). Wired in SfuApp.Build (middleware first) + SfuHost/Program.cs
+(FromConfiguration). Files: FederationOptions.cs, FederationEndpoints.cs
+(new), SfuApp.cs, Program.cs. Why: the admin-mints-contract/user-holds-edge
+surface — invites become shareable links and any qord page may call the
+API; static shells and /ws deliberately outside the CORS scope.
