@@ -19,6 +19,7 @@
 
   let postMin = $state<Threshold>('member');
   let voiceMin = $state<Threshold>('member');
+  let slowmodeS = $state(0);
   let you = $state('member');
   let grants = $state<{ user: number; name: string; role: string }[]>([]);
   let error = $state('');
@@ -29,6 +30,7 @@
       gotState = true;
       postMin = ev.postMin as Threshold;
       voiceMin = ev.voiceMin as Threshold;
+      slowmodeS = ev.slowModeS;
       you = ev.you;
     } else if (ev.kind === 'roomRole' && ev.room === room) {
       refreshRoles();
@@ -62,7 +64,7 @@
 
   function save() {
     error = '';
-    connection.send(Verbs.settingsSet(room, postMin, voiceMin));
+    connection.send(Verbs.settingsSet(room, postMin, voiceMin, slowmodeS));
   }
 
   function grant(user: number, role: string) {
@@ -99,6 +101,16 @@
         <option value="moderator">moderators+</option>
         <option value="admin">admins only</option>
       </select>
+    </label>
+    <label class="row">
+      slowmode (seconds between messages, 0 = off)
+      <input
+        type="number"
+        min="0"
+        max="3600"
+        bind:value={slowmodeS}
+        onchange={save}
+      />
     </label>
 
     <div class="roles">

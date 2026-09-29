@@ -5,9 +5,13 @@
     browserStore,
     webSocketFactory,
     Verbs,
+    canDeleteMessage,
+    canModerate,
+    moderationTarget,
     type Identity,
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
+  import BanList from './BanList.svelte';
   import ChannelSettings from './ChannelSettings.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
@@ -52,7 +56,18 @@
     from: string;
     tsMs: number;
     text: string;
+    /** The stored row id — the MSGDEL handle (absent on nothing yet). */
+    wireId?: number;
+    deleted?: boolean;
+    /** The claiming author's account id; 0/absent = anonymous. */
+    senderUid?: number;
   }
+
+  // Moderation actions show for account-level moderators and up
+  // (owner/admin/moderator); per-room room_roles admins are server-gated
+  // but keep a simpler v1 UI. The server re-checks every verb.
+  const isModerator = identity !== null && canModerate(identity.role, 'member');
+  const isOwner = identity?.role === 'owner';
 
   const voiceSession = new VoiceSession();
   let voice: VoiceState | null = $state(null);
@@ -128,7 +143,9 @@
   // same name can appear twice on the wire, and a LEFT for another socket of
   // MY account must never remove me. `bot` marks bot accounts (JOINED rode
   // bot=1); backfill names carry no flags (same hole as user ids).
-  let members = $state<{ key: string; name: string; bot?: boolean }[]>([{ key: `u:${identity?.user ?? 0}`, name: me }]);
+  let members = $state<{ key: string; name: string; bot?: boolean; user?: number }[]>([
+    { key: `u:${identity?.user ?? 0}`, name: me, user: identity?.user },
+  ]);
   let status = $state('joined');
   let composer = $state('');
   let listEl: HTMLUListElement | undefined = $state();
@@ -140,7 +157,8 @@
 
   function upsertMember(name: string, user?: number, bot?: boolean) {
     const key = memberKey(name, user);
-    if (!members.some((m) => m.key === key)) members.push({ key, name, bot });
+    if (!members.some((m) => m.key === key)) members.push({ key, name, bot, user });
+    else members = members.map((m) => (m.key === key && user !== undefined ? { ...m, user } : m));
     members = members;
   }
 
@@ -167,9 +185,23 @@
         watchRelay = null;
         break;
       case 'msg':
-        messages.push({ id: nextId++, from: ev.from, tsMs: ev.tsMs, text: ev.text });
+        messages.push({
+          id: nextId++,
+          from: ev.from,
+          tsMs: ev.tsMs,
+          text: ev.text,
+          wireId: ev.id,
+          deleted: ev.deleted === true,
+          senderUid: ev.user ?? 0,
+        });
         messages = messages;
         queueMicrotask(scrollToBottom);
+        break;
+      case 'msgdel':
+        // Moderation tombstone (moderation-core_20260929): the row keeps
+        // its place in history with a placeholder.
+        messages = messages.map((m) =>
+          m.wireId === ev.msg ? { ...m, deleted: true, text: '' } : m);
         break;
       case 'members': {
         // Post-AUTH backfill replaces the provisional list. Backfill names
@@ -264,11 +296,26 @@
       <h3>online — {members.length}</h3>
       <ul>
         {#each members as member (member.key)}
-          <li>{member.name}{member.bot ? ' [bot]' : ''}{member.name === me ? ' (you)' : ''}</li>
+          <li>
+            {member.name}{member.bot ? ' [bot]' : ''}{member.name === me ? ' (you)' : ''}
+            {#if isModerator && member.name !== me}
+              <MemberActions
+                connection={connection}
+                room={room}
+                member={member}
+                myId={identity?.user}
+                myRole={identity?.role ?? 'member'}
+                isOwner={isOwner}
+              />
+            {/if}
+          </li>
         {/each}
       </ul>
     </div>
     <ChannelSettings {connection} {room} {members} />
+    {#if isModerator}
+      <BanList {connection} {room} />
+    {/if}
     {#if isAdmin}
       <Invites {connection} {room} />
     {/if}
@@ -329,10 +376,28 @@
         <li>
           <span class="who">{message.from}</span>
           <span class="when">{clockTime(message.tsMs)}</span>
-          <span class="text">{message.text}</span>
-          {#each parseClipLinks(message.text) as clipId (clipId)}
-            <ClipCard shareId={clipId} />
-          {/each}
+          {#if message.deleted}
+            <span class="text tombstone">message deleted</span>
+          {:else}
+            <span class="text">{message.text}</span>
+            {#each parseClipLinks(message.text) as clipId (clipId)}
+              <ClipCard shareId={clipId} />
+            {/each}
+            {#if message.wireId !== undefined && identity
+              && canDeleteMessage({
+                myId: identity.user,
+                myRole: identity.role,
+                effectiveRoomRole: 'member',
+                senderUid: message.senderUid ?? 0,
+              })}
+              <button
+                type="button"
+                class="del"
+                title="delete message"
+                onclick={() => connection.send(Verbs.msgDel(message.wireId!))}
+              >✕</button>
+            {/if}
+          {/if}
         </li>
       {:else}
         <li class="empty">no messages yet — say hi</li>
