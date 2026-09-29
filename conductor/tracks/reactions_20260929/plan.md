@@ -19,7 +19,7 @@ golden fixture + BOTH sides in ONE commit.
 
 ## Phase 2: Verbs + enforcement + protocol (dual contract, one commit)
 
-- [ ] Task: Write failing tests — golden transcript fixture extended with
+- [x] Task: Write failing tests — golden transcript fixture extended with (b6415bc)
   REACT / UNREACT / REACTED / UNREACTED / REACTIONS, executed by BOTH
   @qord/protocol and Qord.Sfu.Tests; loopback xUnit: claimed member reacts
   → OK + REACTED broadcast (count, name, user); re-react idempotent OK;
