@@ -65,6 +65,20 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("sessionStart").GetString(), SfuLines.SessionStart("general"));
         Assert.Equal(lines.GetProperty("sessionStop").GetString(), SfuLines.SessionStop("general"));
         Assert.Equal(lines.GetProperty("sessions").GetString(), SfuLines.Sessions("general"));
+
+        // Moderation client verbs (moderation-core_20260929): user= carries
+        // an account id, or a room-member name for anonymous kicks; optional
+        // args are omitted when null.
+        Assert.Equal(lines.GetProperty("kick").GetString(), SfuLines.Kick("general", "7"));
+        Assert.Equal(lines.GetProperty("kickName").GetString(), SfuLines.Kick("general", "anon1"));
+        Assert.Equal(lines.GetProperty("ban").GetString(), SfuLines.Ban("general", "7", 9999999999999, "spam"));
+        Assert.Equal(lines.GetProperty("banPlain").GetString(), SfuLines.Ban("general", "7"));
+        Assert.Equal(lines.GetProperty("unban").GetString(), SfuLines.Unban("general", "7"));
+        Assert.Equal(lines.GetProperty("mute").GetString(), SfuLines.Mute("general", "7"));
+        Assert.Equal(lines.GetProperty("unmute").GetString(), SfuLines.Unmute("general", "7"));
+        Assert.Equal(lines.GetProperty("msgdel").GetString(), SfuLines.MsgDel(12));
+        Assert.Equal(lines.GetProperty("banlist").GetString(), SfuLines.BanList("general"));
+        Assert.Equal(lines.GetProperty("roleSet").GetString(), SfuLines.RoleSet(7, UserRoles.Moderator));
     }
 
     [Fact]
@@ -138,6 +152,19 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("sessionsCount").GetString(), SfuLines.SessionsCount(1));
         Assert.Equal(serverLines.GetProperty("sessionRow").GetString(),
             SfuLines.SessionRow(7, "general", 1690000000000, 1690000060000, 2, "completed"));
+
+        // Moderation server lines (moderation-core_20260929). Null optional
+        // fields are omitted (INVITE expires_ms precedent).
+        Assert.Equal(serverLines.GetProperty("kicked").GetString(),
+            SfuLines.Kicked("general", "7", "rene%230001"));
+        Assert.Equal(serverLines.GetProperty("kickedName").GetString(),
+            SfuLines.Kicked("general", "anon1", "rene%230001"));
+        Assert.Equal(serverLines.GetProperty("bans").GetString(), SfuLines.Bans(2));
+        Assert.Equal(serverLines.GetProperty("banRow").GetString(),
+            SfuLines.BanRow(7, "spam", 9999999999999, "rene%230001"));
+        Assert.Equal(serverLines.GetProperty("banRowPlain").GetString(), SfuLines.BanRow(7, null, null, null));
+        Assert.Equal(serverLines.GetProperty("msgdelLine").GetString(), SfuLines.MsgDelLine(12));
+        Assert.Equal(serverLines.GetProperty("roleLine").GetString(), SfuLines.Role(7, UserRoles.Moderator));
     }
 
     [Fact]
@@ -328,5 +355,46 @@ public class GoldenTranscriptTests
             Uri.UnescapeDataString(roomRoleRow.Args["name"]));
         Assert.Equal(events.GetProperty("roomRoleRow").GetProperty("role").GetString(),
             roomRoleRow.Args["role"]);
+    }
+
+    [Fact]
+    public void ModerationLinesMatchTheGoldenGrammar()
+    {
+        var fixture = Fixture();
+        var serverLines = fixture.GetProperty("serverLines");
+
+        var kicked = ControlLine.Parse(serverLines.GetProperty("kicked").GetString()!);
+        Assert.Equal("KICKED", kicked.Verb);
+        Assert.Equal("general", Uri.UnescapeDataString(kicked.Args["room"]));
+        Assert.Equal("7", kicked.Args["user"]);
+        Assert.Equal("rene#0001", Uri.UnescapeDataString(kicked.Args["by"]));
+
+        var bans = ControlLine.Parse(serverLines.GetProperty("bans").GetString()!);
+        Assert.Equal("BANS", bans.Verb);
+        Assert.Equal(2, int.Parse(bans.Args["count"]));
+
+        var row = ControlLine.Parse(serverLines.GetProperty("banRow").GetString()!);
+        Assert.Equal("BAN_ROW", row.Verb);
+        Assert.Equal("7", row.Args["user"]);
+        Assert.Equal("spam", Uri.UnescapeDataString(row.Args["reason"]));
+        Assert.Equal(9999999999999, long.Parse(row.Args["expires_ms"]));
+        Assert.Equal("rene#0001", Uri.UnescapeDataString(row.Args["created_by"]));
+        var plain = ControlLine.Parse(serverLines.GetProperty("banRowPlain").GetString()!);
+        Assert.False(plain.Args.ContainsKey("reason"));
+
+        var msgdel = ControlLine.Parse(serverLines.GetProperty("msgdelLine").GetString()!);
+        Assert.Equal("MSGDEL", msgdel.Verb);
+        Assert.Equal(12, int.Parse(msgdel.Args["msg"]));
+
+        var role = ControlLine.Parse(serverLines.GetProperty("roleLine").GetString()!);
+        Assert.Equal("ROLE", role.Verb);
+        Assert.Equal(7, int.Parse(role.Args["user"]));
+        Assert.Equal("moderator", role.Args["role"]);
+
+        var ban = ControlLine.Parse(fixture.GetProperty("lines").GetProperty("ban").GetString()!);
+        Assert.Equal("BAN", ban.Verb);
+        Assert.Equal("general", Uri.UnescapeDataString(ban.Args["room"]));
+        Assert.Equal(9999999999999, long.Parse(ban.Args["expires_ms"]));
+        Assert.Equal("spam", Uri.UnescapeDataString(ban.Args["reason"]));
     }
 }

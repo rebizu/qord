@@ -93,6 +93,39 @@ export const Verbs = {
   botRevoke(id: number): string {
     return `BOT_REVOKE id=${id}`;
   },
+  /** Moderation verbs (moderation-core_20260929). user= carries an account
+   * id, or a room-member NAME for anonymous kicks; optional args are
+   * omitted when undefined (inviteMint expires_ms precedent). */
+  kick(room: string, user: string): string {
+    return `KICK room=${encodeURIComponent(room)} user=${user}`;
+  },
+  ban(room: string, user: string, opts?: { expiresMs?: number; reason?: string }): string {
+    let line = `BAN room=${encodeURIComponent(room)} user=${user}`;
+    if (opts?.expiresMs !== undefined) line += ` expires_ms=${opts.expiresMs}`;
+    if (opts?.reason !== undefined) line += ` reason=${encodeURIComponent(opts.reason)}`;
+    return line;
+  },
+  unban(room: string, user: string): string {
+    return `UNBAN room=${encodeURIComponent(room)} user=${user}`;
+  },
+  mute(room: string, user: string, expiresMs?: number): string {
+    return expiresMs !== undefined
+      ? `MUTE room=${encodeURIComponent(room)} user=${user} expires_ms=${expiresMs}`
+      : `MUTE room=${encodeURIComponent(room)} user=${user}`;
+  },
+  unmute(room: string, user: string): string {
+    return `UNMUTE room=${encodeURIComponent(room)} user=${user}`;
+  },
+  msgDel(messageId: number): string {
+    return `MSGDEL msg=${messageId}`;
+  },
+  banList(room: string): string {
+    return `BANLIST room=${encodeURIComponent(room)}`;
+  },
+  /** Owner-only role grant; the ROLE line is the direct reply. */
+  roleSet(userId: number, role: string): string {
+    return `ROLE_SET user=${userId} role=${role}`;
+  },
   publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== undefined) line += ` rung=${rung}`;
@@ -254,6 +287,11 @@ export type ServerEvent =
   | { kind: 'roomRoles'; count: number }
   | { kind: 'roomRoleRow'; user: number; name: string; role: string }
   | { kind: 'home'; room: string; node: string }
+  | { kind: 'kicked'; room: string; user: string; by: string }
+  | { kind: 'bans'; count: number }
+  | { kind: 'banRow'; user: string; reason: string | null; expiresMs: number | null; createdBy: string | null }
+  | { kind: 'msgdel'; msg: number }
+  | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -516,6 +554,35 @@ export function parseServerLine(line: string): ServerEvent {
         kind: 'roomRoleRow',
         user: Number(parsed.args['user'] ?? '0'),
         name: decodeArg(parsed.args['name'] ?? ''),
+        role: parsed.args['role'] ?? 'member',
+      };
+    case 'KICKED':
+      return {
+        kind: 'kicked',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        user: parsed.args['user'] ?? '',
+        by: decodeArg(parsed.args['by'] ?? ''),
+      };
+    case 'BANS':
+      return { kind: 'bans', count: Number(parsed.args['count'] ?? '0') };
+    case 'BAN_ROW': {
+      const rowExpires = parsed.args['expires_ms'];
+      const rowReason = parsed.args['reason'];
+      const rowCreated = parsed.args['created_by'];
+      return {
+        kind: 'banRow',
+        user: parsed.args['user'] ?? '',
+        reason: rowReason !== undefined ? decodeArg(rowReason) : null,
+        expiresMs: rowExpires !== undefined ? Number(rowExpires) : null,
+        createdBy: rowCreated !== undefined ? decodeArg(rowCreated) : null,
+      };
+    }
+    case 'MSGDEL':
+      return { kind: 'msgdel', msg: Number(parsed.args['msg'] ?? '0') };
+    case 'ROLE':
+      return {
+        kind: 'role',
+        user: Number(parsed.args['user'] ?? '0'),
         role: parsed.args['role'] ?? 'member',
       };
     case 'HOME':

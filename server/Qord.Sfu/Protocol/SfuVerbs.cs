@@ -36,6 +36,13 @@ public static class SfuVerbs
     public const string Settings = "SETTINGS";
     public const string SettingsSet = "SETTINGS_SET";
     public const string RoleSet = "ROLE_SET";
+    public const string Kick = "KICK";
+    public const string Ban = "BAN";
+    public const string Unban = "UNBAN";
+    public const string Mute = "MUTE";
+    public const string Unmute = "UNMUTE";
+    public const string MsgDel = "MSGDEL";
+    public const string BanList = "BANLIST";
     public const string RoomRole = "ROOM_ROLE";
     public const string RoomRoles = "ROOM_ROLES";
     public const string Msg = "MSG";
@@ -56,7 +63,13 @@ public static class SfuVerbs
 
     // Moderation lines (moderation-core_20260929). ROLE is the direct reply
     // to ROLE_SET (CLAIMED/INVITE precedent — dedicated reply verbs skip OK).
+    // KICKED is the kick/ban room relay; MSGDEL doubles as the deletion
+    // relay; BANS/BAN_ROW are the BANLIST listing pair.
     public const string RoleReply = "ROLE";
+    public const string KickedReply = "KICKED";
+    public const string BansReply = "BANS";
+    public const string BanRowReply = "BAN_ROW";
+    public const string MsgDelReply = "MSGDEL";
 
     // Bot lines (bot-api_20260924). BOT (mint reply) vs BOT_ROW (listing
     // entry) are different verbs so a stateless parser can tell them apart —
@@ -168,6 +181,42 @@ public static class SfuLines
     public static string SessionRevoke(string token) => $"SESSION_REVOKE token={token}";
     public static string RoleSet(long userId, string role) => $"ROLE_SET user={userId} role={role}";
     public static string Role(long userId, string role) => $"ROLE user={userId} role={role}";
+
+    // Moderation verbs (moderation-core_20260929). user= carries an account
+    // id, or a room-member NAME for anonymous kicks; optional args are
+    // omitted when null (INVITE expires_ms precedent).
+    public static string Kick(string escapedRoom, string user) => $"KICK room={escapedRoom} user={user}";
+    public static string Ban(string escapedRoom, string user, long? expiresMs = null, string? escapedReason = null)
+    {
+        var line = $"BAN room={escapedRoom} user={user}";
+        if (expiresMs is { } e)
+            line += $" expires_ms={e}";
+        if (!string.IsNullOrEmpty(escapedReason))
+            line += $" reason={escapedReason}";
+        return line;
+    }
+    public static string Unban(string escapedRoom, string user) => $"UNBAN room={escapedRoom} user={user}";
+    public static string Mute(string escapedRoom, string user, long? expiresMs = null)
+        => expiresMs is { } e ? $"MUTE room={escapedRoom} user={user} expires_ms={e}" : $"MUTE room={escapedRoom} user={user}";
+    public static string Unmute(string escapedRoom, string user) => $"UNMUTE room={escapedRoom} user={user}";
+    public static string MsgDel(long messageId) => $"MSGDEL msg={messageId}";
+    public static string BanList(string escapedRoom) => $"BANLIST room={escapedRoom}";
+
+    public static string Kicked(string escapedRoom, string user, string escapedBy)
+        => $"KICKED room={escapedRoom} user={user} by={escapedBy}";
+    public static string Bans(int count) => $"BANS count={count}";
+    public static string BanRow(long user, string? escapedReason, long? expiresMs, string? escapedCreatedBy)
+    {
+        var line = $"BAN_ROW user={user}";
+        if (!string.IsNullOrEmpty(escapedReason))
+            line += $" reason={escapedReason}";
+        if (expiresMs is { } e)
+            line += $" expires_ms={e}";
+        if (!string.IsNullOrEmpty(escapedCreatedBy))
+            line += $" created_by={escapedCreatedBy}";
+        return line;
+    }
+    public static string MsgDelLine(long messageId) => $"MSGDEL msg={messageId}";
 
     public static string BotMint(string name, string room)
         => $"BOT_MINT name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}";

@@ -247,6 +247,16 @@ function buildLine(label: string): string {
     case 'settingsSet': return Verbs.settingsSet('general', 'moderator', 'member');
     case 'roomRole': return Verbs.roomRole('general', 2, 'moderator');
     case 'roomRoles': return Verbs.roomRoles('general');
+    case 'kick': return Verbs.kick('general', '7');
+    case 'kickName': return Verbs.kick('general', 'anon1');
+    case 'ban': return Verbs.ban('general', '7', { expiresMs: 9999999999999, reason: 'spam' });
+    case 'banPlain': return Verbs.ban('general', '7');
+    case 'unban': return Verbs.unban('general', '7');
+    case 'mute': return Verbs.mute('general', '7');
+    case 'unmute': return Verbs.unmute('general', '7');
+    case 'msgdel': return Verbs.msgDel(12);
+    case 'banlist': return Verbs.banList('general');
+    case 'roleSet': return Verbs.roleSet(7, 'moderator');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

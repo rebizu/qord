@@ -39,7 +39,17 @@
     "watchStart": "WATCH_START rec=1",
     "watchTs": "WATCH_TS pos=5000 state=playing",
     "watchStopVerb": "WATCH_STOP",
-    "watchTake": "WATCH_TAKE to=watcher"
+    "watchTake": "WATCH_TAKE to=watcher",
+    "kick": "KICK room=general user=7",
+    "kickName": "KICK room=general user=anon1",
+    "ban": "BAN room=general user=7 expires_ms=9999999999999 reason=spam",
+    "banPlain": "BAN room=general user=7",
+    "unban": "UNBAN room=general user=7",
+    "mute": "MUTE room=general user=7",
+    "unmute": "UNMUTE room=general user=7",
+    "msgdel": "MSGDEL msg=12",
+    "banlist": "BANLIST room=general",
+    "roleSet": "ROLE_SET user=7 role=moderator"
   },
   "serverLines": {
     "ok": "OK",
@@ -86,7 +96,14 @@
     "sessionRow": "SESSION_ROW sess=7 room=general started_ms=1690000000000 ended_ms=1690000060000 recordings=2 state=completed",
     "watchLine": "WATCH rec=1 pos=5000 state=playing by=opa%237054 at=1690000000000",
     "watchTakenLine": "WATCH_TAKEN by=watcher%230001 at=1690000000000",
-    "watchStopLine": "WATCH_STOP rec=1"
+    "watchStopLine": "WATCH_STOP rec=1",
+    "kicked": "KICKED room=general user=7 by=rene%230001",
+    "kickedName": "KICKED room=general user=anon1 by=rene%230001",
+    "bans": "BANS count=2",
+    "banRow": "BAN_ROW user=7 reason=spam expires_ms=9999999999999 created_by=rene%230001",
+    "banRowPlain": "BAN_ROW user=7",
+    "msgdelLine": "MSGDEL msg=12",
+    "roleLine": "ROLE user=7 role=moderator"
   },
   "events": {
     "ok": {
@@ -397,6 +414,45 @@
     "watchStopLine": {
       "kind": "watchStop",
       "rec": 1
+    },
+    "kicked": {
+      "kind": "kicked",
+      "room": "general",
+      "user": "7",
+      "by": "rene#0001"
+    },
+    "kickedName": {
+      "kind": "kicked",
+      "room": "general",
+      "user": "anon1",
+      "by": "rene#0001"
+    },
+    "bans": {
+      "kind": "bans",
+      "count": 2
+    },
+    "banRow": {
+      "kind": "banRow",
+      "user": "7",
+      "reason": "spam",
+      "expiresMs": 9999999999999,
+      "createdBy": "rene#0001"
+    },
+    "banRowPlain": {
+      "kind": "banRow",
+      "user": "7",
+      "reason": null,
+      "expiresMs": null,
+      "createdBy": null
+    },
+    "msgdelLine": {
+      "kind": "msgdel",
+      "msg": 12
+    },
+    "roleLine": {
+      "kind": "role",
+      "user": 7,
+      "role": "moderator"
     }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."

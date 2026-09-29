@@ -137,6 +137,10 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `BOT id= name= discrim= room= token=bot_…` | reply to BOT_MINT | token shown once |
 | `WATCH rec= pos= state= by= at=` / `WATCH_TAKEN by= at=` / `WATCH_STOP rec=` | broadcast | watch-together |
 | `HOME room= node=<url>` | broadcast | **reserved** — no server emits it yet (clustering prep). Clients treat it as "relocate the WS": reconnect to `node` (http(s) → ws(s), `/ws` appended), re-run JOIN + AUTH with the same identity. Parsed by `@qord/protocol`; server side + golden fixture land with the clustering track. |
+| `KICKED room= user= by=` | broadcast | moderation kick/ban notice (sender included; the target receives it before its socket is torn down). `user=` is an account id, or a room-member name for anonymous kicks |
+| `BANS count=N` + `BAN_ROW user= [reason=] [expires_ms=] [created_by=]` | listing | active bans, newest first; expired rows excluded lazily; optional fields omitted when unset (INVITE precedent) |
+| `MSGDEL msg=` | broadcast | message tombstoned (text cleared in history replay) |
+| `ROLE user= role=` | direct reply to ROLE_SET | the granted role (CLAIMED/INVITE precedent — no OK) |
 
 ## Media envelopes
 
@@ -201,6 +205,29 @@ server-to-server protocol**.
   per-origin client state lives under `qord.<origin>.*`; the one-time
   migration moves the legacy `qord.session` under its issuing origin on
   first boot.
+
+## Moderation verbs (moderation-core_20260929)
+
+- `ROLE_SET user= role=` — **owner-only** role grant (`admin|moderator|
+  member`; owner is bootstrap, bots are minted); replies `ROLE user= role=`.
+  Self-change ERR; the account-level `moderator` role admits moderation
+  verbs but never the admin-only set.
+- `KICK room= user=` — effective room moderation admin (account role folds
+  up; room_roles `admin` counts; per-room `moderator` does not). Removes
+  room membership, closes the target's room session; `OK` first, then the
+  `KICKED` relay. Anonymous members are kickable by room-name.
+- `BAN room= user= [expires_ms=] [reason=]` / `UNBAN room= user=` /
+  `BANLIST room=` — account-scoped (anonymous can't be banned — documented
+  limit; entry control for them stays invites). Enforced at AUTH, the
+  invite-AUTH-with-attached-identity (mint-then-claim catch) and CLAIM
+  post-mint; `ERR reason=banned from this room`. Timed bans expire lazily.
+  BANLIST is moderation-gated.
+- `MUTE room= user= [expires_ms=]` / `UNMUTE room= user=` — voice mute,
+  same store; enforced at audio PUBLISH and audio-sid SUBSCRIBE (the
+  voice_min seam); a live audio publish is torn down server-side
+  (UNPUBLISHED relay).
+- `MSGDEL msg=` — author or moderator; tombstones the message (FTS delete
+  trigger keeps search honest).
 
 ## Change discipline
 
