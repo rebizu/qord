@@ -1,0 +1,5 @@
+Task: Write failing node tests — qord-shell.json server-list config, join-URL routing (federation-client_20260928 phase 4)
+
+serverConfig.test.ts: +89 lines — listServers migration/validation matrix,
+parseJoinTarget grammar (web/qord:///bare), routeJoinInput dispatch,
+argv extraction. Red confirmed (missing exports). Files: serverConfig.test.ts.
