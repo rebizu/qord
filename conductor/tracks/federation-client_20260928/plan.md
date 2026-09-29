@@ -52,7 +52,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   single-instance lock, electron-builder `protocols` for AppImage/deb/nsis) [c3dd0a6]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 5: Gates + docs + close
+## Phase 5: Gates + docs + close [checkpoint: fc022f1]
 
 - [x] Task: Two-server live gate (extends `tools/gate`): two SFU instances,
   fresh DBs — claim on A, mint invite on B, parse join URL, claim on B with
