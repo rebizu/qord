@@ -50,7 +50,9 @@ function startSfu(dir: string): Promise<Instance> {
       {
         env: {
           ...process.env,
-          QORD_DB: path.join(dir, 'gate.db'),
+          QORD_DB: process.env.QORD_DB_PROVIDER && process.env.QORD_DB_PROVIDER !== 'sqlite'
+            ? process.env.QORD_DB!
+            : path.join(dir, 'gate.db'),
           QORD_RECORDINGS: path.join(dir, 'recordings'),
           QORD_CLIPS: path.join(dir, 'clips'),
           QORD_URLS: 'http://127.0.0.1:0',

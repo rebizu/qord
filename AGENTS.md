@@ -697,3 +697,64 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Gate races to remember: the fire-and-forget relay can land BEFORE the
   direct OK — wait on the event, not the ack ordering. Live gate:
   `pnpm --filter @qord/gate reactions`.
+
+## Storage provider notes (added after storage-providers_20260929)
+
+- Storage is **provider-pluggable**: `QORD_DB_PROVIDER` = `sqlite` (default,
+  byte-identical behavior) | `postgres` | `mysql`. With a server provider,
+  `QORD_DB` carries that provider's connection string (Npgsql /
+  MySqlConnector); unknown providers exit rather than creating a rogue
+  SQLite file. Program.cs composes ONE `IDbConnectionFactory` and calls
+  `StorageFamilies.Compose(db)` — the ONLY place that names provider
+  families. Never construct stores by hand in composition roots (the trap
+  has now fired FOUR times: perms, edits, session reads, and here the
+  SQLite family wired to a Postgres factory + RecordingManager/ClipManager
+  hardcoding their stores — live-boot caught it with every suite green;
+  StorageSet carries ALL family stores incl. recordings/clips, managers
+  take explicit stores).
+- Provider-neutral seam (`Storage/Db.cs`): stores implement interfaces and
+  take `IDbConnectionFactory`; UNIQUE races surface as
+  `StorageConflictException` (inner provider exception) — translated in
+  the race-capable store methods (user Create, session Issue, identity
+  Link, bot Mint, clip Insert). `StorageConflicts` is the ONE place that
+  knows provider exception shapes (Sqlite 19 / PG 23505 / MySQL 1062);
+  the WebSocket safety net catches neutral-or-provider and replies
+  `ERR "conflict, try again"` without dropping the socket.
+- Migrations: SQLite runs the idempotent schema blob on EVERY open (it is
+  a reconciler — drop-recovery + FTS rebuild depend on it; do NOT
+  version-gate it) with additive ALTERs tracked by `PRAGMA user_version`
+  (column-presence skips for pre-runner dbs). Server providers reconcile
+  IF-NOT-EXISTS DDL every open + a `schema_migrations` table. A failing
+  migration throws — nothing is swallowed anymore.
+- Search parity (ordering, not scores): SQLite FTS5 bm25 with the
+  phrase-fallback; PG = `text_tsv` tsvector GENERATED column ('simple') +
+  GIN + `websearch_to_tsquery` (no triggers, no fallback — tombstone
+  honesty falls out); MySQL = InnoDB FULLTEXT natural-language mode
+  (1–2-char words don't match by default; CJK needs ngram). Documented in
+  OPERATIONS.md.
+- **Dapper-on-server-providers materialization rules** (kept in
+  conductor/tracks/storage-providers_20260929/notes/*.md — read before
+  touching provider stores): PG folds unquoted aliases (quote every
+  alias; record ctor params must equal column names exactly; ctor types
+  must match reader types exactly — `sid::bigint` cast for the byte Sid;
+  NULL bigint → 0 = the anonymous sentinel). MySQL preserves alias case;
+  derived tables need aliases; no CREATE INDEX IF NOT EXISTS / CREATE OR
+  REPLACE TRIGGER (DROP IF EXISTS + CREATE); MySqlConnector's found-rows
+  default makes upsert affected-counts ambiguous (React asks first);
+  MySQL AUTO_INCREMENT self-advances past explicit ids, PG sequences need
+  setval (importer handles both).
+- First-boot migration: `QORD_IMPORT_DB=/old/qord.db` copies all 17
+  tables into an EMPTY target (ids preserved, read-only source, refuses
+  non-empty). Docker compose passes QORD_DB_PROVIDER/QORD_DB/
+  QORD_IMPORT_DB through; the server DB itself stays external.
+- Gates honor `QORD_DB_PROVIDER` + `QORD_DB` (a FRESH database per run —
+  reused dbs skip the bootstrap print and the gate times out; drop with
+  PG `WITH (FORCE)` or the previous instance's sockets block the drop).
+  Battery green: reactions/moderation/federation gates × postgres:16 and
+  mysql:8.4 (docker), plus live SFU boots with import on both.
+- Parity suites: `PostgresParityTests`/`MySqlParityTests` are env-gated
+  (`QORD_TEST_PG`/`QORD_TEST_MY`, per-test databases, skip silently when
+  unset). Build gates: `dotnet test` (SQLite default) + parity runs need
+  docker. **Incremental builds can mask compile errors in freshly-edited
+  composition code — the live boot and `--no-incremental` caught what
+  three green builds hid.**
