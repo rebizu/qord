@@ -1,0 +1,27 @@
+Phase 3 Verification & Checkpoint — README + CHECKLIST refresh
+
+Compose env re-audit: the v0.7 option surface is Server__Name /
+Server__Description / Server__Icon (no Federation__* — wildcard CORS is
+a fixed policy on token-bearing paths; moderation adds no knobs). The
+compose map gains Server__Name with the qord default; Description/Icon
+stay commented because an empty-string env would still render in the
+manifest (FederationOptions.GetValue<string?> treats "" as set).
+`docker compose config` validates and renders Server__Name: qord.
+
+README: the self-host feature inventory now lists moderation (kick/ban/
+mute/slowmode/tombstones) and link sharing (/join deep links, origin-
+scoped sessions, switcher), plus the SERVER_NAME env row and a naming
+note; the Moderation and Linking sections were already current from
+their tracks.
+
+CHECKLIST: new "Moderation + link sharing" pass (grant via ⋯ → role…,
+delete → tombstone + search honesty, mute → teardown → unmute, slowmode
+5 → second post ERRs, copy link → /join page → prefilled claim) written
+against the real UI labels (MemberActions ⋯/kick/ban/mute/role…, chat ✕,
+Invites copy link, ChannelSettings slowmode); total stays <15 min.
+
+CHANGELOG carries the 0.7.0 entry (federation client, moderation,
+battery fixes). AGENTS.md records the durable lessons: the identity-
+announce invariant (announce on identity attach, never name equality),
+scoped-session reads only, gitignored gate bundles (stale parser trap),
+and cross-probe state reset.
