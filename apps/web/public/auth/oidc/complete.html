@@ -1,11 +1,13 @@
 <!doctype html>
 <!--
-  OIDC callback target (oidc-signup_20260922): the SFU redirects here with
-  the session token in the URL fragment (#session=ses_…) — fragments never
-  reach server logs. Mirrors captureCallbackSession from @qord/protocol;
-  kept inline because this page ships as a verbatim static asset with no
-  bundle dependency. Stored under the shared qord.session key, the next
-  load of / auto-resumes exactly like an invite-claimed session.
+  OIDC callback target (oidc-signup_20260922; popup mode
+  federation-client_20260928): the SFU redirects here with the session
+  token in the URL fragment (#session=ses_…) — fragments never reach
+  server logs. Same-origin logins store the token under qord.session and
+  reload the app. Popup logins carry &popup=1&opener=<origin>: the page
+  shows an explicit consent click and postMessages the session to the
+  EXACT opener origin (never `*`) — this deployment never stores what
+  belongs to another server's account holder.
 -->
 <html lang="en">
   <head>
@@ -15,26 +17,68 @@
     <style>
       body { font-family: system-ui, sans-serif; background: #14171c; color: #d6dae0;
              display: grid; place-items: center; height: 100vh; margin: 0; }
+      main { text-align: center; display: flex; flex-direction: column; gap: 12px;
+             align-items: center; padding: 24px; }
+      p { margin: 0; font-size: 14px; }
+      .origin { color: #5cabff; word-break: break-all; }
+      button { background: #5cabff; color: #14171c; border: none; border-radius: 6px;
+               padding: 9px 16px; font-size: 14px; cursor: pointer; }
+      code { color: #9aa0a6; font-size: 12px; }
     </style>
   </head>
   <body>
-    <p id="status">signing you in…</p>
+    <main>
+      <p id="status">signing you in…</p>
+      <button id="consent" hidden>Return session</button>
+    </main>
     <script>
       (function () {
-        var token = (/^#session=(.+)$/.exec(location.hash) || [])[1];
-        if (token && token.startsWith('ses_')) {
-          try {
-            localStorage.setItem('qord.session', token);
-          } catch (e) {
-            document.getElementById('status').textContent =
-              'sign-in failed — session storage is unavailable in this browser.';
-            return;
-          }
-          location.replace('/');
+        var fields = {};
+        (/^#(.*)$/.exec(location.hash) || [])[1].split('&').forEach(function (pair) {
+          var eq = pair.indexOf('=');
+          if (eq > 0) fields[pair.slice(0, eq)] = pair.slice(eq + 1);
+        });
+        var token = fields.session;
+        var status = document.getElementById('status');
+
+        if (!token || !token.startsWith('ses_')) {
+          status.textContent = 'sign-in failed — no session came back. head back to qord and try again.';
           return;
         }
-        document.getElementById('status').textContent =
-          'sign-in failed — no session came back. head back to qord and try again.';
+
+        if (fields.popup === '1' && fields.opener) {
+          // Popup handoff: decode the exact opener origin the server bound
+          // into the handshake state, require a click, postMessage, close.
+          var opener;
+          try {
+            opener = decodeURIComponent(fields.opener);
+          } catch (e) {
+            status.textContent = 'sign-in failed — the returning origin is malformed.';
+            return;
+          }
+          status.innerHTML = 'return your session to <span class="origin"></span>?';
+          status.querySelector('.origin').textContent = opener;
+          var button = document.getElementById('consent');
+          button.hidden = false;
+          button.addEventListener('click', function () {
+            window.opener.postMessage(
+              { kind: 'qord-session-handoff', session: token },
+              opener // exact targetOrigin — never '*'
+            );
+            status.textContent = 'session returned — you can close this window.';
+            button.hidden = true;
+            window.close();
+          });
+          return;
+        }
+
+        try {
+          localStorage.setItem('qord.session', token);
+        } catch (e) {
+          status.textContent = 'sign-in failed — session storage is unavailable in this browser.';
+          return;
+        }
+        location.replace('/');
       })();
     </script>
   </body>

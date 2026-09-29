@@ -85,6 +85,19 @@
   function usesLabel(row: InviteRow): string {
     return row.maxUses < 0 ? `${row.uses}/∞` : `${row.uses}/${row.maxUses}`;
   }
+
+  /** The shareable join link (federation-client_20260928): origin + token,
+   * pasteable anywhere — the /join page hands it into the app. Clipboard
+   * needs a secure context; without one, show the link itself. */
+  async function copyLink(token: string) {
+    const link = `${location.origin}/join/${token}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      note = 'join link copied';
+    } catch {
+      note = link;
+    }
+  }
 </script>
 
 <section class="invites">
@@ -107,6 +120,7 @@
           <span>{usesLabel(invite)}</span>
           <span>{expiryLabel(invite.expiresMs)}</span>
           {#if !invite.revoked}
+            <button type="button" title={`copy ${location.origin}/join/${invite.token}`} onclick={() => copyLink(invite.token)}>copy link</button>
             <button type="button" onclick={() => revoke(invite.token)}>revoke</button>
           {/if}
         </li>

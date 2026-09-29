@@ -1,51 +1,74 @@
 <script lang="ts">
   import {
-    SfuConnection,
     AuthFlow,
+    SfuConnection,
     AuthError,
     awaitIdent,
     browserStore,
     fetchAuthMethods,
+    parseJoinLink,
+    scopedStore,
     webSocketFactory,
     type AuthMethod,
     type Identity,
+    type ServerList,
   } from '@qord/protocol';
+  import { wsUrlFor } from './servers';
+  import ForeignJoin from './ForeignJoin.svelte';
+  import ServerSwitcher from './ServerSwitcher.svelte';
 
   let {
+    origin,
+    servers,
     onStart,
+    onSwitch,
   }: {
+    origin: string;
+    servers: ServerList;
     onStart: (connection: SfuConnection, identity: Identity | null, room: string) => void;
+    onSwitch: (origin: string) => void;
   } = $props();
 
-  function wsUrl(): string {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${proto}://${location.host}/ws`;
-  }
-
-  const authFlow = new AuthFlow(browserStore, webSocketFactory, wsUrl());
+  // Everything this screen persists is scoped under the origin it belongs
+  // to — a session for X is only ever read back when talking to X.
+  const scoped = scopedStore(browserStore, origin);
+  const authFlow = new AuthFlow(scoped, webSocketFactory, wsUrlFor(origin));
 
   type Mode = 'login' | 'claiming' | 'connecting' | 'invite-needed';
   let mode = $state<Mode>('login');
   let name = $state(authFlow.storedName() ?? '');
   let token = $state('');
   let discrim = $state('');
-  let room = $state(localStorage.getItem('qord.room') ?? 'general');
+  let room = $state(scoped.get('qord.room') ?? 'general');
   let error = $state('');
+  let foreign = $state<{ origin: string; token: string } | null>(null);
 
   // Advertised sign-in providers; empty (and the UI unchanged) when the
   // server runs with Auth:Oidc disabled — the default.
   let methods = $state<AuthMethod[]>([]);
   $effect(() => {
-    void fetchAuthMethods(fetch, location.origin).then((found) => (methods = found));
+    void fetchAuthMethods(fetch, origin).then((found) => (methods = found));
+  });
+
+  // A /join/<token> handoff (or ?join= paste): a foreign origin opens the
+  // foreign-join dialog; same-origin links just prefill the invite field.
+  $effect(() => {
+    const raw = new URLSearchParams(location.search).get('join');
+    if (raw === null) return;
+    history.replaceState(null, '', location.pathname);
+    const link = parseJoinLink(raw);
+    if (link === null) return;
+    if (link.origin !== null && link.origin !== origin) foreign = { origin: link.origin, token: link.token };
+    else token = link.token;
   });
 
   // Auto-resume: a stored session connects straight into the stored room.
   $effect(() => {
-    if (mode === 'login' && authFlow.storedSession()) void resume();
+    if (foreign === null && mode === 'login' && authFlow.storedSession()) void resume();
   });
 
   function persistRoom() {
-    localStorage.setItem('qord.room', room.trim() || 'general');
+    scoped.set('qord.room', room.trim() || 'general');
   }
 
   /** Stored-session path: JOIN + AUTH ses. "not a member of this room" keeps
@@ -56,7 +79,7 @@
     error = '';
     const stored = authFlow.storedSession()!;
     const connection = new SfuConnection({
-      url: wsUrl(),
+      url: wsUrlFor(origin),
       room: room.trim() || 'general',
       name: authFlow.storedName() ?? 'me',
       token: stored,
@@ -91,7 +114,7 @@
     // The connection is surfaced through the resume attempt; rebuild here to
     // keep the component stateless about sockets.
     const connection = new SfuConnection({
-      url: wsUrl(),
+      url: wsUrlFor(origin),
       room: room.trim() || 'general',
       name: authFlow.storedName() ?? 'me',
       token: authFlow.storedSession() ?? 'ses_none',
@@ -130,7 +153,7 @@
         discrim.trim() || undefined,
       );
       const connection = new SfuConnection({
-        url: wsUrl(),
+        url: wsUrlFor(origin),
         room: room.trim() || 'general',
         name: identity.name,
         token: identity.session,
@@ -150,80 +173,95 @@
   }
 </script>
 
-<div class="login">
-  {#if mode === 'invite-needed'}
-    <form onsubmit={joinWithInvite}>
-      <h1><span class="mark">qord</span></h1>
-      <p class="hint">welcome back, {authFlow.storedName() ?? 'friend'} — you need an invite for #{room}</p>
+{#if foreign}
+  <ForeignJoin
+    origin={foreign.origin}
+    token={foreign.token}
+    {servers}
+    activeOrigin={origin}
+    onJoined={(joined) => {
+      foreign = null;
+      onSwitch(joined);
+    }}
+    onCancel={() => (foreign = null)}
+  />
+{:else}
+  <div class="login">
+    <form onsubmit={mode === 'invite-needed' ? joinWithInvite : claimAndJoin}>
+      {#if mode === 'invite-needed'}
+        <h1><span class="mark">qord</span></h1>
+        <p class="hint">welcome back, {authFlow.storedName() ?? 'friend'} — you need an invite for #{room}</p>
 
-      <label>
-        invite token for #{room}
-        <input bind:value={token} placeholder="inv_…" spellcheck="false" />
-      </label>
+        <label>
+          invite token for #{room}
+          <input bind:value={token} placeholder="inv_…" spellcheck="false" />
+        </label>
 
-      {#if error}
-        <p class="error" role="alert">{error}</p>
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {/if}
+
+        <button class="primary" type="submit" disabled={mode === 'connecting'}>
+          {mode === 'connecting' ? 'connecting…' : 'join with invite'}
+        </button>
+        <button class="link" type="button" onclick={() => { authFlow.logout(); mode = 'login'; token = ''; }}>
+          sign in as someone else
+        </button>
+      {:else}
+        <h1><span class="mark">qord</span></h1>
+        <p class="hint">paste your invite token to create your account</p>
+
+        <label>
+          display name
+          <input bind:value={name} placeholder="alice" maxlength="32" />
+        </label>
+
+        <label>
+          invite token
+          <input bind:value={token} placeholder="tok_… / inv_…" spellcheck="false" />
+        </label>
+
+        <label>
+          room
+          <input bind:value={room} placeholder="general" spellcheck="false" />
+        </label>
+
+        <details>
+          <summary>choose your own discriminator (optional)</summary>
+          <div class="discrim">
+            <span>#</span>
+            <input bind:value={discrim} placeholder="auto" inputmode="numeric" maxlength="4" />
+            <button type="button" onclick={reroll}>reroll</button>
+          </div>
+        </details>
+
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {/if}
+
+        <button class="primary" type="submit" disabled={mode === 'claiming'}>
+          {mode === 'claiming' ? 'creating account…' : 'claim invite & join'}
+        </button>
+
+        {#each methods as method (method.id)}
+          <a class="oidc" href={method.url}>sign in with {method.label}</a>
+        {/each}
       {/if}
-
-      <button class="primary" type="submit" disabled={mode === 'connecting'}>
-        {mode === 'connecting' ? 'connecting…' : 'join with invite'}
-      </button>
-      <button class="link" type="button" onclick={() => { authFlow.logout(); mode = 'login'; token = ''; }}>
-        sign in as someone else
-      </button>
     </form>
-  {:else}
-    <form onsubmit={claimAndJoin}>
-      <h1><span class="mark">qord</span></h1>
-      <p class="hint">paste your invite token to create your account</p>
-
-      <label>
-        display name
-        <input bind:value={name} placeholder="alice" maxlength="32" />
-      </label>
-
-      <label>
-        invite token
-        <input bind:value={token} placeholder="tok_… / inv_…" spellcheck="false" />
-      </label>
-
-      <label>
-        room
-        <input bind:value={room} placeholder="general" spellcheck="false" />
-      </label>
-
-      <details>
-        <summary>choose your own discriminator (optional)</summary>
-        <div class="discrim">
-          <span>#</span>
-          <input bind:value={discrim} placeholder="auto" inputmode="numeric" maxlength="4" />
-          <button type="button" onclick={reroll}>reroll</button>
-        </div>
-      </details>
-
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
-
-      <button class="primary" type="submit" disabled={mode === 'claiming'}>
-        {mode === 'claiming' ? 'creating account…' : 'claim invite & join'}
-      </button>
-
-      {#each methods as method (method.id)}
-        <a class="oidc" href={method.url}>sign in with {method.label}</a>
-      {/each}
-    </form>
-  {/if}
-</div>
+    <ServerSwitcher {servers} {origin} onSwitch={onSwitch} />
+  </div>
+{/if}
 
 <style>
   .login {
     height: 100%;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
   form {
     width: min(340px, 90vw);
+    align-self: center;
     display: flex;
     flex-direction: column;
     gap: 14px;

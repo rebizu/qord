@@ -1,7 +1,16 @@
 <script lang="ts">
   import Chat from './lib/Chat.svelte';
   import Login from './lib/Login.svelte';
-  import type { SfuConnection, Identity } from '@qord/protocol';
+  import { bootServers } from './lib/servers';
+  import type { SfuConnection, Identity, ServerList } from '@qord/protocol';
+
+  // Multi-server runtime (federation-client_20260928): one live connection
+  // at a time; activeOrigin decides which origin every socket, fetch and
+  // storage key talks to. Re-keying Login on the origin re-runs its
+  // auto-resume against the freshly scoped session.
+  const { servers, origin: bootOrigin }: { servers: ServerList; origin: string } = bootServers();
+
+  let activeOrigin = $state(bootOrigin);
 
   type View =
     | { mode: 'login' }
@@ -10,6 +19,7 @@
   let view: View = $state({ mode: 'login' });
 
   function handleStart(connection: SfuConnection, identity: Identity | null, room: string) {
+    remember(activeOrigin);
     view = { mode: 'chat', connection, identity, room };
   }
 
@@ -17,10 +27,27 @@
     if (view.mode === 'chat') void view.connection.close();
     view = { mode: 'login' };
   }
+
+  /** Point the app at another server: tear down any live connection and
+   * let the keyed Login re-boot against that origin's scoped state. */
+  function handleSwitch(origin: string) {
+    if (view.mode === 'chat') void view.connection.close();
+    view = { mode: 'login' };
+    activeOrigin = origin;
+  }
+
+  /** The switcher lists every server the client holds a session for; the
+   * serving origin appears even before anything is stored. */
+  function remember(origin: string) {
+    if (servers.get(origin) === null) servers.upsert({ origin, name: new URL(origin).host });
+    servers.setActiveOrigin(origin);
+  }
 </script>
 
 {#if view.mode === 'login'}
-  <Login onStart={handleStart} />
+  {#key activeOrigin}
+    <Login {activeOrigin} {servers} onStart={handleStart} onSwitch={handleSwitch} />
+  {/key}
 {:else}
   <Chat connection={view.connection} identity={view.identity} room={view.room} onLeave={handleLeave} />
 {/if}
