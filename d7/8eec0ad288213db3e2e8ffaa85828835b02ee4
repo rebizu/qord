@@ -1,0 +1,8 @@
+Task: Write failing tests — MSGDEL author-or-moderator, FTS delete trigger, slowmode (moderation-core_20260929 phase 3)
+
+MessageModerationTests (5 facts, red before implementation): author/stranger/
+moderator deletion matrix + double-delete; THE FTS TRAP (search round trip
+proves tombstoned text is unservable); tombstone replay shape; unknown/
+cross-room refusals; slowmode throttle (per-session ERRs, recovery after
+the gap, independent clocks), default-off, set/clear durability. Files:
+MessageModerationTests.cs.
