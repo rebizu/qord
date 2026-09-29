@@ -1,11 +1,23 @@
-Task: Implement modules to green (federation-client_20260928 phase 2)
+Phase 2 Verification & Checkpoint — Protocol & client-core modules
 
-src/federation.ts: parseJoinLink (URL-based origin normalization),
-parseManifest/fetchManifest, ServerList, scopedStore, migrateLegacySession —
-all framework-free over injected fetch/store. line.ts: home event + parse.
-connection.ts: mutable options, relocating guard, relocate() (close socket,
-nodeWsUrl derivation, full re-handshake, error-status degradation) — the
-HOME-tolerant seam for the clustering track, documented reserved until a
-server emits it. index.ts re-exports. Files: federation.ts (new), line.ts,
-connection.ts, index.ts. Green: pnpm -r build clean (typecheck across the
-workspace), 7/7 protocol suites green (192 checks incl. 36 new).
+Scope: adb0161 → 6919b59. Automated battery (all green): pnpm -r build
+(typecheck + build across every workspace package), pnpm --filter
+@qord/protocol test — 7/7 suites, 192 checks, incl. the new FEDERATION TESTS
+GREEN (30 checks: join-link grammar, manifest tolerance, ServerList store
+semantics, migration, HOME parse) and RELOCATION TESTS GREEN (scripted-socket
+HOME re-handshake); npm run selftest — SELF-TEST GREEN (media machinery
+untouched, verified). Coverage: federation.ts directly tested module-by-
+module; connection.ts relocation via scripted sockets; line.ts HOME parse
+covered; existing suites prove no regression.
+
+Manual verification (owner, browser console on a deployed server):
+1. localStorage.setItem('qord.session','ses_x') then run
+   migrateLegacySession — session reappears under
+   'qord.<origin>.session' (or simply: open the app after Phase 3 lands and
+   check the namespaced key).
+2. parseJoinLink('https://<host>/join/<tok>') in the console →
+   {origin:'https://<host>', token:'<tok>'}.
+3. fetch('/.well-known/qord.json') → {server:'qord',name:...}.
+
+User confirmation deferred: autonomous run (owner away); to be confirmed at
+the track review. Reported 2026-09-29.
