@@ -1,12 +1,24 @@
-Task: Implement manifest endpoint, /join/<token> static page, CORS on token-bearing APIs (federation-client_20260928 phase 1)
+Phase 1 Verification & Checkpoint — Server-side: manifest, /join page, wildcard CORS
 
-FederationOptions (Server:Name/Description/Icon, defaults qord) +
-FederationEndpoints: MapFederation (/.well-known/qord.json always mapped;
-/join/{token} handoff page — HtmlEncode'd identity, JSON-encoded token,
-location.replace to /?join=<token>) and UseFederationCors (prefix-scoped
-wildcard CORS, 204 preflights echoing Access-Control-Request-Headers,
-Max-Age 600). Wired in SfuApp.Build (middleware first) + SfuHost/Program.cs
-(FromConfiguration). Files: FederationOptions.cs, FederationEndpoints.cs
-(new), SfuApp.cs, Program.cs. Why: the admin-mints-contract/user-holds-edge
-surface — invites become shareable links and any qord page may call the
-API; static shells and /ws deliberately outside the CORS scope.
+Scope: 3da0391 (track start) → adb0161. Automated battery (all green):
+dotnet test server/Qord.slnx — 235/235 passed, incl. the 4 new
+FederationHttpTests (manifest shape/absent-keys, join page token embedded
+no-auth, wildcard ACAO + 204 preflights echoing content-type/range,
+static+/c+/edit+/ws CORS-free) and the full pre-existing suite (golden
+transcript, OIDC loopback, recording/clip/edit HTTP, bots). Coverage: both
+new code files (FederationEndpoints, FederationOptions) directly tested;
+SfuApp wiring exercised by every loopback suite; Program.cs composition-only.
+
+Manual verification (owner, needs a running server — dotnet run in
+server/Qord.Sfu):
+1. curl http://127.0.0.1:8080/.well-known/qord.json → {"server":"qord","name":"qord"}
+   (with Server__Name=My Hub → "name":"My Hub").
+2. curl -s http://127.0.0.1:8080/join/inv_x | grep inv_x → page carries the
+   token and redirects to /?join=inv_x.
+3. curl -s -D- -o/dev/null -H 'Origin: https://x.example' http://127.0.0.1:8080/auth/methods
+   | grep -i access-control → access-control-allow-origin: *.
+4. Same headers on OPTIONS /edits with Access-Control-Request-Method: POST
+   → 204; on / or /ws → no CORS headers.
+
+User confirmation deferred: autonomous run (owner away); to be confirmed at
+the track review. Reported 2026-09-29.
