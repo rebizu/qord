@@ -46,11 +46,13 @@ golden fixture + BOTH sides in ONE commit.
   highlight, tombstones render neither palette nor chips
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate + battery + close
+## Phase 4: Gate + battery + close [checkpoint: 2376875]
 
-- [ ] Task: Live gate — tools/gate reactions round trip vs a real SFU (two
+- [x] Task: Live gate — tools/gate reactions round trip vs a real SFU (two
   claimed members: counts converge live, hover names present, reload
   replays aggregates, ERR matrix incl. bot + anonymous, tombstone clears
   chips); full battery: `npm run selftest`, `dotnet test server/Qord.slnx`,
-  protocol suites, `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  protocol suites, `pnpm -r build` green (2376875 — REACTIONS GATE
+  GREEN 17 checks; selftest GREEN; dotnet 281/281; protocol 10/10
+  suites; pnpm -r build clean; live visual pass in Phase 3)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
