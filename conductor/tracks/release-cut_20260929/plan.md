@@ -48,9 +48,31 @@ evidence.
 
 ## Phase 4: Final battery + tag v0.7.0
 
-- [ ] Task: Final clean-state battery: wipe `./data`, compose up fresh,
+- [x] Task: Final clean-state battery: wipe `./data`, compose up fresh,
       battery re-run green; `npm run selftest`, `dotnet test
-      server/Qord.slnx`, `pnpm -r build` green
-- [ ] Task: Cut annotated tag `v0.7.0` on the final green commit; push
+      server/Qord.slnx`, `pnpm -r build` green — image rebuilt at HEAD
+      (ce6f746): sessions_live, m4_record, mixed_record, mixed_browser,
+      editor_handles, m4_crash all GREEN on fresh cycles; probe suite
+      green on a shared cycle (bot envelope, moderation 25-check, search,
+      perms round trip, federation surfaces); selftest SELF-TEST GREEN,
+      dotnet 269/269, pnpm -r build clean
+- [x] Task: Cut annotated tag `v0.7.0` on the final green commit; push
       main + tag
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Battery evidence log (final image, ce6f746 tree)
+
+| Gate | Cycle | Result |
+|---|---|---|
+| sessions_live | fresh | SESSIONS GATE GREEN (3 tracks decode) |
+| m4_record | fresh | M4 GATE GREEN (record → serve → decode → scrub → clip) |
+| mixed_record | fresh | MIXED LIVE GATE GREEN (honest header, audio extracts) |
+| mixed_browser | fresh | MIXED BROWSER GATE GREEN (real Chrome: combined publish → record → decode → clip → editor) |
+| editor_handles | fresh | EDITOR HANDLES GATE GREEN (drag/rotate/size handles) |
+| m4_crash | fresh | CRASH-RECOVERY VERIFY GREEN (SIGKILL → heal → 60 frames decode) |
+| bot envelope | shared | BOT GATE GREEN (39 envelopes, role=bot) |
+| moderation probe | shared | ALL GREEN (25 checks: ROLE_SET/KICK/BAN/MUTE/MSGDEL/BANLIST) |
+| search probe | shared | ALL GREEN (round trip, FTS5 fallback, room isolation) |
+| perms pair | shared | green (open → gated → promoted → posts) |
+| federation curls | shared | manifest + /join 200 + CORS `Allow-Origin: *` |
+| restart persistence | vod cycle | GET 200 (422871 B), Range 206, foreign 403 |
