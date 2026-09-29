@@ -7,6 +7,12 @@
 //   C  relaunch with the saved server         → server loads directly
 //   D  saved server unreachable               → back to connect with the fallback
 //   E  QORD_URL env override                  → env wins, no connect page
+//   --join inv_…  paste-join (federation-client_20260928): a fresh profile
+//                 fed a join URL in the connect screen → probe+save → the
+//                 web app loads with ?join= and the invite prefilled →
+//                 claim lands in the room.
+//   --login flow also proves the legacy-session migration: a bare
+//                 qord.session moves losslessly under its origin on boot.
 //   node tools/gate/native_connect.cjs http://127.0.0.1:8091
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as crypto from 'node:crypto';
@@ -35,6 +41,8 @@ const APPIMAGE =
 // against a bootstrap-capable SFU.
 const loginArg = process.argv.indexOf('--login');
 const LOGIN_TOKEN = loginArg >= 0 ? process.argv[loginArg + 1] : null;
+const joinArg = process.argv.indexOf('--join');
+const JOIN_TOKEN = joinArg >= 0 ? process.argv[joinArg + 1] : null;
 
 interface CdpTarget {
   url: string;
@@ -249,9 +257,21 @@ function launch(opts: { configHome: string; envUrl?: string }): void {
 
 function killShell(): Promise<void> {
   return new Promise((resolve) => {
+    const finish = () => {
+      // The gate owns DEBUG_PORT: a slow tray'd shutdown must never leak a
+      // shell into the next scenario (it would hold the single-instance
+      // lock and the CDP endpoint). Sweep the group hard, then let the
+      // port settle.
+      try {
+        spawnSync('pkill', ['-9', '-f', `remote-debugging-port=${DEBUG_PORT}`]);
+      } catch {
+        // already gone
+      }
+      setTimeout(resolve, 500);
+    };
     if (!proc || proc.pid === undefined) {
       proc = null;
-      resolve();
+      finish();
       return;
     }
     const pid = proc.pid;
@@ -275,7 +295,7 @@ function killShell(): Promise<void> {
         }
       } catch {
         clearInterval(tick);
-        resolve();
+        finish();
       }
     }, 200);
   });
@@ -375,6 +395,16 @@ async function main(): Promise<number> {
       );
       await waitDom(`!!document.querySelector('.shell')`, 'claimed + joined (room UI)');
       check(true, 'claim login lands in the room UI');
+      const sessionValue = String(
+        await evalOnPage(
+          (await cdpTargets()).find((t) => t.type === 'page')!,
+          `(function () {
+             var k = 'qord.' + location.origin + '.session';
+             return localStorage.getItem(k) || '';
+           })()`,
+        ),
+      );
+      check(sessionValue.startsWith('ses_'), 'claimed session stored under its origin');
       // The web client shares the preload bridge — the connect IPC must
       // reject it there (review fix: no server-side probe oracle).
       const denied = await evalOnPage(
@@ -389,10 +419,106 @@ async function main(): Promise<number> {
       );
       await killShell();
 
+      // Migration (federation-client_20260928): seed the profile the way a
+      // pre-federation install looked — a bare qord.session — and prove the
+      // first boot moves it losslessly under its origin and resumes.
+      launch({ configHome, envUrl: SFU });
+      // The CDP target carries the SFU url from navigation start (a load in
+      // flight — or its error page — denies localStorage); wait for a real,
+      // complete document before seeding.
+      await waitDom(
+        `document.readyState === 'complete'
+           && location.href.indexOf(${JSON.stringify(SFU)}) === 0
+           && (function () { try { localStorage.getItem('x'); return true; } catch (e) { return false; } })()`,
+        'server document ready for seeding',
+      );
+      const seeded = await evalOnPage(
+        (await cdpTargets()).find((t) => t.type === 'page')!,
+        `(function () {
+           localStorage.clear();
+           localStorage.setItem('qord.session', ${JSON.stringify(sessionValue)});
+           localStorage.setItem('qord.name', 'ga');
+           location.reload();
+           return 'seeded';
+         })()`,
+      );
+      check(seeded === 'seeded', 'legacy profile seeded (bare qord.session)');
+      await waitDom(`!!document.querySelector('.shell')`, 'legacy session resumed after migration');
+      const after = await evalOnPage(
+        (await cdpTargets()).find((t) => t.type === 'page')!,
+        `(function () {
+           var k = 'qord.' + location.origin + '.session';
+           return JSON.stringify({
+             scoped: localStorage.getItem(k),
+             legacy: localStorage.getItem('qord.session'),
+             name: localStorage.getItem('qord.' + location.origin + '.name')
+           });
+         })()`,
+      );
+      const migration = JSON.parse(String(after)) as { scoped: string | null; legacy: string | null; name: string | null };
+      check(migration.scoped === sessionValue, 'legacy session moved losslessly under its origin');
+      check(migration.legacy === null, 'legacy key removed after migration');
+      check(migration.name === 'ga', 'display name migrated alongside the session');
+      await killShell();
+
+      // Cold-start races (tray'd Electron quitting slowly against a fresh
+      // launch) occasionally eat the first window: one bounded retry.
       launch({ configHome });
-      await waitDom(`!!document.querySelector('.shell')`, 'session resumed into room UI');
+      try {
+        await waitDom(`!!document.querySelector('.shell')`, 'session resumed into room UI', 20000);
+      } catch {
+        await killShell();
+        launch({ configHome });
+        await waitDom(`!!document.querySelector('.shell')`, 'session resumed into room UI (retry)', 30000);
+      }
       check(isSfuPage((await cdpTargets()).find((t) => t.type === 'page')!), 'relaunch resumes the session (no login form)');
       await killShell();
+    }
+
+    // Paste-join (federation-client_20260928): a fresh profile fed a join
+    // URL in the connect screen — the shell routes it (probe + save) and
+    // loads the web app with ?join=; the login form prefills the invite.
+    if (JOIN_TOKEN) {
+      const joinHome = fs.mkdtempSync(path.join(os.tmpdir(), 'qord-native-join-'));
+      try {
+        launch({ configHome: joinHome });
+        const connect = await waitTarget(isConnectPage, 'paste-join connect page');
+        // The target commits before the DOM parses; wait for the form.
+        await waitDom(`!!document.getElementById('server')`, 'connect form ready');
+        const joinWs = await CdpWs.connect(connect.webSocketDebuggerUrl);
+        await joinWs.evaluate(
+          `document.getElementById('server').value = ${JSON.stringify(`${SFU_ROOT}join/${JOIN_TOKEN}`)};
+           document.getElementById('go').click(); 'clicked'`,
+        );
+        joinWs.close();
+        await waitDom(
+          `(function () {
+             var el = document.querySelector('input[placeholder^="tok_"]');
+             return !!el && el.value.indexOf(${JSON.stringify(JOIN_TOKEN)}) >= 0;
+           })()`,
+          'invite prefilled from the join handoff',
+        );
+        check(true, 'paste-join lands on the login with the invite prefilled');
+        await evalOnPage(
+          (await cdpTargets()).find((t) => t.type === 'page')!,
+          `(function () {
+             function setVal(sel, v) {
+               var el = document.querySelector(sel);
+               el.value = v;
+               el.dispatchEvent(new Event('input', { bubbles: true }));
+             }
+             setVal('input[placeholder="alice"]', 'paster');
+             var btns = document.querySelectorAll('button.primary');
+             btns[btns.length - 1].click();
+             return 'submitted';
+           })()`,
+        );
+        await waitDom(`!!document.querySelector('.shell')`, 'paste-join claim lands in the room UI');
+        check(true, 'paste-join claim joins the room');
+        await killShell();
+      } finally {
+        fs.rmSync(joinHome, { recursive: true, force: true });
+      }
     }
 
     // C: relaunch with the saved server → no connect page.
