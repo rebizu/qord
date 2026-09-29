@@ -105,6 +105,50 @@ public class IdentityLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task SameNameSessionAuthStillAnnouncesTheAccount()
+    {
+        // The common claimed flow: JOIN under the display name, then AUTH
+        // ses_. The JOIN broadcast is anonymous by construction (AUTH always
+        // follows JOIN), so the room learns the account id from the AUTH
+        // announce — suppressing it on name equality starves every roster of
+        // the id, and the room-roles/moderation UIs of their targets.
+        var wsUrl = await WsUrlAsync();
+        var observerInvite = _host.MintToken("general");
+
+        var observer = await ConnectAsync(wsUrl);
+        await SendLineAsync(observer, "JOIN general name=watcher");
+        Assert.Equal("OK", await ReadLineAsync(observer));
+        await SendLineAsync(observer, $"AUTH {observerInvite}");
+        Assert.Equal("OK", await ReadLineAsync(observer));
+        await ConsumeBackfillAsync(observer);
+
+        // Carol claims on the login socket (CLAIM attaches the identity to
+        // THAT session), then the chat socket is a FRESH connection — JOIN
+        // name=carol + AUTH ses_, exactly the client's claimAndJoin shape.
+        var carolInvite = _host.MintToken("general");
+        var claimSocket = await ConnectAsync(wsUrl);
+        await SendLineAsync(claimSocket, $"CLAIM invite={carolInvite} name=carol room=general");
+        var claimed = await ReadLineAsync(claimSocket);
+        Assert.Matches("^CLAIMED user=[0-9]+ name=carol discrim=[0-9]{4} role=member session=ses_.+$", claimed);
+        var carolId = System.Text.RegularExpressions.Regex.Match(claimed, "^CLAIMED user=([0-9]+)").Groups[1].Value;
+        var session = System.Text.RegularExpressions.Regex.Match(claimed, "session=(ses_.+)$").Groups[1].Value;
+
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, "JOIN general name=carol");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.Equal("JOINED name=carol", await ReadLineAsync(observer)); // anonymous at join
+
+        await SendLineAsync(ws, $"AUTH {session}");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        Assert.StartsWith($"IDENT user={carolId} name=carol", await ReadLineAsync(ws));
+        await ConsumeBackfillAsync(ws);
+
+        // The announce: the name-keyed phantom leaves, the account joins.
+        Assert.Equal("LEFT name=carol", await ReadLineAsync(observer));
+        Assert.Matches($"^JOINED name=carol user={carolId} discrim=[0-9]{{4}}$", await ReadLineAsync(observer));
+    }
+
+    [Fact]
     public async Task ClaimWithTakenDiscriminatorErrsWithoutBurningTheInvite()
     {
         var wsUrl = await WsUrlAsync();

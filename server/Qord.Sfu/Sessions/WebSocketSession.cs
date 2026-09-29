@@ -987,10 +987,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             // Remember the identity even when membership is missing: the
             // client's follow-up invite AUTH must attach the account, not
             // silently degrade to anonymous.
+            var previousUser = User;
             var previousName = Name;
             User = user;
             Name = user.Name;
-            AnnounceIdentityCorrection(user, previousName);
+            AnnounceIdentityCorrection(user, previousUser, previousName);
 
             // Ban seam (moderation-core_20260929): a banned account is
             // refused with a distinct reason, membership notwithstanding.
@@ -1024,10 +1025,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Error("invalid token"), ct);
                 return false;
             }
+            var botPreviousUser = User;
             var botPreviousName = Name;
             User = bot;
             Name = bot.Name;
-            AnnounceIdentityCorrection(bot, botPreviousName);
+            AnnounceIdentityCorrection(bot, botPreviousUser, botPreviousName);
 
             if (IsBanned(RoomName!, bot.Id))
             {
@@ -1079,11 +1081,21 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     /// phantom entry in other members' lists that the real LEFT would never
     /// match. Re-announce: the placeholder leaves, the account joins —
     /// additive reuse of JOINED/LEFT, grammar unchanged, bot=1 riding for
-    /// bot accounts so clients can tag them.</summary>
-    private void AnnounceIdentityCorrection(QordUser user, string previousName)
+    /// bot accounts so clients can tag them.
+    ///
+    /// The guard keys on the ATTACHED IDENTITY (announce when none was set
+    /// or the account changed), never on the display name: the common
+    /// claimed flow joins under its own name and the join broadcast is
+    /// anonymous by construction (AUTH always follows JOIN on a fresh
+    /// socket), so a name-equality guard starves every roster of the id —
+    /// the room-roles and moderation UIs key their targets by it.
+    /// Re-announces are idempotent client-side (members upsert by user id).
+    /// </summary>
+    private void AnnounceIdentityCorrection(QordUser user, QordUser? previousUser, string previousName)
     {
-        if (string.Equals(previousName, user.Name, StringComparison.Ordinal)
-            || RoomName is null || !_rooms.TryGetRoom(RoomName, out var room) || room is null)
+        if (previousUser is not null && previousUser.Id == user.Id)
+            return;
+        if (RoomName is null || !_rooms.TryGetRoom(RoomName, out var room) || room is null)
             return;
         var leftLine = SfuLines.Left(previousName);
         var joinedLine = SfuLines.Joined(user.Name, user.Id, user.Discriminator,
