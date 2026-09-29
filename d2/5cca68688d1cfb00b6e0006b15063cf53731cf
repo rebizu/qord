@@ -1,0 +1,39 @@
+Phase 2 Verification & Checkpoint — gate battery + moderation vs container
+
+Container battery (deploy image rebuilt at HEAD, fresh ./data per heavy
+gate, QORD_WS=ws://localhost:8080/ws): sessions_live, m4_record
+(record → serve → decode → scrub → clip), mixed_record, mixed_browser
+(real headless Chrome, combined publish → record → decode → clip),
+editor_handles, m4_crash (SIGKILL → restart → RecoverOrphans healed the
+orphaned recording), vod_live (60-chunk stream + live watch) — all green.
+Restart persistence: after `docker compose restart`, GET /recordings/1 →
+200 (422871 bytes), Range GET → 206/1024, foreign token → 403.
+
+Moderation round trip vs the image: 25-check WS probe — ROLE_SET grant
+(ROLE direct reply), MUTE (live UNPUBLISHED teardown + publish/subscribe
+refusal) / UNMUTE recovery, KICK (KICKED by=mod#… + socket close +
+membership refusal), BAN ("banned from this room" at the AUTH seam) /
+BANLIST + BANROW / UNBAN resume-flow recovery, MSGDEL (tombstone relay +
+FTS honesty). Bot envelope gate green (39 envelopes, bot identity).
+Search probe green (SEARCHED/SEARCH_ROW round trip, hyphenated-bareword
+FTS5 fallback, room isolation). Perms probe green (open → gated →
+promoted round trip). Federation probes green (/.well-known/qord.json,
+/join/<token> page, wildcard CORS preflight Allow-Origin: * on
+token-bearing paths).
+
+Defects exposed and fixed (own commits, red/green in each body):
+- 9749a09 fix(web): legacy `qord.session` reads after the federation
+  scoping — voice publishes anonymous (mixed_browser caught it live),
+  editor probes broken. activeSessionToken() accessor + scoped reads in
+  five surfaces; editor.js rebuilt.
+- ce6f746 fix(sfu): same-name identity announce suppression — claimed
+  members never announced user= to the room, so rosters keyed n:<name>
+  and the roles/moderation UIs had no targets (battery exposed via the
+  perms probe; class of bug present since the users-invites announce).
+  Guard now keys on identity attach/change; OIDC placeholder and bot
+  flows unchanged; 269/269.
+
+Local hygiene: stale gitignored gate bundles (perms_live/search_live/
+vod_live .cjs) rebuilt from current sources — perms_live's embedded
+parser predated the empty-k=v grammar fix and crashed on tombstone
+history replay.
