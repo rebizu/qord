@@ -1,0 +1,9 @@
+Task: Golden fixture extension + room-moderation loopbacks (moderation-core_20260929 phase 2)
+
+Fixture: 10 client-verb + 7 server-line + 7 event entries executed both
+sides. Loopbacks (7 facts, all red before enforcement): kick
+membership/relay/close/re-entry, anonymous-by-name kick, ban across all
+three entry seams incl. the mint-then-claim catch and pre-burn refusal,
+lazy timed expiry, mute publish-teardown + subscribe gate + unmute
+restore, BANLIST/UNBAN semantics, moderator gating matrix + refusal ERRs.
+Files: control-transcript.json, RoomModerationLoopbackTests.cs.
