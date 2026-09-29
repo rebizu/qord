@@ -6,3 +6,4 @@ export * from './oidc';
 export * from './recordings';
 export * from './clips';
 export * from './watch';
+export * from './federation';

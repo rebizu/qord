@@ -25,8 +25,10 @@ export interface SfuConnectionOptions {
 
 export class SfuConnection {
   private socket: WebSocket | null = null;
+  private options: SfuConnectionOptions;
   private pendingLines: ServerEvent[] = [];
   private lineWaiters: Array<{ resolve: (ev: ServerEvent) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
+  private relocating = false;
 
   /** Direct replies only — handshake waits never match room broadcasts. */
   static readonly REPLY_KINDS = new Set(['ok', 'err', 'ident', 'claimed']);
@@ -35,7 +37,9 @@ export class SfuConnection {
   readonly media: SfuEvent<ArrayBuffer> = new SfuEvent();
   readonly status: SfuEvent<'connecting' | 'joined' | 'error' | 'closed'> = new SfuEvent();
 
-  constructor(private readonly options: SfuConnectionOptions) {}
+  constructor(options: SfuConnectionOptions) {
+    this.options = options;
+  }
 
   async connect(): Promise<void> {
     this.status.emit('connecting');
@@ -124,6 +128,12 @@ export class SfuConnection {
 
   private onLine(ev: ServerEvent): void {
     this.events.emit(ev);
+    // Reserved clustering seam (federation-client_20260928): the server
+    // hands this room to another node — relocate the socket there.
+    if (ev.kind === 'home') {
+      void this.relocate(ev.node);
+      return;
+    }
     // A broadcast relayed mid-handshake (a live publisher's PUBLISHED while
     // the joiner's AUTH is in flight) must never satisfy waitForLine — the
     // handshake matches direct replies only (release-cut battery, 2026-09-25).
@@ -137,6 +147,36 @@ export class SfuConnection {
     // Queue only exists for the handshake; bound it so long-lived sessions
     // without waitForLine callers can't accumulate memory line by line.
     if (this.pendingLines.length < 16) this.pendingLines.push(ev);
+  }
+
+  /** Reserved clustering seam (federation-client_20260928): a HOME line
+   * relocates the live socket to another node — close, derive the node's
+   * ws url, re-run the same JOIN + AUTH handshake with the same identity.
+   * A malformed node url or a refused handshake is swallowed into an
+   * 'error' status; the client never relocates on garbage. */
+  private async relocate(node: string): Promise<void> {
+    if (node.length === 0 || this.relocating) return;
+    this.relocating = true;
+    try {
+      let url: string;
+      try {
+        url = nodeWsUrl(node);
+      } catch {
+        return;
+      }
+      const socket = this.socket;
+      if (socket !== null) {
+        socket.onclose = null;
+        socket.close();
+        this.socket = null;
+      }
+      this.options = { ...this.options, url };
+      await this.connect();
+    } catch {
+      this.status.emit('error');
+    } finally {
+      this.relocating = false;
+    }
   }
 
   /** Resolves on the next server line (internal handshake helper). */
@@ -160,6 +200,17 @@ export class SfuConnection {
 
 function describe(ev: ServerEvent): string {
   return ev.kind === 'err' ? ev.reason : ev.kind;
+}
+
+/** Derives the ws endpoint for a node url from a HOME line: http(s) maps to
+ * ws(s), and /ws is appended unless the path already ends with it. */
+function nodeWsUrl(node: string): string {
+  const url = new URL(node);
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  else if (url.protocol === 'http:') url.protocol = 'ws:';
+  const path = url.pathname.replace(/\/+$/, '');
+  if (!path.endsWith('/ws')) url.pathname = `${path}/ws`;
+  return url.toString();
 }
 
 /** Minimal add/remove/emit helper (no DOM dependency; browser + node safe). */

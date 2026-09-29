@@ -253,6 +253,7 @@ export type ServerEvent =
   | { kind: 'roomRole'; room: string; user: number; role: string }
   | { kind: 'roomRoles'; count: number }
   | { kind: 'roomRoleRow'; user: number; name: string; role: string }
+  | { kind: 'home'; room: string; node: string }
   | { kind: 'unknown'; line: string };
 
 export function parseServerLine(line: string): ServerEvent {
@@ -516,6 +517,14 @@ export function parseServerLine(line: string): ServerEvent {
         user: Number(parsed.args['user'] ?? '0'),
         name: decodeArg(parsed.args['name'] ?? ''),
         role: parsed.args['role'] ?? 'member',
+      };
+    case 'HOME':
+      // Reserved clustering seam (federation-client_20260928): no server
+      // emits it yet; the client treats it as "relocate the WS".
+      return {
+        kind: 'home',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        node: parsed.args['node'] ?? '',
       };
     default:
       return { kind: 'unknown', line };
