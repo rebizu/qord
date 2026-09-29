@@ -6,7 +6,7 @@ paths repo-relative. Verification track: the "tests" are the existing gate
 harness; defects land as their own conventional commits with red/green
 evidence.
 
-## Phase 1: Image rebuild + container smoke
+## Phase 1: Image rebuild + container smoke [checkpoint: 0bc2b91]
 
 - [x] Task: Clean-context `docker compose build` at HEAD, fresh `./data`,
       boot check (tokens once, healthcheck green), static parity (`/`,
