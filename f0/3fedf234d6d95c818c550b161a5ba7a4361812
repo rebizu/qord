@@ -1,0 +1,12 @@
+Task: Write failing node tests — federation core + relocation (federation-client_20260928 phase 2)
+
+federation.test.ts (new, 30 checks): join-link grammar (https origin
+extraction incl. port, qord://, bare inv_/tok_, whitespace trim, wrong-path/
+empty/non-http refusals), manifest parse+fetch tolerance, ServerList store
+semantics (uniqueness, session scoping, preserve-on-upsert, active origin,
+reload round-trip, corrupt-JSON tolerance), legacy-session migration
+(no-op/lossless/idempotent/stale-wins), HOME parse. connection.test.ts: HOME
+relocation over scripted sockets (derived node urls, old socket closed,
+JOIN+AUTH replay, event delivery, joined status). Files: federation.test.ts,
+connection.test.ts, package.json test chain. Red confirmed: relocation
+FAILed before the seam existed; federation suite failed compilation.
