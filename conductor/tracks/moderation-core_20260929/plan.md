@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Ordered after
 `federation-client_20260928` (no code dependency).
 
-## Phase 1: Foundation — moderator role, ROLE_SET, mod_actions store (C#)
+## Phase 1: Foundation — moderator role, ROLE_SET, mod_actions store (C#) [checkpoint: 77935c2]
 
 - [x] Task: Write failing xUnit tests — `moderator` role accepted on
   accounts; moderation-gate decision logic (owner/admin/moderator pass
