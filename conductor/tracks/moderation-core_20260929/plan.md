@@ -47,15 +47,15 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 4: Client — mod actions, tombstones, settings, ROLE_SET panel
 
-- [ ] Task: Write failing node tests — framework-free grammar in
+- [x] Task: Write failing node tests — framework-free grammar in
   @qord/protocol (builders/parsers for KICK/BAN/UNBAN/MUTE/UNMUTE/MSGDEL/
   BANLIST/ROLE_SET, KICKED/MSGDEL/BANS/BAN_ROW/ROLE lines); moderation
   decision helper (canModerate with account+room role folding, self-target
-  rules); tombstone message state
-- [ ] Task: Implement member-list context actions (kick/ban/mute) for
+  rules); tombstone message state [3f54f5b]
+- [x] Task: Implement member-list context actions (kick/ban/mute) for
   moderator+, self-delete on own messages, deleted-message placeholder,
   slowmode field in channel settings, BANLIST panel, ROLE_SET in an
-  owner-facing panel
+  owner-facing panel [3f54f5b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Gates + docs + close
