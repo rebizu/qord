@@ -41,7 +41,7 @@ golden fixture + BOTH sides in ONE commit.
   @qord/protocol): aggregate-map reducer applying REACTED / UNREACTED /
   REACTIONS lines keyed by wire msg id, own-reaction marker by user id,
   history-ordering safe
-- [ ] Task: Chat.svelte — hover quick palette (👍 ❤️ 😂 😮 😢 🎉) with
+- [x] Task: Chat.svelte — hover quick palette (👍 ❤️ 😂 😮 😢 🎉) with
   toggle react/unreact, count chips with reactor-name tooltips, own
   highlight, tombstones render neither palette nor chips
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
