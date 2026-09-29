@@ -1,0 +1,7 @@
+Task: Write failing xUnit tests — moderator role, gate matrix, ROLE_SET, mod_actions store (moderation-core_20260929 phase 1)
+
+Three files: ModerationGateTests (decision matrix incl. bot exclusion and
+admin-only refusal), ModActionStoreTests (lazy expiry, kinds, listing,
+remove, sweep; FK-realistic user seeding), ModerationLoopbackTests (ROLE_SET
+wire grammar + refusal matrix over real sockets). Red confirmed by compile
+failure on the missing surface. Files: 3 test files [e2bc779].
