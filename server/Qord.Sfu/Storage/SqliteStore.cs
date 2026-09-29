@@ -258,44 +258,60 @@ public sealed class QordDb : IDbConnectionFactory
         END;
         """;
 
-    private const string MessagesSenderUidMigration =
-        "ALTER TABLE messages ADD COLUMN sender_uid INTEGER";
-
-    private const string RecordingsSessionIdMigration =
-        "ALTER TABLE recordings ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0";
-
-    private const string MessagesDeletedMigration =
-        "ALTER TABLE messages ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0";
-
-    private const string RoomSettingsSlowmodeMigration =
-        "ALTER TABLE room_settings ADD COLUMN slowmode_s INTEGER NOT NULL DEFAULT 0";
-
     private readonly string _connectionString;
 
     public QordDb(string path)
     {
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
         using var connection = OpenConnection();
-        connection.Execute(Schema);
-        TryMigrate(connection, MessagesSenderUidMigration);
-        TryMigrate(connection, RecordingsSessionIdMigration);
-        TryMigrate(connection, MessagesDeletedMigration);
-        TryMigrate(connection, RoomSettingsSlowmodeMigration);
+        Migrate(connection);
     }
 
-    /// <summary>Idempotent column additions: duplicate column means the
-    /// migration already ran. Each migration guards itself — one failing
-    /// must not skip the rest.</summary>
-    private static void TryMigrate(SqliteConnection connection, string sql)
+    private sealed record Migration(int Version, string Sql, Func<SqliteConnection, bool>? Skip = null);
+
+    /// <summary>The idempotent schema blob runs on EVERY open (unchanged
+    /// pre-runner behavior the drop-recovery tests pin): IF NOT EXISTS
+    /// heals missing objects, the legacy-token fold and the FTS 'rebuild'
+    /// backfill are themselves idempotent. On top of it, ordered additive
+    /// migrations are tracked by PRAGMA user_version
+    /// (storage-providers_20260929 Phase 2 — the exception-swallowing
+    /// TryMigrate is gone; a genuinely failing migration throws). The
+    /// ALTERs are the pre-runner era's: databases migrated back then carry
+    /// the columns but no marker, so each carries a column-presence skip
+    /// and the runner just advances the version. Server providers keep the
+    /// same shape with a schema_migrations table in place of the pragma
+    /// (their base schema, unlike SQLite's, is created once — there is no
+    /// IF-NOT-EXISTS blob to reconcile).</summary>
+    private static readonly Migration[] Migrations =
+    [
+        new(2, "ALTER TABLE messages ADD COLUMN sender_uid INTEGER",
+            c => ColumnExists(c, "messages", "sender_uid")),
+        new(3, "ALTER TABLE recordings ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "recordings", "session_id")),
+        new(4, "ALTER TABLE messages ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "messages", "deleted")),
+        new(5, "ALTER TABLE room_settings ADD COLUMN slowmode_s INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "room_settings", "slowmode_s")),
+    ];
+
+    private static void Migrate(SqliteConnection connection)
     {
-        try
+        connection.Execute(Schema);
+        var current = connection.ExecuteScalar<long>("PRAGMA user_version");
+        foreach (var migration in Migrations.Where(m => m.Version > current))
         {
-            connection.Execute(sql);
-        }
-        catch (SqliteException)
-        {
+            if (migration.Skip?.Invoke(connection) != true)
+                connection.Execute(migration.Sql);
+            // PRAGMA takes no bound parameters; the version is a
+            // compile-time constant of this assembly, never user input.
+            connection.Execute($"PRAGMA user_version = {migration.Version}");
         }
     }
+
+    private static bool ColumnExists(SqliteConnection connection, string table, string column)
+        => connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM pragma_table_info(@table) WHERE name = @column",
+            new { table, column }) > 0;
 
     /// <summary>Opens a fresh (pooled) connection; dispose when done.</summary>
     public SqliteConnection OpenConnection()
