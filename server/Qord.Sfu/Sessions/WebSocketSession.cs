@@ -256,6 +256,26 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
 
+            case SfuVerbs.RoleSet:
+            {
+                // Moderation-core_20260929: the ONE role-grant mechanism.
+                // Params first (missing-arg ERR before any permission
+                // check, /bots convention), then the owner-only gate.
+                var roleUserId = long.Parse(RequireArg(control, "user"));
+                var newRole = RequireArg(control, "role");
+                if (User is not { Role: UserRoles.Owner })
+                    throw new ControlLineFormatException("ROLE_SET is owner only");
+                if (!UserRoles.IsGrantable(newRole))
+                    throw new ControlLineFormatException("ROLE_SET grants admin|moderator|member only");
+                if (roleUserId == User.Id)
+                    throw new ControlLineFormatException("you cannot change your own role");
+                var roleTarget = _identity.Users.Find(roleUserId)
+                    ?? throw new ControlLineFormatException("no such user");
+                _identity.Users.SetRole(roleTarget.Id, newRole);
+                await SendLineAsync(SfuLines.Role(roleTarget.Id, newRole), ct);
+                break;
+            }
+
             case SfuVerbs.BotMint:
                 // Bots (bot-api_20260924): admin-gated mint; the token rides
                 // the BOT reply exactly once and never again.

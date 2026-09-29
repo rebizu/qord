@@ -7,16 +7,29 @@ namespace Qord.Sfu.Storage;
 
 /// <summary>Role names on the user row. Admin power is invite management only
 /// (users-invites_20260922 spec §5); the owner is the bootstrap account. `bot`
-/// marks an admin-minted machine account (bot-api_20260924) — never an admin.</summary>
+/// marks an admin-minted machine account (bot-api_20260924) — never an admin.
+/// `moderator` (moderation-core_20260929) is the account-level moderation
+/// role between member and admin: it admits the moderation verbs (KICK/BAN/
+/// MUTE/MSGDEL/BANLIST) but never the admin-only set.</summary>
 public static class UserRoles
 {
     public const string Owner = "owner";
     public const string Admin = "admin";
+    public const string Moderator = "moderator";
     public const string Member = "member";
     public const string Bot = "bot";
 
     /// <summary>True when <paramref name="role"/> may run admin verbs.</summary>
     public static bool IsAdmin(string role) => role is Owner or Admin;
+
+    /// <summary>True when <paramref name="role"/> may run moderation verbs
+    /// (owner/admin fold up; the dedicated moderator role; bots never).</summary>
+    public static bool IsModerationAdmin(string role) => role is Owner or Admin or Moderator;
+
+    /// <summary>Roles ROLE_SET may grant (moderation-core_20260929): the
+    /// bootstrap owner is never a grant target (ownership is the bootstrap
+    /// account) and bots are minted, not promoted.</summary>
+    public static bool IsGrantable(string role) => role is Admin or Moderator or Member;
 }
 
 /// <summary>Token minting and at-rest hashing shared by the identity stores.
@@ -133,6 +146,17 @@ public sealed class SqliteUserStore
         using var connection = _db.OpenConnection();
         return connection.QuerySingleOrDefault<QordUser>(
             $"{SelectUser} WHERE email = @email", new { email });
+    }
+
+    /// <summary>Replaces an account's role (moderation-core_20260929
+    /// ROLE_SET): the only role-grant mechanism in the codebase. Callers
+    /// own the permission + self-change checks; unknown ids throw.</summary>
+    public void SetRole(long userId, string role)
+    {
+        using var connection = _db.OpenConnection();
+        if (connection.Execute("UPDATE users SET role = @role WHERE id = @userId",
+                new { role, userId }) == 0)
+            throw new InvalidOperationException("no such user");
     }
 }
 
@@ -349,17 +373,19 @@ public sealed class IdentityStores
     public SqliteBootstrapStore Bootstrap { get; }
     public SqliteIdentityStore Identities { get; }
     public SqliteBotStore Bots { get; }
+    public SqliteModStore Mods { get; }
 
     public IdentityStores(string dbPath)
         : this(new SqliteUserStore(dbPath), new SqliteSessionStore(dbPath),
               new SqliteInviteStore(dbPath), new SqliteBootstrapStore(dbPath),
-              new SqliteIdentityStore(dbPath), new SqliteBotStore(dbPath))
+              new SqliteIdentityStore(dbPath), new SqliteBotStore(dbPath),
+              new SqliteModStore(dbPath))
     {
     }
 
     public IdentityStores(SqliteUserStore users, SqliteSessionStore sessions,
         SqliteInviteStore invites, SqliteBootstrapStore bootstrap,
-        SqliteIdentityStore identities, SqliteBotStore bots)
+        SqliteIdentityStore identities, SqliteBotStore bots, SqliteModStore mods)
     {
         Users = users;
         Sessions = sessions;
@@ -367,5 +393,6 @@ public sealed class IdentityStores
         Bootstrap = bootstrap;
         Identities = identities;
         Bots = bots;
+        Mods = mods;
     }
 }

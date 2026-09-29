@@ -35,6 +35,7 @@ public static class SfuVerbs
     public const string Search = "SEARCH";
     public const string Settings = "SETTINGS";
     public const string SettingsSet = "SETTINGS_SET";
+    public const string RoleSet = "ROLE_SET";
     public const string RoomRole = "ROOM_ROLE";
     public const string RoomRoles = "ROOM_ROLES";
     public const string Msg = "MSG";
@@ -52,6 +53,10 @@ public static class SfuVerbs
     public const string IdentReply = "IDENT";
     public const string InvitesReply = "INVITES";
     public const string InviteReply = "INVITE";
+
+    // Moderation lines (moderation-core_20260929). ROLE is the direct reply
+    // to ROLE_SET (CLAIMED/INVITE precedent — dedicated reply verbs skip OK).
+    public const string RoleReply = "ROLE";
 
     // Bot lines (bot-api_20260924). BOT (mint reply) vs BOT_ROW (listing
     // entry) are different verbs so a stateless parser can tell them apart —
@@ -161,6 +166,8 @@ public static class SfuLines
     public static string InviteRevoke(string token) => $"INVITE_REVOKE token={token}";
 
     public static string SessionRevoke(string token) => $"SESSION_REVOKE token={token}";
+    public static string RoleSet(long userId, string role) => $"ROLE_SET user={userId} role={role}";
+    public static string Role(long userId, string role) => $"ROLE user={userId} role={role}";
 
     public static string BotMint(string name, string room)
         => $"BOT_MINT name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}";

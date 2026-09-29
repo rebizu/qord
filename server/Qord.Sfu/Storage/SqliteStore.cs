@@ -200,6 +200,24 @@ public sealed class QordDb
             role      TEXT NOT NULL,
             PRIMARY KEY (room, user_id)
         );
+
+        -- Moderation actions (moderation-core_20260929): room-scoped bans
+        -- and voice mutes on ACCOUNTS (anonymous members can't be actioned
+        -- — documented limit; entry control for them stays invites).
+        -- expires_ms NULL = permanent. Enforcement reads are lazy (expiry
+        -- checked at lookup); the hourly sweep is tidy-up only.
+        CREATE TABLE IF NOT EXISTS mod_actions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            room       TEXT    NOT NULL,
+            user_id    INTEGER NOT NULL REFERENCES users(id),
+            kind       TEXT    NOT NULL,
+            expires_ms INTEGER,
+            reason     TEXT,
+            created_by TEXT,
+            created_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mod_actions_target
+            ON mod_actions(room, user_id, kind);
         """;
 
     private const string MessagesSenderUidMigration =
