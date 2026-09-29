@@ -7,7 +7,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 1: Provider-neutral seam (SQLite-only, zero behavior change)
 
-- [ ] Task: Write failing tests — neutral conflict semantics: a UNIQUE
+- [~] Task: Write failing tests — neutral conflict semantics: a UNIQUE
   violation crossing into session/manager code surfaces as
   `StorageConflictException` (CLAIM name race → `ERR "conflict, try again"`
   with the socket alive; ClipManager share-id collision deletes the orphan
