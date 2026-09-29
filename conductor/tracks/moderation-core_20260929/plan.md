@@ -66,8 +66,8 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 - [x] Task: Docs — PROTOCOL.md (all new verbs/lines), README moderation
   section (roles + ROLE_SET, timed actions, documented anonymous limit and
   no-scan stance) [7ee7080]
-- [ ] Task: Gate verification — criteria 1–5 from spec.md; hand off
+- [x] Task: Gate verification — criteria 1–5 from spec.md; hand off
   owner-run visual pass (context menus, tombstones, slowmode field, BANLIST
-  panel)
+  panel) [7ee7080]
 - [ ] Task: Phase Verification & Checkpoint — moderation-core gate, stop for
   review
