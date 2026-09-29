@@ -28,7 +28,7 @@
     "recordStop": "RECORD_STOP sid=3",
     "searchLimit": "SEARCH room=general q=hello limit=10",
     "settings": "SETTINGS room=general",
-    "settingsSet": "SETTINGS_SET room=general post=moderator voice=member",
+    "settingsSet": "SETTINGS_SET room=general post=moderator voice=member slowmode_s=5",
     "roomRole": "ROOM_ROLE room=general user=2 role=moderator",
     "roomRoles": "ROOM_ROLES room=general",
     "search": "SEARCH room=general q=hello%20world",
@@ -58,7 +58,7 @@
     "joinedIdentity": "JOINED name=bob user=2 discrim=5678",
     "joinedBot": "JOINED name=musicbot user=3 discrim=1234 bot=1",
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
-    "msgUser": "MSG from=alice ts=1789999999000 text=hello%20world user=1",
+    "msgUser": "MSG from=alice ts=1789999999000 text=hello%20world user=1 id=41",
     "members": "MEMBERS names=alice,bob",
     "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen",
     "presence": "PRESENCE name=alice muted=true deafened=false",
@@ -84,7 +84,7 @@
     "clipDeleted": "CLIP clip=4 rec=1 state=deleted",
     "searched": "SEARCHED count=1",
     "searchRow": "SEARCH_ROW msg=5 room=general from=alice ts=1690000000000 text=hello%20world",
-    "settingsReply": "SETTINGS room=general post_min=moderator voice_min=member you=admin",
+    "settingsReply": "SETTINGS room=general post_min=moderator voice_min=member you=admin slowmode_s=5",
     "roomRoleBcast": "ROOM_ROLE room=general user=2 role=moderator",
     "roomRolesCount": "ROOM_ROLES count=1",
     "roomRoleRow": "ROOM_ROLE_ROW user=2 name=alice role=moderator",
@@ -141,7 +141,8 @@
       "from": "alice",
       "tsMs": 1789999999000,
       "text": "hello world",
-      "user": 1
+      "user": 1,
+      "id": 41
     },
     "members": {
       "kind": "members",
@@ -339,7 +340,8 @@
       "room": "general",
       "postMin": "moderator",
       "voiceMin": "member",
-      "you": "admin"
+      "you": "admin",
+      "slowModeS": 5
     },
     "roomRoleBcast": {
       "kind": "roomRole",

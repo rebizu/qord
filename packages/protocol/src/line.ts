@@ -201,8 +201,12 @@ export const Verbs = {
     return `SETTINGS room=${encodeURIComponent(room)}`;
   },
   /** Change a room's thresholds (effective room admin gated). */
-  settingsSet(room: string, post: string, voice: string): string {
-    return `SETTINGS_SET room=${encodeURIComponent(room)} post=${post} voice=${voice}`;
+  /** slowmode_s is additive + optional (moderation-core_20260929):
+   * absent = keep the stored value, so old clients never reset it. */
+  settingsSet(room: string, post: string, voice: string, slowmodeS?: number): string {
+    let line = `SETTINGS_SET room=${encodeURIComponent(room)} post=${post} voice=${voice}`;
+    if (slowmodeS !== undefined) line += ` slowmode_s=${slowmodeS}`;
+    return line;
   },
   /** Grant a per-room role (effective room admin gated); role
    * 'member' clears the grant. */
@@ -250,7 +254,7 @@ export type ServerEvent =
   | { kind: 'err'; reason: string }
   | { kind: 'joined'; name: string; user?: number; discrim?: string; bot?: boolean }
   | { kind: 'left'; name: string; user?: number; discrim?: string }
-  | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number }
+  | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean }
   | { kind: 'members'; names: string[] }
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
@@ -282,7 +286,7 @@ export type ServerEvent =
   | { kind: 'clip'; clip: number; rec: number; state: 'minted' | 'deleted' }
   | { kind: 'searched'; count: number }
   | { kind: 'searchRow'; msg: number; room: string; from: string; tsMs: number; text: string }
-  | { kind: 'settings'; room: string; postMin: string; voiceMin: string; you: string }
+  | { kind: 'settings'; room: string; postMin: string; voiceMin: string; you: string; slowModeS: number }
   | { kind: 'roomRole'; room: string; user: number; role: string }
   | { kind: 'roomRoles'; count: number }
   | { kind: 'roomRoleRow'; user: number; name: string; role: string }
@@ -318,7 +322,10 @@ export function parseServerLine(line: string): ServerEvent {
       const text = decodeArg(parsed.args['text'] ?? '');
       const userRaw = parsed.args['user'];
       const user = userRaw !== undefined ? Number(userRaw) : undefined;
-      return { kind: 'msg', from, tsMs, text, user };
+      const idRaw = parsed.args['id'];
+      const id = idRaw !== undefined ? Number(idRaw) : undefined;
+      const deleted = parsed.args['deleted'] === '1' || undefined;
+      return { kind: 'msg', from, tsMs, text, user, id, deleted };
     }
     case 'CLAIMED':
     case 'IDENT': {
@@ -539,6 +546,7 @@ export function parseServerLine(line: string): ServerEvent {
         postMin: parsed.args['post_min'] ?? 'member',
         voiceMin: parsed.args['voice_min'] ?? 'member',
         you: parsed.args['you'] ?? 'member',
+        slowModeS: Number(parsed.args['slowmode_s'] ?? '0'),
       };
     case 'ROOM_ROLE':
       return {

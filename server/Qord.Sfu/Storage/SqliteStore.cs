@@ -37,6 +37,16 @@ public sealed class QordDb
         CREATE TRIGGER IF NOT EXISTS messages_fts_insert AFTER INSERT ON messages BEGIN
             INSERT INTO messages_fts(rowid, text) VALUES (new.id, new.text);
         END;
+        -- FTS integrity (moderation-core_20260929): tombstones clear the
+        -- text via UPDATE, whole-row removals may happen too — the
+        -- external-content index must never serve text that is gone.
+        CREATE TRIGGER IF NOT EXISTS messages_fts_delete AFTER DELETE ON messages BEGIN
+            INSERT INTO messages_fts(messages_fts, rowid, text) VALUES('delete', old.id, old.text);
+        END;
+        CREATE TRIGGER IF NOT EXISTS messages_fts_update AFTER UPDATE OF text ON messages BEGIN
+            INSERT INTO messages_fts(messages_fts, rowid, text) VALUES('delete', old.id, old.text);
+            INSERT INTO messages_fts(rowid, text) VALUES (new.id, new.text);
+        END;
         INSERT INTO messages_fts(messages_fts) VALUES('rebuild');
 
         CREATE TABLE IF NOT EXISTS tokens (
@@ -190,9 +200,10 @@ public sealed class QordDb
         -- are open — rooms behave exactly as before until an admin gates
         -- them. Account owner/admin always map to room admin.
         CREATE TABLE IF NOT EXISTS room_settings (
-            room      TEXT PRIMARY KEY,
-            post_min  TEXT NOT NULL DEFAULT 'member',
-            voice_min TEXT NOT NULL DEFAULT 'member'
+            room       TEXT PRIMARY KEY,
+            post_min   TEXT NOT NULL DEFAULT 'member',
+            voice_min  TEXT NOT NULL DEFAULT 'member',
+            slowmode_s INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS room_roles (
             room      TEXT NOT NULL,
@@ -226,6 +237,12 @@ public sealed class QordDb
     private const string RecordingsSessionIdMigration =
         "ALTER TABLE recordings ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0";
 
+    private const string MessagesDeletedMigration =
+        "ALTER TABLE messages ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0";
+
+    private const string RoomSettingsSlowmodeMigration =
+        "ALTER TABLE room_settings ADD COLUMN slowmode_s INTEGER NOT NULL DEFAULT 0";
+
     private readonly string _connectionString;
 
     public QordDb(string path)
@@ -235,6 +252,8 @@ public sealed class QordDb
         connection.Execute(Schema);
         TryMigrate(connection, MessagesSenderUidMigration);
         TryMigrate(connection, RecordingsSessionIdMigration);
+        TryMigrate(connection, MessagesDeletedMigration);
+        TryMigrate(connection, RoomSettingsSlowmodeMigration);
     }
 
     /// <summary>Idempotent column additions: duplicate column means the
@@ -273,15 +292,44 @@ public sealed class SqliteChatStore : IChatStore
 
     public SqliteChatStore(QordDb db) => _db = db;
 
-    public async Task AppendAsync(string room, string sender, string text, long tsMs)
+    public async Task<long> AppendAsync(string room, string sender, string text, long tsMs)
         => await AppendAsync(room, sender, null, text, tsMs);
 
-    public async Task AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
+    public async Task<long> AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
+    {
+        using var connection = _db.OpenConnection();
+        return await connection.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO messages (room, sender, sender_uid, text, ts_ms) VALUES (@room, @sender, @senderUid, @text, @tsMs);
+            SELECT last_insert_rowid()
+            """,
+            new { room, sender, senderUid, text, tsMs });
+    }
+
+    /// <summary>One message row with its room (MSGDEL authorization reads
+    /// it — moderation-core_20260929).</summary>
+    public StoredMessage? FindMessage(long id)
+    {
+        using var connection = _db.OpenConnection();
+        var row = connection.QuerySingleOrDefault(
+            "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, room AS Room FROM messages WHERE id = @id",
+            new { id });
+        if (row is null)
+            return null;
+        return new StoredMessage(
+            new ChatMessage((string)row.Sender, (string)row.Text, (long)row.TsMs,
+                row.SenderUid is long uid ? uid : 0, id, (long)(row.Deleted ?? 0) != 0),
+            (string)row.Room);
+    }
+
+    /// <summary>Tombstones a message: text cleared, deleted set — the FTS
+    /// triggers retire the text from the index (moderation-core_20260929).</summary>
+    public async Task TombstoneAsync(long id)
     {
         using var connection = _db.OpenConnection();
         await connection.ExecuteAsync(
-            "INSERT INTO messages (room, sender, sender_uid, text, ts_ms) VALUES (@room, @sender, @senderUid, @text, @tsMs)",
-            new { room, sender, senderUid, text, tsMs });
+            "UPDATE messages SET text = '', deleted = 1 WHERE id = @id",
+            new { id });
     }
 
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
@@ -295,8 +343,8 @@ public sealed class SqliteChatStore : IChatStore
         // anonymous rows) maps to the 0 sentinel.
         var rows = await connection.QueryAsync(
             """
-            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid
-            FROM (SELECT id, sender, sender_uid, text, ts_ms
+            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
                   FROM messages WHERE room = @room
                   ORDER BY id DESC LIMIT @limit)
             ORDER BY id
@@ -306,7 +354,9 @@ public sealed class SqliteChatStore : IChatStore
             (string)r.Sender,
             (string)r.Text,
             (long)r.TsMs,
-            r.SenderUid is long uid ? uid : 0)).ToList();
+            r.SenderUid is long uid ? uid : 0,
+            (long)r.Id,
+            (long)(r.Deleted ?? 0) != 0)).ToList();
     }
 
     /// <summary>Full-text search within one room (message-search_20260923):

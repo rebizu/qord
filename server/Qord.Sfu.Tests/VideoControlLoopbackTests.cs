@@ -223,7 +223,7 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         // The session (and bob's) must still be alive and chatting.
         await alice.SendLineAsync("MSG text=still%20here");
         Assert.StartsWith("MSG from=alice", await alice.ReadLineAsync());
-        Assert.EndsWith("text=still%20here", await bob.ReadLineAsync());
+        Assert.Contains("text=still%20here", await bob.ReadLineAsync());
     }
 
     [Fact]
@@ -319,7 +319,7 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         // Both sessions must still be alive and chatting.
         await alice.SendLineAsync("MSG text=still%20here");
         Assert.StartsWith("MSG from=alice", await alice.ReadLineAsync());
-        Assert.EndsWith("text=still%20here", await bob.ReadLineAsync());
+        Assert.Contains("text=still%20here", await bob.ReadLineAsync());
     }
 
     [Fact]

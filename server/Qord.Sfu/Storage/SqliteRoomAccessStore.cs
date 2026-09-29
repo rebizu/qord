@@ -31,7 +31,7 @@ public static class RoomAccess
 
 /// <summary>A room's action thresholds — each action requires an effective
 /// role at or above the minimum. Defaults are open.</summary>
-public sealed record RoomSettings(string PostMin, string VoiceMin);
+public sealed record RoomSettings(string PostMin, string VoiceMin, long SlowmodeSeconds = 0);
 
 /// <summary>One granted per-room role, with the account name for listings.</summary>
 public sealed record RoomRoleRow(long UserId, string Name, string Discrim, string Role);
@@ -51,22 +51,26 @@ public sealed class SqliteRoomAccessStore
     {
         using var connection = _db.OpenConnection();
         var row = connection.QuerySingleOrDefault<RoomSettings>(
-            "SELECT post_min AS PostMin, voice_min AS VoiceMin FROM room_settings WHERE room = @room",
+            "SELECT post_min AS PostMin, voice_min AS VoiceMin, slowmode_s AS SlowmodeSeconds FROM room_settings WHERE room = @room",
             new { room });
         return row ?? new RoomSettings(RoomAccess.Member, RoomAccess.Member);
     }
 
-    public void SetSettings(string room, string postMin, string voiceMin)
+    public void SetSettings(string room, string postMin, string voiceMin, long? slowmodeSeconds = null)
     {
         RoomAccess.Validate(postMin);
         RoomAccess.Validate(voiceMin);
         using var connection = _db.OpenConnection();
+        // slowmode_s is additive (moderation-core_20260929): absent from the
+        // verb = keep the stored value, so old clients never reset it.
+        var current = Settings(room);
+        var slowmode = slowmodeSeconds ?? current.SlowmodeSeconds;
         connection.Execute(
             """
-            INSERT INTO room_settings (room, post_min, voice_min) VALUES (@room, @postMin, @voiceMin)
-            ON CONFLICT(room) DO UPDATE SET post_min = @postMin, voice_min = @voiceMin
+            INSERT INTO room_settings (room, post_min, voice_min, slowmode_s) VALUES (@room, @postMin, @voiceMin, @slowmode)
+            ON CONFLICT(room) DO UPDATE SET post_min = @postMin, voice_min = @voiceMin, slowmode_s = @slowmode
             """,
-            new { room, postMin, voiceMin });
+            new { room, postMin, voiceMin, slowmode });
     }
 
     /// <summary>The user's granted per-room role; 'member' when none.</summary>

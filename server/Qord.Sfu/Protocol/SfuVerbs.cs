@@ -36,13 +36,13 @@ public static class SfuVerbs
     public const string Settings = "SETTINGS";
     public const string SettingsSet = "SETTINGS_SET";
     public const string RoleSet = "ROLE_SET";
+    public const string MsgDel = "MSGDEL";
+    public const string BanList = "BANLIST";
     public const string Kick = "KICK";
     public const string Ban = "BAN";
     public const string Unban = "UNBAN";
     public const string Mute = "MUTE";
     public const string Unmute = "UNMUTE";
-    public const string MsgDel = "MSGDEL";
-    public const string BanList = "BANLIST";
     public const string RoomRole = "ROOM_ROLE";
     public const string RoomRoles = "ROOM_ROLES";
     public const string Msg = "MSG";
@@ -379,8 +379,9 @@ public static class SfuLines
     /// SETTINGS line serves double duty: reply to a read AND the change
     /// broadcast (identical shape — clients treat it as current state).
     /// (Golden-tested mirror of the TS 'settings' event.)</summary>
-    public static string SettingsReply(string escapedRoom, string postMin, string voiceMin, string you)
-        => $"SETTINGS room={escapedRoom} post_min={postMin} voice_min={voiceMin} you={you}";
+    public static string SettingsReply(string escapedRoom, string postMin, string voiceMin, string you,
+        long slowmodeSeconds = 0)
+        => $"SETTINGS room={escapedRoom} post_min={postMin} voice_min={voiceMin} you={you} slowmode_s={slowmodeSeconds}";
 
     /// <summary>Per-room role grant broadcast. (Golden-tested mirror of the
     /// TS 'roomRole' event.)</summary>
@@ -423,9 +424,12 @@ public static class SfuLines
 
     public static string Pong(ulong micros) => $"PONG t={micros}";
 
-    public static string Chat(string from, long tsMs, string text, long? userId = null)
+    public static string Chat(string from, long tsMs, string text, long? userId = null,
+        long? id = null, bool deleted = false)
         => $"MSG from={Uri.EscapeDataString(from)} ts={tsMs} text={Uri.EscapeDataString(text)}"
-           + (userId is null ? "" : $" user={userId}");
+           + (userId is null ? "" : $" user={userId}")
+           + (id is null ? "" : $" id={id}")
+           + (deleted ? " deleted=1" : "");
 
     public static string MediaName(SfuMedia media) => media switch
     {

@@ -131,7 +131,7 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("joinedBot").GetString(),
             SfuLines.Joined("musicbot", 3, "1234", bot: true));
         Assert.Equal(serverLines.GetProperty("msgUser").GetString(),
-            SfuLines.Chat("alice", 1789999999000, "hello world", 1));
+            SfuLines.Chat("alice", 1789999999000, "hello world", 1, id: 41));
 
         // Recording server lines (m4-vod-selfhost_20260922).
         Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),
@@ -324,7 +324,7 @@ public class GoldenTranscriptTests
 
         // Channel permissions (channel-permissions_20260923) — pinned in the
         // same fixture the TS golden test executes, per the dual-contract rule.
-        Assert.Equal(SfuLines.SettingsReply("general", "moderator", "member", "admin"),
+        Assert.Equal(SfuLines.SettingsReply("general", "moderator", "member", "admin", 5),
             serverLines.GetProperty("settingsReply").GetString());
         var settingsReply = ControlLine.Parse(serverLines.GetProperty("settingsReply").GetString()!);
         Assert.Equal("SETTINGS", settingsReply.Verb);

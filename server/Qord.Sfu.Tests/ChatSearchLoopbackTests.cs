@@ -94,8 +94,8 @@ public class ChatSearchLoopbackTests : IAsyncDisposable
         Assert.Contains(" from=alice", first);
         Assert.Contains(" ts=", first);
         // Best-first: the triple match outranks the single one.
-        Assert.EndsWith(" text=hello%20hello%20hello", first);
-        Assert.EndsWith(" text=hello%20world", second);
+        Assert.Contains(" text=hello%20hello%20hello", first);
+        Assert.Contains(" text=hello%20world", second);
     }
 
     [Fact]

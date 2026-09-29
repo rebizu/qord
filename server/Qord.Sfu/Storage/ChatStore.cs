@@ -2,20 +2,33 @@ namespace Qord.Sfu.Storage;
 
 /// <summary>One chat message as stored and replayed. Timestamps are Unix ms;
 /// SenderUid is the claiming account's id, 0 for anonymous (M0-style)
-/// senders.</summary>
-public sealed record ChatMessage(string Sender, string Text, long TsMs, long SenderUid = 0)
+/// senders. Deleted marks a moderation tombstone: text cleared, the row
+/// kept so history renders a placeholder (moderation-core_20260929).</summary>
+public sealed record ChatMessage(string Sender, string Text, long TsMs, long SenderUid = 0, long Id = 0, bool Deleted = false)
 {
     /// <summary>The account id attributed on the wire; null when anonymous.</summary>
     public long? AttributedUser => SenderUid == 0 ? null : SenderUid;
 }
 
+/// <summary>A message row plus the room it lives in (MSGDEL cross-room
+/// guard, moderation-core_20260929).</summary>
+public sealed record StoredMessage(ChatMessage Message, string Room);
+
 /// <summary>Chat persistence (MVP: "text chat persisted", handoff §5 M0).</summary>
 public interface IChatStore
 {
-    Task AppendAsync(string room, string sender, string text, long tsMs);
+    Task<long> AppendAsync(string room, string sender, string text, long tsMs);
 
-    /// <summary>Appends a message attributed to an account (users-invites_20260922).</summary>
-    Task AppendAsync(string room, string sender, long? senderUid, string text, long tsMs);
+    /// <summary>Appends a message attributed to an account (users-invites_20260922);
+    /// returns the stored row id (the MSGDEL handle, moderation-core_20260929).</summary>
+    Task<long> AppendAsync(string room, string sender, long? senderUid, string text, long tsMs);
+
+    /// <summary>One message row with its room (MSGDEL authorization reads it).</summary>
+    StoredMessage? FindMessage(long id);
+
+    /// <summary>Tombstones a message: text cleared, deleted set — the FTS
+    /// triggers retire the text from the index (moderation-core_20260929).</summary>
+    Task TombstoneAsync(long id);
 
     /// <summary>Returns up to <paramref name="limit"/> newest messages for the
     /// room, ordered oldest → newest (ready for replay).</summary>
@@ -33,16 +46,50 @@ public sealed class InMemoryChatStore : IChatStore
     private readonly object _gate = new();
     private readonly Dictionary<string, List<ChatMessage>> _rooms = new(StringComparer.Ordinal);
 
-    public Task AppendAsync(string room, string sender, string text, long tsMs)
+    private long _nextId;
+
+    public Task<long> AppendAsync(string room, string sender, string text, long tsMs)
         => AppendAsync(room, sender, null, text, tsMs);
 
-    public Task AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
+    public Task<long> AppendAsync(string room, string sender, long? senderUid, string text, long tsMs)
     {
         lock (_gate)
         {
             if (!_rooms.TryGetValue(room, out var list))
                 _rooms[room] = list = new List<ChatMessage>();
-            list.Add(new ChatMessage(sender, text, tsMs, senderUid ?? 0));
+            var id = ++_nextId;
+            list.Add(new ChatMessage(sender, text, tsMs, senderUid ?? 0, id));
+            return Task.FromResult(id);
+        }
+    }
+
+    public StoredMessage? FindMessage(long id)
+    {
+        lock (_gate)
+        {
+            foreach (var (room, list) in _rooms)
+            {
+                var found = list.FirstOrDefault(m => m.Id == id);
+                if (found is not null)
+                    return new StoredMessage(found, room);
+            }
+            return null;
+        }
+    }
+
+    public Task TombstoneAsync(long id)
+    {
+        lock (_gate)
+        {
+            foreach (var list in _rooms.Values)
+            {
+                var index = list.FindIndex(m => m.Id == id);
+                if (index >= 0)
+                {
+                    list[index] = list[index] with { Text = "", Deleted = true };
+                    break;
+                }
+            }
         }
         return Task.CompletedTask;
     }

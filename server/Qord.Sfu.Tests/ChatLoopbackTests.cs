@@ -81,7 +81,7 @@ public class ChatLoopbackTests : IAsyncDisposable
         var bob = await JoinAuthAsync(wsUrl, "bob");
         var history = await ReadLineAsync(bob);
         Assert.StartsWith("MSG from=alice ts=", history);
-        Assert.EndsWith(" text=hello%20world", history); // text stays escaped on the wire
+        Assert.Contains(" text=hello%20world", history); // text stays escaped; id= rides additively (MSGDEL handle)
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class ChatLoopbackTests : IAsyncDisposable
         var bobSees = await ReadLineAsync(bob);
 
         Assert.StartsWith("MSG from=alice ts=", aliceSees);
-        Assert.EndsWith(" text=ping", bobSees);
+        Assert.Contains(" text=ping", bobSees);
     }
 
     [Fact]

@@ -806,7 +806,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var you = (User is null || _roomAccess is null)
                     ? RoomAccess.Member
                     : _roomAccess.EffectiveRole(stRoom, User.Id);
-                await SendLineAsync(SfuLines.SettingsReply(stRoom, settings.PostMin, settings.VoiceMin, you), ct);
+                await SendLineAsync(SfuLines.SettingsReply(stRoom, settings.PostMin, settings.VoiceMin, you,
+                    settings.SlowmodeSeconds), ct);
                 break;
 
             case SfuVerbs.SettingsSet:
@@ -814,15 +815,21 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var setRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
                 var postMin = RequireArg(control, "post");
                 var voiceMin = RequireArg(control, "voice");
+                // slowmode_s is additive + optional (moderation-core_
+                // 20260929): absent = keep the stored value.
+                var setSlowmode = control.Args.TryGetValue("slowmode_s", out var rawSlowmode)
+                    ? long.Parse(rawSlowmode)
+                    : (long?)null;
                 if (setRoom != RoomName)
                     throw new ControlLineFormatException("not in this room");
                 RequireRoomAdmin(setRoom);
-                _roomAccess!.SetSettings(setRoom, postMin, voiceMin);
+                _roomAccess!.SetSettings(setRoom, postMin, voiceMin, setSlowmode);
                 // OK precedes the broadcast deterministically (the relay is
                 // fire-and-forget; OK-first gives the acting session a
                 // stable first read). Per-recipient copies: each member's
                 // line carries THEIR effective role, so clients decide from
                 // `you` whether they may edit.
+                var storedSlowmode = _roomAccess.Settings(setRoom).SlowmodeSeconds;
                 await SendLineAsync(SfuLines.Ok(), ct);
                 foreach (var member in Room().Members.ToList())
                 {
@@ -830,7 +837,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     var memberYou = ws.User is null
                         ? RoomAccess.Member
                         : _roomAccess.EffectiveRole(setRoom, ws.User.Id);
-                    _ = SafeSendLineAsync(ws, SfuLines.SettingsReply(setRoom, postMin, voiceMin, memberYou));
+                    _ = SafeSendLineAsync(ws, SfuLines.SettingsReply(setRoom, postMin, voiceMin, memberYou,
+                        storedSlowmode));
                 }
                 break;
 
@@ -864,13 +872,41 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 RequireNotBot();
                 RequireAllowed(post: true);
+                RequireSlowmode();
                 if (!control.Args.TryGetValue("text", out var text) || text.Length == 0)
                     throw new ControlLineFormatException("MSG requires text=<escaped>");
                 var plain = Uri.UnescapeDataString(text);
                 var tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                await _chat.AppendAsync(RoomName!, Name, User?.Id, plain, tsMs);
-                await ChatRelay.RelayAsync(_rooms, RoomName!, Name, User?.Id, plain, tsMs);
+                var messageId = await _chat.AppendAsync(RoomName!, Name, User?.Id, plain, tsMs);
+                _lastMessageMs = tsMs;
+                await ChatRelay.RelayAsync(_rooms, RoomName!, Name, User?.Id, plain, tsMs, messageId);
                 break;
+
+            case SfuVerbs.MsgDel:
+            {
+                // Moderation-core_20260929: author or moderator; params
+                // first. Tombstone + room relay; double-delete is an ERR.
+                var delId = long.Parse(RequireArg(control, "msg"));
+                RequireAuthenticated();
+                var stored = _chat.FindMessage(delId)
+                    ?? throw new ControlLineFormatException("no such message");
+                if (stored.Room != RoomName)
+                    throw new ControlLineFormatException("no such message");
+                var row = stored.Message;
+                var effective = User is null
+                    ? RoomAccess.Member
+                    : _roomAccess!.EffectiveRole(RoomName!, User.Id);
+                var isModerator = User is not null && ModerationGate.CanModerate(User.Role, effective);
+                var isAuthor = User is { } sender && sender.Id != 0 && row.SenderUid == sender.Id;
+                if (!isAuthor && !isModerator)
+                    throw new ControlLineFormatException("author or moderator required");
+                if (row.Deleted)
+                    throw new ControlLineFormatException("already deleted");
+                await _chat.TombstoneAsync(delId);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.MsgDelLine(delId));
+                break;
+            }
 
             case SfuVerbs.Token:
                 RequireAuthenticated();
@@ -1215,6 +1251,20 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _identity.Mods.ActiveLookup(room, userId, ModActionKind.Ban,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not null;
 
+    /// <summary>Per-session inter-message clock (moderation-core_20260929
+    /// slowmode): the room's slowmode_s gate; 0/off leaves MSG untouched.
+    /// ERR, never an abort.</summary>
+    private long _lastMessageMs;
+
+    private void RequireSlowmode()
+    {
+        var slowmode = _roomAccess?.Settings(RoomName!).SlowmodeSeconds ?? 0;
+        if (slowmode <= 0) return;
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (_lastMessageMs != 0 && nowMs - _lastMessageMs < slowmode * 1000L)
+            throw new ControlLineFormatException($"slowmode: wait {slowmode}s between messages");
+    }
+
     /// <summary>Voice-mute enforcement (moderation-core_20260929): the same
     /// seam as the voice_min gate — audio PUBLISH and audio-sid SUBSCRIBE.
     /// Account-scoped, lazy expiry; anonymous sessions can't be muted.</summary>
@@ -1380,7 +1430,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
         foreach (var msg in history)
-            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser), ct);
+            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser, msg.Id, msg.Deleted), ct);
     }
 
     private Room Room()
