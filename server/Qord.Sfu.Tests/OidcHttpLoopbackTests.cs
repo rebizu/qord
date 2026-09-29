@@ -287,6 +287,53 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         await ConsumeBackfillAsync(ws);
     }
 
+    // --- OIDC popup mode (federation-client_20260928 phase 3) --------------
+
+    [Fact]
+    public async Task PopupLoginBindsOpenerAndReturnsPopupModeRedirect()
+    {
+        var baseUrl = await StartHostAsync(enabled: true);
+
+        // The foreign qord page opens the login with its own origin; the
+        // handshake binds it into the pending state so only the callback can
+        // echo it back.
+        var login = await _http.GetAsync(
+            $"{baseUrl}/auth/oidc/login?opener={Uri.EscapeDataString("https://app.example")}");
+        Assert.Equal(HttpStatusCode.Found, login.StatusCode);
+
+        _idp.PrepareLogin(Verified("108452187654", "rene@gmail.com", "rene"));
+        var consent = await _http.GetAsync(login.Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.Found, consent.StatusCode);
+        var callback = await _http.GetAsync(new Uri(new Uri(baseUrl), consent.Headers.Location!.ToString()));
+        Assert.Equal(HttpStatusCode.Found, callback.StatusCode);
+        var completeUrl = callback.Headers.Location!.ToString();
+
+        // Popup mode rides the fragment: the consent page reads popup + opener
+        // and never auto-stores — the session leaves only via an explicit
+        // postMessage to the exact opener origin.
+        Assert.StartsWith("/auth/oidc/complete.html#session=ses_", completeUrl);
+        Assert.Contains("popup=1", completeUrl);
+        Assert.Contains($"opener={Uri.EscapeDataString("https://app.example")}", completeUrl);
+    }
+
+    [Fact]
+    public async Task MalformedOpenerIsRefusedAndEmptyOpenerIsClassic()
+    {
+        var baseUrl = await StartHostAsync(enabled: true);
+
+        // Non-http(s) "origins" and origin+path are refused — the opener is
+        // a postMessage target, never free-form text.
+        var js = await _http.GetAsync($"{baseUrl}/auth/oidc/login?opener=javascript%3Aalert%281%29");
+        Assert.Equal(HttpStatusCode.BadRequest, js.StatusCode);
+        var pathed = await _http.GetAsync(
+            $"{baseUrl}/auth/oidc/login?opener={Uri.EscapeDataString("https://app.example/evil")}");
+        Assert.Equal(HttpStatusCode.BadRequest, pathed.StatusCode);
+
+        // No opener at all stays the classic same-origin flow.
+        var classic = await _http.GetAsync($"{baseUrl}/auth/oidc/login");
+        Assert.Equal(HttpStatusCode.Found, classic.StatusCode);
+    }
+
     // --- plumbing -----------------------------------------------------------
 
     private async Task<ClientWebSocket> ConnectAsync(string wsUrl)
