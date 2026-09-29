@@ -1,0 +1,6 @@
+Task: Docs — PROTOCOL.md verbs, README moderation section (moderation-core_20260929 phase 5)
+
+PROTOCOL.md: MSG slowmode + id/deleted fields (empty values legal). README:
+'Moderation' section (roles + ROLE_SET, timed actions, anonymous limit,
+no-scan stance). AGENTS.md: track notes. Files: docs/PROTOCOL.md,
+README.md, AGENTS.md [7ee7080].
