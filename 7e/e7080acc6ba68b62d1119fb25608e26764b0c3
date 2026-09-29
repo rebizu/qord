@@ -1,6 +1,24 @@
-Task: Docs — PROTOCOL.md verbs, README moderation section (moderation-core_20260929 phase 5)
+Phase 5 Verification & Checkpoint — Gates + docs + close
 
-PROTOCOL.md: MSG slowmode + id/deleted fields (empty values legal). README:
-'Moderation' section (roles + ROLE_SET, timed actions, anonymous limit,
-no-scan stance). AGENTS.md: track notes. Files: docs/PROTOCOL.md,
-README.md, AGENTS.md [7ee7080].
+Scope: 3f54f5b → 7ee7080. Spec gate criteria, all verified:
+1. Suites green: npm run selftest (SELF-TEST GREEN); pnpm -r build (0
+   errors); pnpm -r test — 26 suites GREEN/PASS, 0 failures (incl.
+   MODERATION HELPERS GREEN); dotnet test server/Qord.slnx 268/268.
+2. Loopback xUnit: all pinned (kick seams, ban entry paths incl.
+   mint-then-claim, lazy expiry, mute teardown, FTS tombstone round trip,
+   slowmode throttle, moderator matrix, member ERRs).
+3. Live gate: MODERATION GATE GREEN — 21 checks against a real SFU with
+   three clients (owner→moderator via ROLE_SET, target, bystander),
+   covering relays, re-entry refusals, unmute/unban recovery, and the
+   resume-flow same-account recovery.
+4. Docs: PROTOCOL.md (all verbs/lines + MSG id/deleted + slowmode gate),
+   README moderation section, AGENTS.md track notes.
+5. Owner-run visual pass handed off: member ⋯ menus, tombstones, slowmode
+   field, BANLIST panel.
+
+Companion hardening shipped with the gate: empty k=v values are legal wire
+data (tombstone replay) both parsers + golden pin; SfuHost polling file
+watchers + pool clearing (a suite run exhausted inotify/fd limits);
+CurrentRole() freshness so ROLE_SET takes effect on live sessions.
+
+User confirmation deferred: autonomous run. Reported 2026-09-29.
