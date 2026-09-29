@@ -9,3 +9,4 @@ export * from './watch';
 export * from './federation';
 export * from './popup';
 export * from './moderation';
+export * from './reactions';
