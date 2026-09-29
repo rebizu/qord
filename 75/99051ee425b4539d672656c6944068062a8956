@@ -1,0 +1,10 @@
+Task: Implement switcher UI, foreign-join dialog, OIDC popup mode, copy-link (federation-client_20260928 phase 3)
+
+Three scoped commits: dfd4728 (protocol popup modules), a33c65a (server
+popup mode — opener bound into pending state, strict-origin validation,
+popup fragment), 7599051 (web: boot migration + scoped runtime in
+servers.ts, App re-keyed on activeOrigin, Login origin-aware with ?join=
+routing, ForeignJoin dialog with parallel manifest/methods fetch + popup
+listener, ServerSwitcher, complete.html consent page, Invites copy-link).
+Green: pnpm -r build clean; protocol 8/8 suites (POPUP TESTS GREEN); dotnet
+237/237; selftest green.
