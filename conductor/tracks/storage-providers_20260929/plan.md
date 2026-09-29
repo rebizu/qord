@@ -32,17 +32,18 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   const Schema blob + TryMigrate [d4c3fb7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Postgres provider (Npgsql)
+## Phase 3: Postgres provider (Npgsql) [checkpoint: 44ed9a7]
 
-- [ ] Task: Write failing env-gated parity tests (`QORD_TEST_PG`) —
+- [x] Task: Write failing env-gated parity tests (`QORD_TEST_PG`) —
   store-level scenarios (claim race, invite TryConsume, bot mint, reactions
   cascade, recordings/clips/edits rows, search incl. tombstone honesty +
   hostile queries), conflict semantics (share-id remint, OIDC link race),
-  identity-preserved inserts
-- [ ] Task: Implement the Postgres schema + store family (identity
+  identity-preserved inserts [44ed9a7]
+- [x] Task: Implement the Postgres schema + store family (identity
   columns, `RETURNING id`, `ON CONFLICT`, tsvector generated column + GIN +
   `websearch_to_tsquery`/`ts_rank`), `QORD_DB_PROVIDER` config, startup
   printout; loopback xUnit suite green against PG via the provider flip
+  [44ed9a7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: MySQL provider (MySqlConnector)
