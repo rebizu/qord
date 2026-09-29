@@ -45,7 +45,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   green [d78eec0]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Client — mod actions, tombstones, settings, ROLE_SET panel
+## Phase 4: Client — mod actions, tombstones, settings, ROLE_SET panel [checkpoint: 3f54f5b]
 
 - [x] Task: Write failing node tests — framework-free grammar in
   @qord/protocol (builders/parsers for KICK/BAN/UNBAN/MUTE/UNMUTE/MSGDEL/
