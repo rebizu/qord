@@ -54,12 +54,12 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 5: Gates + docs + close
 
-- [ ] Task: Two-server live gate (extends `tools/gate`): two SFU instances,
+- [x] Task: Two-server live gate (extends `tools/gate`): two SFU instances,
   fresh DBs — claim on A, mint invite on B, parse join URL, claim on B with
   prefilled name, sessions origin-scoped; CORS Origin/preflight checks
-  in-gate
-- [ ] Task: Native CDP paste-join gate (existing driver pattern); migration
-  check (legacy `qord.session` moved losslessly)
+  in-gate [8c086e5]
+- [x] Task: Native CDP paste-join gate (existing driver pattern); migration
+  check (legacy `qord.session` moved losslessly) [c9adfe7]
 - [ ] Task: Docs — PROTOCOL.md (reserved `HOME`, manifest, `/join`, CORS
   posture); README "Linking two servers" walkthrough + wildcard-CORS
   operator note; protocol-handler per-OS doc (mac/win owner-run stretch)
