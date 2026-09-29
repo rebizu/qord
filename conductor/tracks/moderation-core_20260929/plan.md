@@ -33,7 +33,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   same commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Message deletion + FTS integrity + slowmode
+## Phase 3: Message deletion + FTS integrity + slowmode [checkpoint: d78eec0]
 
 - [x] Task: Write failing tests — MSGDEL author-or-moderator (others ERR),
   tombstone relay + history placeholder, **FTS search no longer returns the
