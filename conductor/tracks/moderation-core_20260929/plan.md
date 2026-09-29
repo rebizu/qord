@@ -63,9 +63,9 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 - [x] Task: Live gate (extends `tools/gate`): moderator + target + bystander
   node clients — kick/ban/mute/MSGDEL round trip against a running SFU,
   verifying relays, re-entry refusal, and unmute/unban recovery [0f840e6]
-- [ ] Task: Docs — PROTOCOL.md (all new verbs/lines), README moderation
+- [x] Task: Docs — PROTOCOL.md (all new verbs/lines), README moderation
   section (roles + ROLE_SET, timed actions, documented anonymous limit and
-  no-scan stance)
+  no-scan stance) [7ee7080]
 - [ ] Task: Gate verification — criteria 1–5 from spec.md; hand off
   owner-run visual pass (context menus, tombstones, slowmode field, BANLIST
   panel)
