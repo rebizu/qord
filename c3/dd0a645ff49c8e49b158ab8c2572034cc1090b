@@ -1,13 +1,22 @@
-Task: Implement shell server list + switcher parity, paste-join, qord:// handler (federation-client_20260928 phase 4)
+Phase 4 Verification & Checkpoint — Native shell: multi-server config, paste + qord:// join
 
-Commit c3dd0a6: serverConfig.ts (ShellServer/ShellConfig servers[],
-listServers, parseJoinTarget, routeJoinInput, joinUrlFromArgv), main.ts
-(requestSingleInstanceLock + second-instance routing, protocol client
-registration, handleJoinUrl → connect-screen prefill or ?join= handoff to
-the web app, connect IPC server-list bookkeeping + pending token), connect.html
-(join banner + quick-picks), electron-builder.yml (protocols). Design note:
-bare qord://join/token loads the saved server WITH ?join= so the web
-client's phase-3 foreign-join flow does the work — one join implementation,
-two entry surfaces. Green: native tsc build clean, native tests PASS,
-workspace battery green (pnpm -r build 0 errors, protocol suites green,
-dotnet 237/237).
+Scope: 7599051 → c3dd0a6. Automated battery (all green): pnpm --filter
+@qord/native test — PASS (server-list migration/validation, join grammar,
+routing, argv checks); pnpm --filter @qord/native build (tsc clean);
+pnpm -r build 0 errors; @qord/protocol suites green; dotnet 237/237.
+Coverage: serverConfig.ts additions directly tested (list migration,
+join grammar, routing); main.ts wiring is composition exercised by the
+phase-5 CDP paste-join gate — Electron second-instance events cannot fire
+under a node test harness.
+
+Manual verification (owner, built shell):
+1. qord-shell.json with servers[] -> connect screen lists quick-picks.
+2. Paste a join URL into the connect screen -> connects and lands in the
+   app with the invite prefilled (the ?join= handoff).
+3. After deb/AppImage install: xdg-open qord://join/<token> opens the
+   shell and routes the token (single instance forwards to the running
+   window).
+4. macOS/Windows protocol registration: owner-run stretch (dmg/nsis).
+
+User confirmation deferred: autonomous run; live CDP gate follows in
+phase 5. Reported 2026-09-29.
