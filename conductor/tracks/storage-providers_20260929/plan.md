@@ -72,9 +72,9 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   README pointer [5c9233b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 6: Parity battery + close
+## Phase 6: Parity battery + close [checkpoint: 9a0529c]
 
-- [ ] Task: Run the live gate battery (`tools/gate`) once against Postgres
+- [x] Task: Run the live gate battery (`tools/gate`) once against Postgres
   and once against MySQL; spec gate criteria 1–6 verified; AGENTS.md track
-  notes; stop for review
+  notes; stop for review [9a0529c]
 - [ ] Task: Phase Verification & Checkpoint — storage-providers gate
