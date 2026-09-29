@@ -46,7 +46,7 @@ evidence.
       the /join handoff)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Final battery + tag v0.7.0
+## Phase 4: Final battery + tag v0.7.0 [checkpoint: 28f8905]
 
 - [x] Task: Final clean-state battery: wipe `./data`, compose up fresh,
       battery re-run green; `npm run selftest`, `dotnet test
