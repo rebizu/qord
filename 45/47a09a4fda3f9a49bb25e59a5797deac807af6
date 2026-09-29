@@ -1,0 +1,14 @@
+Task: Implement the verbs, relays, and enforcement seams (moderation-core_20260929 phase 2)
+
+WebSocketSession: KICK/BAN/UNBAN/MUTE/UNMUTE/BANLIST dispatches
+(params-first, RequireModerationAdmin = ModerationGate over the effective
+room role), target resolution (id | room-name), KICKED-before-teardown
+ordering, RequireNotVoiceMuted at the voice_min seam, server-side
+UnpublishAllAudioAsync (recordings finalize first). Ban seams: AUTH
+ses/bot, invite-AUTH pre-burn with attached identity, CLAIM post-mint.
+SqliteUserStore.RemoveMembership, RoomRegistry.MembersSnapshot,
+Room.AudioSidSnapshot, CloseByModerationAsync = socket ABORT (CloseAsync's
+ack wait stalled and killed the moderator's connection — the loopback
+caught it). Golden fixture + PROTOCOL.md in the grammar commit (6da90a6).
+Green: dotnet 263/263, protocol 8/8 suites. Files: IdentityStores.cs,
+RoomRegistry.cs, Room.cs, WebSocketSession.cs, loopback tests [4547a09].
