@@ -95,4 +95,68 @@ async function main(): Promise<number> {
   return failures;
 }
 
-main().then((code) => process.exit(code === 0 ? 0 : 1));
+Promise.all([main(), relocationTests()]).then(([a, b]) =>
+  process.exit(a + b === 0 ? 0 : 1));
+
+async function relocationTests(): Promise<number> {
+  let failures = 0;
+  const check = (cond: boolean, label: string): void => {
+    if (cond) console.log(`  ok  ${label}`);
+    else {
+      failures++;
+      console.log(`FAIL  ${label}`);
+    }
+  };
+  const waitFor = async (cond: () => boolean, label: string): Promise<void> => {
+    const deadline = Date.now() + 2000;
+    while (!cond() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+    check(cond(), label);
+  };
+
+  console.log('HOME relocation (reserved seam):');
+  const socketA = new FakeSocket();
+  socketA.replies = [['OK'], ['OK']];
+  const socketB = new FakeSocket();
+  socketB.replies = [['OK'], ['OK']];
+  const socketC = new FakeSocket();
+  socketC.replies = [['OK'], ['OK']];
+  const queue = [socketA, socketB, socketC];
+  const urls: string[] = [];
+  const conn = new SfuConnection({
+    url: 'ws://hub.example/ws',
+    room: 'general',
+    name: 'rene',
+    token: 'inv_test',
+    socketFactory: (url) => {
+      urls.push(url);
+      return (queue.shift() ?? new FakeSocket()) as unknown as WebSocket;
+    },
+  });
+  const homeEvents: ServerEvent[] = [];
+  const statuses: string[] = [];
+  conn.events.add((ev) => {
+    if (ev.kind === 'home') homeEvents.push(ev);
+  });
+  conn.status.add((s) => statuses.push(s));
+  await conn.connect();
+  check(urls.length === 1, 'initial connect uses the configured url only');
+
+  // https node: ws url derives wss + /ws.
+  socketA.server('HOME room=general node=https://node1.example.com');
+  await waitFor(() => socketB.sent.length >= 2, 'relocation completes on the new socket');
+  check(urls[1] === 'wss://node1.example.com/ws', 'https node derives wss://…/ws');
+  check(socketA.readyState === 3, 'old socket closed on relocation');
+  check(socketB.sent.join('|') === 'JOIN general name=rene|AUTH inv_test',
+    'relocation re-runs JOIN + AUTH with the same identity');
+  check(homeEvents.length === 1 && homeEvents[0].kind === 'home' && homeEvents[0].node === 'https://node1.example.com',
+    'HOME event still delivered to app handlers');
+  check(statuses.filter((s) => s === 'joined').length === 2, 'status reaches joined again');
+
+  // A node url already in ws form with a path passes through untouched.
+  socketB.server('HOME room=vc node=ws://node2:9000/relay');
+  await waitFor(() => socketC.sent.length >= 2, 'second relocation completes');
+  check(urls[2] === 'ws://node2:9000/relay/ws', 'ws node keeps its scheme/path, /ws appended');
+
+  console.log(failures === 0 ? 'RELOCATION TESTS GREEN' : `${failures} FAILURES`);
+  return failures;
+}
