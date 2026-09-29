@@ -79,6 +79,15 @@ public static class SfuApp
 /// SQLite production stack; otherwise identity runs on a temp database.</summary>
 public sealed class SfuHost : IAsyncDisposable
 {
+    static SfuHost()
+    {
+        // A suite run starts dozens of these hosts and every WebApplication
+        // mounts a config reload watcher holding one inotify instance — the
+        // 256-instance limit trips mid-run (VideoControl, late alphabet).
+        // Polling watchers use no inotify; tests don't care about latency.
+        Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "true");
+    }
+
     private readonly ITokenStore _tokens;
     private readonly IChatStore _chat;
     private readonly string? _tempDbPath;
@@ -161,6 +170,10 @@ public sealed class SfuHost : IAsyncDisposable
             await _app.StopAsync();
             await _app.DisposeAsync();
         }
+        // Release this host's pooled SQLite connections before the temp-db
+        // delete: a long suite run accumulates dozens of hosts and the
+        // pooled fds trip the process file-descriptor limit.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (_tempDbPath is not null)
         {
             try

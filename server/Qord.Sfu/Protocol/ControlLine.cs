@@ -47,12 +47,14 @@ public sealed class ControlLine
                 continue;
             }
 
+            // An EMPTY VALUE is legal wire data — the moderation tombstone
+            // replay sends `text=` with the row's text cleared
+            // (moderation-core_20260929). Empty keys and duplicates stay
+            // malformed.
             var key = token[..eq];
             var value = token[(eq + 1)..];
             if (key.Length == 0)
                 throw new ControlLineFormatException($"empty k=v key in '{token}'");
-            if (value.Length == 0)
-                throw new ControlLineFormatException($"empty k=v value in '{token}'");
             if (!args.TryAdd(key, value))
                 throw new ControlLineFormatException($"duplicate key '{key}'");
         }

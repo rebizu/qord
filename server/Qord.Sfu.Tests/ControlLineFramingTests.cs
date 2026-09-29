@@ -99,10 +99,12 @@ public class ControlLineFramingTests
     }
 
     [Fact]
-    public void RejectsEmptyKeyValueValue()
+    public void EmptyValueParsesAsEmptyString()
     {
-        Assert.Throws<ControlLineFormatException>(() =>
-            ControlLine.Parse("REPORT loss="));
+        // moderation-core_20260929: the tombstone replay sends `text=` with
+        // the row's text cleared — an empty VALUE is legal wire data.
+        var parsed = ControlLine.Parse("REPORT loss=");
+        Assert.Equal("", parsed.Args["loss"]);
     }
 
     [Fact]

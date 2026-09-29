@@ -36,7 +36,8 @@ function main(): number {
   const bare = parseControlLine('BYE');
   check(bare.verb === 'BYE' && bare.positional.length === 0, 'bare verb is legal');
   check(throws(() => parseControlLine('')), 'empty line rejected');
-  check(throws(() => parseControlLine('REPORT loss=')), 'empty k=v value rejected');
+  const emptyValue = parseControlLine('REPORT loss=');
+  check(emptyValue.args['loss'] === '', 'empty k=v value is legal wire data (parses as empty string)');
   check(throws(() => parseControlLine('REPORT loss=1 loss=2')), 'duplicate k=v key rejected');
 
   // --- builders mirror the server's expected wire format

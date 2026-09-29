@@ -32,8 +32,10 @@ export function parseControlLine(text: string): ControlLine {
     }
     const key = token.slice(0, eq);
     const value = token.slice(eq + 1);
+    // An EMPTY VALUE is legal wire data — the moderation tombstone replay
+    // sends `text=` with the row's text cleared (moderation-core_20260929).
+    // Empty KEYS and duplicate keys stay malformed.
     if (key.length === 0) throw new ControlLineFormatError(`empty k=v key in '${token}'`);
-    if (value.length === 0) throw new ControlLineFormatError(`empty k=v value in '${token}'`);
     if (key in args) throw new ControlLineFormatError(`duplicate key '${key}'`);
     args[key] = value;
   }

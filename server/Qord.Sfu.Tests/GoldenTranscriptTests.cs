@@ -132,6 +132,10 @@ public class GoldenTranscriptTests
             SfuLines.Joined("musicbot", 3, "1234", bot: true));
         Assert.Equal(serverLines.GetProperty("msgUser").GetString(),
             SfuLines.Chat("alice", 1789999999000, "hello world", 1, id: 41));
+        // Tombstone replay: EMPTY text is legal wire data (the parsers
+        // allow empty k=v values for exactly this).
+        Assert.Equal(serverLines.GetProperty("msgTombstone").GetString(),
+            SfuLines.Chat("target", 1790000000000, "", 4, id: 9, deleted: true));
 
         // Recording server lines (m4-vod-selfhost_20260922).
         Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),

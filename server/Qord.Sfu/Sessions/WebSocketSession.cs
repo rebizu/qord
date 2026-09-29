@@ -896,7 +896,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var effective = User is null
                     ? RoomAccess.Member
                     : _roomAccess!.EffectiveRole(RoomName!, User.Id);
-                var isModerator = User is not null && ModerationGate.CanModerate(User.Role, effective);
+                var isModerator = User is not null && ModerationGate.CanModerate(CurrentRole(), effective);
                 var isAuthor = User is { } sender && sender.Id != 0 && row.SenderUid == sender.Id;
                 if (!isAuthor && !isModerator)
                     throw new ControlLineFormatException("author or moderator required");
@@ -1192,9 +1192,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
     private void RequireAdmin()
     {
-        if (User is null || !UserRoles.IsAdmin(User.Role))
+        if (User is null || !UserRoles.IsAdmin(CurrentRole()))
             throw new ControlLineFormatException("admin required");
     }
+
+    /// <summary>The account's CURRENT role, read from the store — ROLE_SET
+    /// must take effect on live sessions without a reconnect
+    /// (moderation-core_20260929); the session's User snapshot predates it.</summary>
+    private string CurrentRole() =>
+        User is null ? UserRoles.Member : _identity.Users.Find(User.Id)?.Role ?? UserRoles.Member;
 
     /// <summary>Moderation gate (moderation-core_20260929): account role
     /// folds up (owner/admin/moderator) or the per-room room_roles admin;
@@ -1207,7 +1213,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         var effective = _roomAccess is null
             ? RoomAccess.Member
             : _roomAccess.EffectiveRole(room, User.Id);
-        if (!ModerationGate.CanModerate(User.Role, effective))
+        if (!ModerationGate.CanModerate(CurrentRole(), effective))
             throw new ControlLineFormatException("moderation admin required");
     }
 
