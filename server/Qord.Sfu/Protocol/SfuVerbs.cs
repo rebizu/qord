@@ -37,6 +37,8 @@ public static class SfuVerbs
     public const string SettingsSet = "SETTINGS_SET";
     public const string RoleSet = "ROLE_SET";
     public const string MsgDel = "MSGDEL";
+    public const string React = "REACT";
+    public const string Unreact = "UNREACT";
     public const string BanList = "BANLIST";
     public const string Kick = "KICK";
     public const string Ban = "BAN";
@@ -70,6 +72,14 @@ public static class SfuVerbs
     public const string BansReply = "BANS";
     public const string BanRowReply = "BAN_ROW";
     public const string MsgDelReply = "MSGDEL";
+
+    // Reaction lines (reactions_20260929). REACTED/UNREACTED carry the
+    // post-apply aggregate so stateless clients converge; REACTIONS is the
+    // history-replay row (BAN_ROW/RECORDING_ROW precedent — own verb so a
+    // stateless parser can tell it from the live updates).
+    public const string ReactedReply = "REACTED";
+    public const string UnreactedReply = "UNREACTED";
+    public const string ReactionsReply = "REACTIONS";
 
     // Bot lines (bot-api_20260924). BOT (mint reply) vs BOT_ROW (listing
     // entry) are different verbs so a stateless parser can tell them apart —
@@ -217,6 +227,26 @@ public static class SfuLines
         return line;
     }
     public static string MsgDelLine(long messageId) => $"MSGDEL msg={messageId}";
+
+    public static string React(string room, long messageId, string emoji)
+        => $"REACT room={Uri.EscapeDataString(room)} msg={messageId} emoji={Uri.EscapeDataString(emoji)}";
+
+    public static string Unreact(string room, long messageId, string emoji)
+        => $"UNREACT room={Uri.EscapeDataString(room)} msg={messageId} emoji={Uri.EscapeDataString(emoji)}";
+
+    public static string Reacted(long messageId, long userId, string name, string emoji, int count)
+        => $"REACTED msg={messageId} user={userId} name={Uri.EscapeDataString(name)}"
+           + $" emoji={Uri.EscapeDataString(emoji)} count={count}";
+
+    public static string Unreacted(long messageId, long userId, string emoji, int count)
+        => $"UNREACTED msg={messageId} user={userId} emoji={Uri.EscapeDataString(emoji)} count={count}";
+
+    /// <summary>History-replay aggregate row: names escape individually and
+    /// join with RAW commas (MEMBERS precedent — a comma inside a name
+    /// escapes to %2C and survives the client's split).</summary>
+    public static string Reactions(long messageId, string emoji, int count, IReadOnlyCollection<string> names)
+        => $"REACTIONS msg={messageId} emoji={Uri.EscapeDataString(emoji)} count={count}"
+           + $" names={string.Join(",", names.Select(Uri.EscapeDataString))}";
 
     public static string BotMint(string name, string room)
         => $"BOT_MINT name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}";

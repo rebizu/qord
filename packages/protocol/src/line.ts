@@ -225,6 +225,12 @@ export const Verbs = {
   msg(text: string): string {
     return `MSG text=${encodeURIComponent(text)}`;
   },
+  react(room: string, msg: number, emoji: string): string {
+    return `REACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
+  },
+  unreact(room: string, msg: number, emoji: string): string {
+    return `UNREACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
+  },
   presence(muted: boolean, deafened: boolean): string {
     return `PRESENCE muted=${muted} deafened=${deafened}`;
   },
@@ -241,6 +247,11 @@ export const Verbs = {
     return 'PING';
   },
 } as const;
+
+/** The reactable quick palette (reactions_20260929) — must match the
+ * server's ReactionPalette byte for byte (❤️ includes its variation
+ * selector). */
+export const REACTION_PALETTE: readonly string[] = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
 /** Sharing kind of a publication; null = camera default (M3 screens). */
 export type PubKind = 'screen' | null;
@@ -297,6 +308,9 @@ export type ServerEvent =
   | { kind: 'bans'; count: number }
   | { kind: 'banRow'; user: string; reason: string | null; expiresMs: number | null; createdBy: string | null }
   | { kind: 'msgdel'; msg: number }
+  | { kind: 'reacted'; msg: number; user: number; name: string; emoji: string; count: number }
+  | { kind: 'unreacted'; msg: number; user: number; emoji: string; count: number }
+  | { kind: 'reactions'; msg: number; emoji: string; count: number; names: string[] }
   | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
 
@@ -589,6 +603,37 @@ export function parseServerLine(line: string): ServerEvent {
     }
     case 'MSGDEL':
       return { kind: 'msgdel', msg: Number(parsed.args['msg'] ?? '0') };
+    case 'REACTED':
+      return {
+        kind: 'reacted',
+        msg: Number(parsed.args['msg'] ?? '0'),
+        user: Number(parsed.args['user'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
+        emoji: decodeArg(parsed.args['emoji'] ?? ''),
+        count: Number(parsed.args['count'] ?? '0'),
+      };
+    case 'UNREACTED':
+      return {
+        kind: 'unreacted',
+        msg: Number(parsed.args['msg'] ?? '0'),
+        user: Number(parsed.args['user'] ?? '0'),
+        emoji: decodeArg(parsed.args['emoji'] ?? ''),
+        count: Number(parsed.args['count'] ?? '0'),
+      };
+    case 'REACTIONS': {
+      // Names escape individually and join with RAW commas (MEMBERS
+      // precedent) — split first, decode after, so a comma inside a name
+      // survives as itself.
+      const rawNames = parsed.args['names'] ?? '';
+      const names = rawNames.length === 0 ? [] : rawNames.split(',').map(decodeArg);
+      return {
+        kind: 'reactions',
+        msg: Number(parsed.args['msg'] ?? '0'),
+        emoji: decodeArg(parsed.args['emoji'] ?? ''),
+        count: Number(parsed.args['count'] ?? '0'),
+        names,
+      };
+    }
     case 'ROLE':
       return {
         kind: 'role',

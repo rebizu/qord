@@ -86,6 +86,23 @@ public class ReactionsLoopbackTests : IAsyncDisposable
 
     private const string ThumbUp = "%F0%9F%91%8D";
 
+    /// <summary>Reads the next line, tolerating the room-noise classes that
+    /// interleave with the lines these tests wait for: the identity-announce
+    /// roster dance (LEFT/JOINED on every session AUTH) and chat relays
+    /// (every member receives everyone's MSG). REACTED/UNREACTED are never
+    /// skipped — they are what the assertions wait for.</summary>
+    private static readonly string[] InterleaveNoise = { "JOINED name=", "LEFT name=", "MSG from=" };
+
+    private static async Task<string> ReadEventLineAsync(WebSocket ws, int timeoutMs = 5000)
+    {
+        while (true)
+        {
+            var line = await ReadLineAsync(ws, timeoutMs);
+            if (!InterleaveNoise.Any(line.StartsWith))
+                return line;
+        }
+    }
+
     /// <summary>Posts via MSG on `sender` and returns the wire message id
     /// from the sender's own relay (additive id=, moderation-core).</summary>
     private static async Task<long> PostAsync(WebSocket sender, string text)
@@ -115,7 +132,11 @@ public class ReactionsLoopbackTests : IAsyncDisposable
 
         await SendLineAsync(kimWs, $"REACT room=general msg={msgId} emoji={ThumbUp}");
         Assert.Equal("OK", await ReadLineAsync(kimWs));
-        var relay = await ReadLineAsync(owner);
+        // The broadcast includes the actor — her own copy lands on her
+        // socket right after the OK (RoomRelay excludes nobody).
+        var ownCopy = await ReadEventLineAsync(kimWs);
+        Assert.Matches($"^REACTED msg={msgId} user={kim.User.Id} name=kim emoji={ThumbUp} count=1$", ownCopy);
+        var relay = await ReadEventLineAsync(owner);
         Assert.Matches($"^REACTED msg={msgId} user={kim.User.Id} name=kim emoji={ThumbUp} count=1$", relay);
 
         // Idempotent re-react: OK, but no second broadcast — the count did
@@ -137,16 +158,19 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         var msgId = await PostAsync(kimWs, "count me");
         await SendLineAsync(kimWs, $"REACT room=general msg={msgId} emoji={ThumbUp}");
         Assert.Equal("OK", await ReadLineAsync(kimWs));
-        Assert.NotNull(await ReadLineAsync(owner)); // kim's REACTED
+        Assert.StartsWith("REACTED", await ReadEventLineAsync(kimWs)); // kim's own copy
+        Assert.StartsWith("REACTED", await ReadEventLineAsync(owner)); // kim's relay
 
         await SendLineAsync(owner, $"REACT room=general msg={msgId} emoji={ThumbUp}");
-        Assert.Equal("OK", await ReadLineAsync(owner));
-        var lifted = await ReadLineAsync(kimWs);
+        Assert.Equal("OK", await ReadEventLineAsync(owner));
+        Assert.StartsWith("REACTED", await ReadEventLineAsync(owner)); // owner's own copy
+        var lifted = await ReadEventLineAsync(kimWs);
         Assert.Matches($"^REACTED msg={msgId} user={rene.User.Id} name=rene emoji={ThumbUp} count=2$", lifted);
 
         await SendLineAsync(owner, $"UNREACT room=general msg={msgId} emoji={ThumbUp}");
-        Assert.Equal("OK", await ReadLineAsync(owner));
-        var lowered = await ReadLineAsync(kimWs);
+        Assert.Equal("OK", await ReadEventLineAsync(owner));
+        Assert.StartsWith("UNREACTED", await ReadEventLineAsync(owner)); // owner's own copy
+        var lowered = await ReadEventLineAsync(kimWs);
         Assert.Matches($"^UNREACTED msg={msgId} user={rene.User.Id} emoji={ThumbUp} count=1$", lowered);
 
         // Unreacting a pair that isn't there: OK, silent.
@@ -196,9 +220,12 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         await SendLineAsync(anon, "JOIN general name=anon1");
         Assert.Equal("OK", await ReadLineAsync(anon));
         await SendLineAsync(anon, $"AUTH {legacy}");
-        Assert.Equal("OK", await ReadLineAsync(anon)); // legacy bare OK
+        Assert.Equal("OK", await ReadLineAsync(anon)); // legacy bare OK, no IDENT
+        while (!(await ReadLineAsync(anon)).StartsWith("PUBS"))
+        {
+        }
         await SendLineAsync(anon, $"REACT room=general msg={msgId} emoji={ThumbUp}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(anon));
+        Assert.StartsWith("ERR reason=", await ReadEventLineAsync(anon));
 
         // Bot: voice-only enforcement (RequireNotBot), never an abort.
         var (_, botToken) = _host.Bots.Mint("reactbot", "general");
@@ -210,7 +237,7 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         {
         }
         await SendLineAsync(bot, $"REACT room=general msg={msgId} emoji={ThumbUp}");
-        var botErr = await ReadLineAsync(bot);
+        var botErr = await ReadEventLineAsync(bot);
         Assert.StartsWith("ERR reason=", botErr);
         Assert.Contains("voice", botErr);
 
@@ -221,13 +248,14 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         await SendLineAsync(bare, $"REACT room=general msg={msgId} emoji={ThumbUp}");
         Assert.StartsWith("ERR reason=", await ReadLineAsync(bare));
 
-        // Foreign room: the message exists but lives elsewhere.
+        // Foreign room: the message exists but lives elsewhere. Room noise
+        // (joins broadcast to everyone) interleaves — tolerant reads.
         await SendLineAsync(kimWs, $"REACT room=gaming msg={msgId} emoji={ThumbUp}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(kimWs));
+        Assert.StartsWith("ERR reason=", await ReadEventLineAsync(kimWs));
 
         // Unknown message.
         await SendLineAsync(kimWs, $"REACT room=general msg=99999 emoji={ThumbUp}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(kimWs));
+        Assert.StartsWith("ERR reason=", await ReadEventLineAsync(kimWs));
 
         // Deleted message: the author's MSGDEL clears the row (cascade) and
         // further reacts are refused.
@@ -237,7 +265,7 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         {
         }
         await SendLineAsync(kimWs, $"REACT room=general msg={msgId} emoji={ThumbUp}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(kimWs));
+        Assert.StartsWith("ERR reason=", await ReadEventLineAsync(kimWs));
 
         // Every refusal above answered ERR — all sockets still speak.
         await SendLineAsync(kimWs, "SETTINGS room=general");

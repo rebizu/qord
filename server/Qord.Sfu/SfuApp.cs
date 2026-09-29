@@ -28,6 +28,7 @@ public static class SfuApp
         ClipManager? clips = null,
         SqliteRoomAccessStore? roomAccess = null,
         SqliteEditStore? edits = null,
+        SqliteReactionStore? reactions = null,
         FederationOptions? federation = null,
         Action<WebApplication>? configure = null)
     {
@@ -65,7 +66,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -115,6 +116,7 @@ public sealed class SfuHost : IAsyncDisposable
 
         _tokens = tokens ?? new SqliteTokenStore(dbPath);
         _chat = chatStore ?? new SqliteChatStore(dbPath);
+        Reactions = new SqliteReactionStore(dbPath);
         Identity = new IdentityStores(dbPath);
         RoomAccess = new SqliteRoomAccessStore(dbPath);
         Edits = new SqliteEditStore(dbPath);
@@ -144,6 +146,10 @@ public sealed class SfuHost : IAsyncDisposable
     /// (clip-editor_20260924).</summary>
     public SqliteEditStore Edits { get; }
 
+    /// <summary>Message-reaction store backing this host
+    /// (reactions_20260929).</summary>
+    public SqliteReactionStore Reactions { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -154,7 +160,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
         _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits,
-            Federation);
+            Reactions, Federation);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

@@ -25,6 +25,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly Recordings.RecordingManager? _recordings;
     private readonly Rooms.WatchRegistry? _watches;
     private readonly Storage.SqliteRoomAccessStore? _roomAccess;
+    private readonly Storage.SqliteReactionStore? _reactions;
+
+    /// <summary>The reactable emoji set (reactions_20260929): the quick
+    /// palette bounds the spam surface — a user can hold at most one
+    /// reaction per emoji per message, so ≤ 6 distinct REACTs each.
+    /// Literals must match the client's REACTION_PALETTE byte for byte.</summary>
+    private static readonly HashSet<string> ReactionPalette = new()
+    {
+        "👍", "❤️", "😂", "😮", "😢", "🎉",
+    };
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
@@ -42,7 +52,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
         IdentityStores identity, Recordings.RecordingManager? recordings = null,
-        Storage.SqliteRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null)
+        Storage.SqliteRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
+        Storage.SqliteReactionStore? reactions = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -52,6 +63,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _recordings = recordings;
         _roomAccess = roomAccess;
         _watches = watches;
+        _reactions = reactions;
         Name = "anon";
         ConnectionId = Guid.NewGuid().ToString("N");
     }
@@ -924,6 +936,48 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 break;
             }
 
+            case SfuVerbs.React:
+            case SfuVerbs.Unreact:
+            {
+                // Reactions (reactions_20260929): claimed accounts only —
+                // reactions are attributed, like bans — in the joined room,
+                // palette-bound, never on tombstones. OK first, then the
+                // room relay carrying the post-apply aggregate (the tombstone
+                // precedent); a no-op react/unreact answers OK silently.
+                RequireAuthenticated();
+                RequireNotBot();
+                var reactRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var reactMsg = long.Parse(RequireArg(control, "msg"));
+                var emoji = Uri.UnescapeDataString(RequireArg(control, "emoji"));
+                if (reactRoom != RoomName)
+                    throw new ControlLineFormatException("no such message in this room");
+                var actor = User ?? throw new ControlLineFormatException("reactions require a claimed account");
+                var reactTarget = _chat.FindMessage(reactMsg)
+                    ?? throw new ControlLineFormatException("no such message");
+                if (reactTarget.Room != RoomName || reactTarget.Message.Deleted)
+                    throw new ControlLineFormatException("no such message");
+                if (control.Verb == SfuVerbs.React)
+                {
+                    if (!ReactionPalette.Contains(emoji))
+                        throw new ControlLineFormatException("unsupported emoji");
+                    var applied = _reactions!.React(reactMsg, actor.Id, emoji,
+                        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    await SendLineAsync(SfuLines.Ok(), ct);
+                    if (applied.Added)
+                        await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                            SfuLines.Reacted(reactMsg, actor.Id, actor.Name, emoji, applied.Count));
+                }
+                else
+                {
+                    var removed = _reactions!.Unreact(reactMsg, actor.Id, emoji);
+                    await SendLineAsync(SfuLines.Ok(), ct);
+                    if (removed.Removed)
+                        await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                            SfuLines.Unreacted(reactMsg, actor.Id, emoji, removed.Count));
+                }
+                break;
+            }
+
             case SfuVerbs.Token:
                 RequireAuthenticated();
                 var targetRoom = control.Args.TryGetValue("room", out var r) && r.Length > 0
@@ -1482,6 +1536,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
         foreach (var msg in history)
             await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser, msg.Id, msg.Deleted), ct);
+        // Reaction aggregates for the replayed window (reactions_20260929):
+        // one REACTIONS row per (message, emoji) that has any — the client
+        // renders chips from these, then live-updates via REACTED/UNREACTED.
+        var ids = history.Select(m => m.Id).ToArray();
+        foreach (var row in _reactions!.ForMessages(ids))
+            await SendLineAsync(SfuLines.Reactions(row.MessageId, row.Summary.Emoji,
+                row.Summary.Count, row.Summary.Names), ct);
     }
 
     private Room Room()

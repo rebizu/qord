@@ -21,6 +21,7 @@ var chat = new SqliteChatStore(dbPath);
 var identity = new IdentityStores(dbPath);
 var roomAccess = new SqliteRoomAccessStore(dbPath);
 var edits = new SqliteEditStore(dbPath);
+var reactions = new SqliteReactionStore(dbPath);
 var rooms = new RoomRegistry();
 
 // Recordings (m4-vod-selfhost_20260922): bytes under QORD_RECORDINGS,
@@ -83,7 +84,7 @@ var oidc = OidcOptions.FromConfiguration(builder.Configuration,
 var federation = FederationOptions.FromConfiguration(builder.Configuration);
 
 var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits,
-    federation, configure: app =>
+    reactions, federation, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
