@@ -79,6 +79,11 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("msgdel").GetString(), SfuLines.MsgDel(12));
         Assert.Equal(lines.GetProperty("banlist").GetString(), SfuLines.BanList("general"));
         Assert.Equal(lines.GetProperty("roleSet").GetString(), SfuLines.RoleSet(7, UserRoles.Moderator));
+
+        // Reaction client verbs (reactions_20260929): emoji rides
+        // URL-escaped like every text arg.
+        Assert.Equal(lines.GetProperty("react").GetString(), SfuLines.React("general", 41, "👍"));
+        Assert.Equal(lines.GetProperty("unreact").GetString(), SfuLines.Unreact("general", 41, "👍"));
     }
 
     [Fact]
@@ -169,6 +174,15 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("banRowPlain").GetString(), SfuLines.BanRow(7, null, null, null));
         Assert.Equal(serverLines.GetProperty("msgdelLine").GetString(), SfuLines.MsgDelLine(12));
         Assert.Equal(serverLines.GetProperty("roleLine").GetString(), SfuLines.Role(7, UserRoles.Moderator));
+
+        // Reaction server lines (reactions_20260929): the aggregate rides
+        // every update; reactor names ride the backfill row only.
+        Assert.Equal(serverLines.GetProperty("reacted").GetString(),
+            SfuLines.Reacted(41, 7, "rene", "👍", 2));
+        Assert.Equal(serverLines.GetProperty("unreacted").GetString(),
+            SfuLines.Unreacted(41, 7, "👍", 1));
+        Assert.Equal(serverLines.GetProperty("reactionsRow").GetString(),
+            SfuLines.Reactions(41, "👍", 2, new[] { "rene", "bob" }));
     }
 
     [Fact]
@@ -325,6 +339,37 @@ public class GoldenTranscriptTests
         Assert.Equal(SfuLines.Searched(1), serverLines.GetProperty("searched").GetString());
         Assert.Equal(events.GetProperty("searched").GetProperty("count").GetInt64(),
             long.Parse(searched.Args["count"]));
+
+        // Reactions (reactions_20260929) — pinned in the same fixture the
+        // TS golden test executes, per the dual-contract rule.
+        var reacted = ControlLine.Parse(serverLines.GetProperty("reacted").GetString()!);
+        Assert.Equal("REACTED", reacted.Verb);
+        Assert.Equal(events.GetProperty("reacted").GetProperty("msg").GetInt64(),
+            long.Parse(reacted.Args["msg"]));
+        Assert.Equal(events.GetProperty("reacted").GetProperty("user").GetInt64(),
+            long.Parse(reacted.Args["user"]));
+        Assert.Equal(events.GetProperty("reacted").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(reacted.Args["name"]));
+        Assert.Equal(events.GetProperty("reacted").GetProperty("emoji").GetString(),
+            Uri.UnescapeDataString(reacted.Args["emoji"]));
+        Assert.Equal(events.GetProperty("reacted").GetProperty("count").GetInt64(),
+            long.Parse(reacted.Args["count"]));
+
+        var unreacted = ControlLine.Parse(serverLines.GetProperty("unreacted").GetString()!);
+        Assert.Equal("UNREACTED", unreacted.Verb);
+        Assert.Equal(events.GetProperty("unreacted").GetProperty("msg").GetInt64(),
+            long.Parse(unreacted.Args["msg"]));
+        Assert.Equal(events.GetProperty("unreacted").GetProperty("count").GetInt64(),
+            long.Parse(unreacted.Args["count"]));
+
+        var reactionsRow = ControlLine.Parse(serverLines.GetProperty("reactionsRow").GetString()!);
+        Assert.Equal("REACTIONS", reactionsRow.Verb);
+        Assert.Equal(events.GetProperty("reactionsRow").GetProperty("msg").GetInt64(),
+            long.Parse(reactionsRow.Args["msg"]));
+        Assert.Equal(events.GetProperty("reactionsRow").GetProperty("emoji").GetString(),
+            Uri.UnescapeDataString(reactionsRow.Args["emoji"]));
+        Assert.Equal("rene,bob",
+            Uri.UnescapeDataString(reactionsRow.Args["names"]));
 
         // Channel permissions (channel-permissions_20260923) — pinned in the
         // same fixture the TS golden test executes, per the dual-contract rule.

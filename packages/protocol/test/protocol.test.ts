@@ -258,6 +258,8 @@ function buildLine(label: string): string {
     case 'msgdel': return Verbs.msgDel(12);
     case 'banlist': return Verbs.banList('general');
     case 'roleSet': return Verbs.roleSet(7, 'moderator');
+    case 'react': return Verbs.react('general', 41, '👍');
+    case 'unreact': return Verbs.unreact('general', 41, '👍');
     case 'bye': return Verbs.bye();
     default: throw new Error(`unknown golden label '${label}'`);
   }

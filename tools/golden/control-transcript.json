@@ -49,7 +49,9 @@
     "unmute": "UNMUTE room=general user=7",
     "msgdel": "MSGDEL msg=12",
     "banlist": "BANLIST room=general",
-    "roleSet": "ROLE_SET user=7 role=moderator"
+    "roleSet": "ROLE_SET user=7 role=moderator",
+    "react": "REACT room=general msg=41 emoji=%F0%9F%91%8D",
+    "unreact": "UNREACT room=general msg=41 emoji=%F0%9F%91%8D"
   },
   "serverLines": {
     "ok": "OK",
@@ -104,7 +106,10 @@
     "banRowPlain": "BAN_ROW user=7",
     "msgdelLine": "MSGDEL msg=12",
     "roleLine": "ROLE user=7 role=moderator",
-    "msgTombstone": "MSG from=target ts=1790000000000 text= user=4 id=9 deleted=1"
+    "msgTombstone": "MSG from=target ts=1790000000000 text= user=4 id=9 deleted=1",
+    "reacted": "REACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=2",
+    "unreacted": "UNREACTED msg=41 user=7 emoji=%F0%9F%91%8D count=1",
+    "reactionsRow": "REACTIONS msg=41 emoji=%F0%9F%91%8D count=2 names=rene%2Cbob"
   },
   "events": {
     "ok": {
@@ -465,6 +470,31 @@
       "user": 4,
       "id": 9,
       "deleted": true
+    },
+    "reacted": {
+      "kind": "reacted",
+      "msg": 41,
+      "user": 7,
+      "name": "rene",
+      "emoji": "👍",
+      "count": 2
+    },
+    "unreacted": {
+      "kind": "unreacted",
+      "msg": 41,
+      "user": 7,
+      "emoji": "👍",
+      "count": 1
+    },
+    "reactionsRow": {
+      "kind": "reactions",
+      "msg": 41,
+      "emoji": "👍",
+      "count": 2,
+      "names": [
+        "rene",
+        "bob"
+      ]
     }
   },
   "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."
