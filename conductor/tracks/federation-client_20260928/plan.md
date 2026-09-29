@@ -17,7 +17,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   scoped to token-bearing APIs [ceb496f]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Protocol & client-core modules (@qord/protocol, node-tested)
+## Phase 2: Protocol & client-core modules (@qord/protocol, node-tested) [checkpoint: 6919b59]
 
 - [x] Task: Write failing node tests — `parseJoinLink` (absolute URL →
   origin+token, bare token, malformed); manifest fetcher (injected fetch:
