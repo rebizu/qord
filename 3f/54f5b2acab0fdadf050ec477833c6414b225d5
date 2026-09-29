@@ -1,8 +1,16 @@
-Task: Write failing node tests — protocol grammar, canModerate helper, tombstone state (moderation-core_20260929 phase 4)
+Phase 4 Verification & Checkpoint — Client moderation
 
-moderation.test.ts (12 checks, red via missing exports): canModerate
-mirror matrix, canDeleteMessage author-or-moderator rules (anonymous
-sessions and anonymous-authored rows), moderationTarget id-vs-name,
-canSetRole owner-only-never-self, GRANTABLE_ROLES. The wire grammar half
-landed with the phase-2 golden commit. Files: moderation.test.ts,
-package.json chain.
+Scope: d78eec0 → 3f54f5b. Automated battery (all green): pnpm -r build (0
+errors incl. the web bundle 251 kB); pnpm -r test — 26 suites GREEN/PASS
+incl. the new MODERATION HELPERS GREEN (12 checks); npm run selftest green;
+dotnet 268/268. Coverage: moderation.ts helpers directly tested (the
+server-side mirror + action rules); the Svelte wiring (member menus,
+tombstones, BanList, slowmode field) is composition verified by the build +
+the Phase 5 live gate; visual fidelity is the owner-run pass per spec.
+
+Manual verification (owner, two browsers): moderator sees ⋯ menus on member
+rows (kick/ban/mute; owner also sees role…), own messages show the ✕ delete
+button and deleted rows render 'message deleted', channel settings gains
+the slowmode seconds field, and the sidebar shows 'bans (mod)' with unban.
+
+User confirmation deferred: autonomous run. Reported 2026-09-29.
