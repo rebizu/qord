@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "apps/native/connect.html"
+        ],
+        "createdAt": "2026-09-29T06:16:51.138Z",
+        "reason": "pre-existing native-ga approved design: white-on-accent primary connect button shipped at GA and owner visual-passed; not introduced by the federation track"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "apps/native/connect.html"
+        ],
+        "createdAt": "2026-09-29T06:16:55.713Z",
+        "reason": "pre-existing native-ga approved .hint line on connect.html, owner visual-passed at GA; new federation UI uses 12px+"
+      }
+    ]
+  }
+}

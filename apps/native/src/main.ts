@@ -14,7 +14,7 @@ import { setupDisplayCapture } from './displayCapture';
 import { setupShortcutsAndTray } from './shortcuts';
 import { join } from 'node:path';
 import * as fs from 'node:fs';
-import { FileConfigStore, normalizeServerUrl, probeServer } from './serverConfig';
+import { FileConfigStore, normalizeServerUrl, probeServer, joinUrlFromArgv, listServers, routeJoinInput } from './serverConfig';
 
 const DEV_URL = process.env.QORD_DEV_URL;
 /** Dev/owner override: pin the server and skip the connect screen entirely. */
@@ -35,6 +35,10 @@ let mainWindow: BrowserWindow | null = null;
 let config: FileConfigStore | null = null;
 /** Last reason the connect page was shown (null = plain first run / switch). */
 let connectError: string | null = null;
+/** A join handed in via qord:// or a link (federation-client_20260928):
+ * `url` null = token without a server — the next successful connect carries
+ * it; with a url the connect screen prefills and the token rides along. */
+let pendingJoin: { url: string | null; token: string } | null = null;
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -122,25 +126,75 @@ function isConnectPageFrame(event: Electron.IpcMainInvokeEvent): boolean {
 /** Renderer surface for connect.html: pull current state, submit a URL. */
 function setupConnectIpc(): void {
   ipcMain.handle('qord:connect-state', (event) => {
-    if (!isConnectPageFrame(event)) return { url: '', error: null };
+    if (!isConnectPageFrame(event)) return { url: '', error: null, joinToken: null, servers: [] };
+    const saved = config?.read() ?? null;
     return {
-      url: config?.read()?.serverUrl ?? DEFAULT_PREFILL,
+      url: pendingJoin?.url ?? saved?.serverUrl ?? DEFAULT_PREFILL,
       error: connectError,
+      joinToken: pendingJoin?.token ?? null,
+      servers: listServers(saved),
     };
   });
   ipcMain.handle('qord:connect', async (event, raw: unknown) => {
     if (!isConnectPageFrame(event)) return { ok: false, error: 'not available here' };
     if (typeof raw !== 'string') return { ok: false, error: 'bad request' };
-    const url = normalizeServerUrl(raw);
+
+    // Paste-join (federation-client_20260928): a join URL names the server;
+    // a bare token / qord:// link joins the saved server — or, on the
+    // connect screen, the address typed alongside it.
+    const route = routeJoinInput(raw);
+    let joinToken: string | null = null;
+    let address = raw;
+    if (route.kind === 'join') {
+      joinToken = route.token;
+      if (route.url !== null) address = route.url;
+      else {
+        const saved = config?.read()?.serverUrl ?? ENV_URL ?? null;
+        if (saved === null) return { ok: false, error: 'the token needs a server — enter the address too' };
+        address = saved;
+      }
+    }
+
+    const url = normalizeServerUrl(address);
     if (url === null) return { ok: false, error: 'enter an http(s) server address' };
     const probe = await probeServer(globalThis.fetch, url);
     if (!probe.ok) return probe;
-    const writeError = config?.write({ serverUrl: url });
+    const saved = config?.read();
+    const servers = saved?.servers ?? [];
+    const writeError = config?.write({
+      serverUrl: url,
+      servers: servers.some((entry) => entry.url === url) ? servers : [...servers, { url }],
+    });
     if (writeError) return { ok: false, error: `could not save the server: ${writeError}` };
     connectError = null;
-    void loadServer(url);
+    const token = joinToken ?? pendingJoin?.token ?? null;
+    pendingJoin = null;
+    void loadServer(token === null ? url : `${url}/?join=${encodeURIComponent(token)}`);
     return { ok: true };
   });
+}
+
+/** The qord:// protocol entry (federation-client_20260928): first launch
+ * carries it in argv; later ones arrive via second-instance. A link that
+ * names a server opens the connect screen prefilled; a bare token joins
+ * the server the shell already points at by loading the web app's own
+ * ?join= flow. */
+function handleJoinUrl(raw: string): void {
+  const route = routeJoinInput(raw);
+  if (route.kind !== 'join') return;
+  const base = ENV_URL ?? config?.read()?.serverUrl ?? null;
+  if (route.url === null && base !== null) {
+    pendingJoin = null;
+    void loadServer(`${base}/?join=${encodeURIComponent(route.token)}`);
+    return;
+  }
+  pendingJoin = { url: route.url, token: route.token };
+  void showConnect(null);
+}
+
+function routeArgv(argv: string[]): void {
+  const url = joinUrlFromArgv(argv);
+  if (url !== null) handleJoinUrl(url);
 }
 
 /** Media capture is the shell's reason to exist: grant mic + media requests
@@ -172,8 +226,20 @@ function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+// Single instance (federation-client_20260928): a second launch — e.g. the
+// OS handing over a qord:// link — must forward its argv to the running
+// shell, not start a competing one.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => routeArgv(argv));
+}
+
 void app.whenReady().then(() => {
   config = new FileConfigStore(fs, join(app.getPath('userData'), 'qord-shell.json'));
+  // OS protocol handler (federation-client_20260928): qord://join/<token>
+  // opens the shell and routes through the same join path as second-instance.
+  app.setAsDefaultProtocolClient('qord');
   setupConnectIpc();
   buildMenu();
   setupPermissions();
@@ -194,6 +260,9 @@ void app.whenReady().then(() => {
     },
   );
   createWindow();
+
+  // First-launch protocol handoff: only meaningful once the window exists.
+  routeArgv(process.argv);
 
   app.on('activate', () => {
     // macOS: re-create the window on dock click.

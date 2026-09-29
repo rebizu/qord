@@ -10,8 +10,16 @@
  * from some other app answering on that port.
  */
 
+export interface ShellServer {
+  url: string;
+  name?: string;
+}
+
 export interface ShellConfig {
   serverUrl: string;
+  /** Remembered deployments (federation-client_20260928): the active
+   * serverUrl is always among them. Absent in pre-federation files. */
+  servers?: ShellServer[];
 }
 
 /** Minimal fs surface FileConfigStore needs (satisfied by node:fs). */
@@ -102,8 +110,23 @@ export class FileConfigStore {
     } catch {
       return null;
     }
-    const serverUrl = (parsed as { serverUrl?: unknown } | null)?.serverUrl;
-    return typeof serverUrl === 'string' && serverUrl !== '' ? { serverUrl } : null;
+    const body = parsed as { serverUrl?: unknown; servers?: unknown } | null;
+    const serverUrl = body?.serverUrl;
+    if (typeof serverUrl !== 'string' || serverUrl === '') return null;
+    const config: ShellConfig = { serverUrl };
+    if (Array.isArray(body?.servers)) {
+      const servers: ShellServer[] = [];
+      for (const entry of body.servers) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const item = entry as { url?: unknown; name?: unknown };
+        if (typeof item.url !== 'string' || item.url === '') continue;
+        const server: ShellServer = { url: item.url };
+        if (typeof item.name === 'string' && item.name !== '') server.name = item.name;
+        servers.push(server);
+      }
+      config.servers = servers;
+    }
+    return config;
   }
 
   write(config: ShellConfig): string | null {
@@ -114,4 +137,77 @@ export class FileConfigStore {
       return e instanceof Error ? e.message : String(e);
     }
   }
+}
+
+/** The display list for switcher parity (federation-client_20260928):
+ * the active server first, then the remembered list in stored order.
+ * Pre-federation single-entry files migrate to a one-server list, names
+ * default to the host, entries that no longer normalize are dropped. */
+export function listServers(config: ShellConfig | null): ShellServer[] {
+  if (config === null) return [];
+  const seen = new Set<string>();
+  const list: ShellServer[] = [];
+  const push = (url: string, name?: string): void => {
+    const normalized = typeof url === 'string' ? normalizeServerUrl(url) : null;
+    if (normalized === null || seen.has(normalized)) return;
+    seen.add(normalized);
+    list.push({ url: normalized, name: name !== undefined && name !== '' ? name : hostOf(normalized) });
+  };
+  push(config.serverUrl);
+  if (Array.isArray(config.servers)) {
+    for (const entry of config.servers) push(entry.url, entry.name);
+  }
+  return list;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** A parsed join target: `https://<host>/join/<token>` names the server;
+ * `qord://join/<token>` and bare invite tokens join whatever server the
+ * shell is pointed at. Local grammar — the shell does not depend on
+ * @qord/protocol (its main process loads compiled files directly). */
+export function parseJoinTarget(raw: string): { url: string | null; token: string } | null {
+  const text = raw.trim();
+  if (/^(?:inv|tok)_[A-Za-z0-9_-]+$/.test(text)) return { url: null, token: text };
+  const app = /^qord:\/\/join\/([A-Za-z0-9_-]+)$/.exec(text);
+  if (app !== null) return { url: null, token: app[1] };
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const path = /^\/join\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
+  if (path === null) return null;
+  return { url: url.origin, token: path[1] };
+}
+
+export type JoinRoute =
+  | { kind: 'join'; url: string | null; token: string }
+  | { kind: 'server'; url: string }
+  | { kind: 'none' };
+
+/** What the shell should do with a pasted or handed-in string: a join
+ * target, a plain server address (connect screen), or nothing. */
+export function routeJoinInput(raw: string): JoinRoute {
+  const target = parseJoinTarget(raw);
+  if (target !== null) return { kind: 'join', url: target.url, token: target.token };
+  const url = normalizeServerUrl(raw);
+  if (url !== null) return { kind: 'server', url };
+  return { kind: 'none' };
+}
+
+/** The protocol URL from a launch/second-instance argv, if any. */
+export function joinUrlFromArgv(argv: string[]): string | null {
+  for (const arg of argv) {
+    if (arg.startsWith('qord://')) return arg;
+  }
+  return null;
 }

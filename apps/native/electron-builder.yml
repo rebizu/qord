@@ -18,6 +18,13 @@ files:
   - connect.html
   - package.json
 asar: true
+# OS protocol (federation-client_20260928): qord://join/<token> deep links.
+# electron-builder feeds this into the Linux .desktop MimeType, NSIS
+# registry and macOS Info.plist alike.
+protocols:
+  - name: qord
+    schemes:
+      - qord
 linux:
   icon: build/icon.png
   target:
