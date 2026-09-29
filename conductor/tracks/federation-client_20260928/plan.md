@@ -60,9 +60,9 @@ checkpoints, git notes). All paths repo-relative. Depends on
   in-gate [8c086e5]
 - [x] Task: Native CDP paste-join gate (existing driver pattern); migration
   check (legacy `qord.session` moved losslessly) [c9adfe7]
-- [ ] Task: Docs — PROTOCOL.md (reserved `HOME`, manifest, `/join`, CORS
+- [x] Task: Docs — PROTOCOL.md (reserved `HOME`, manifest, `/join`, CORS
   posture); README "Linking two servers" walkthrough + wildcard-CORS
-  operator note; protocol-handler per-OS doc (mac/win owner-run stretch)
+  operator note; protocol-handler per-OS doc (mac/win owner-run stretch) [fc022f1]
 - [ ] Task: Gate verification — criteria 1–6 from spec.md; hand off
   owner-run visual pass (switcher + foreign-join dialog screenshots)
 - [ ] Task: Phase Verification & Checkpoint — federation-client gate, stop
