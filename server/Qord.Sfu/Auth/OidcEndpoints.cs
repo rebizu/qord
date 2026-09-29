@@ -29,11 +29,11 @@ public static class OidcEndpoints
 
         var service = new OidcService(oidc, identity);
 
-        app.MapGet(LoginPath, async (HttpContext context) =>
+        app.MapGet(LoginPath, async (HttpContext context, string? opener) =>
         {
             try
             {
-                return Results.Redirect(await service.BuildAuthorizeUrlAsync(CallbackUrl(context)));
+                return Results.Redirect(await service.BuildAuthorizeUrlAsync(CallbackUrl(context), opener));
             }
             catch (OidcHandshakeException e)
             {
@@ -45,8 +45,14 @@ public static class OidcEndpoints
         {
             try
             {
-                var session = await service.HandleCallbackAsync(code, state, CallbackUrl(context));
-                return Results.Redirect($"{CompletePath}#session={session}");
+                var result = await service.HandleCallbackAsync(code, state, CallbackUrl(context));
+                // Popup mode (federation-client_20260928): the opener rides
+                // the fragment so the consent page can postMessage the
+                // session to exactly that origin — never `*`, never stored
+                // on this deployment's behalf without a click.
+                return Results.Redirect(result.Opener is null
+                    ? $"{CompletePath}#session={result.Session}"
+                    : $"{CompletePath}#session={result.Session}&popup=1&opener={Uri.EscapeDataString(result.Opener)}");
             }
             catch (OidcHandshakeException e)
             {

@@ -40,7 +40,11 @@ public sealed class OidcService
 
     private sealed record OidcDiscovery(string AuthorizationEndpoint, string TokenEndpoint, string JwksUri);
 
-    private sealed record PendingLogin(string Nonce, long CreatedMs);
+    private sealed record PendingLogin(string Nonce, long CreatedMs, string? Opener);
+
+    /// <summary>The outcome of a completed handshake: the session plus the
+    /// popup-mode opener (null for the classic same-origin flow).</summary>
+    public sealed record OidcCallbackResult(string Session, string? Opener);
 
     private readonly OidcOptions _options;
     private readonly IdentityStores _identity;
@@ -55,14 +59,19 @@ public sealed class OidcService
 
     /// <summary>Builds the provider authorize redirect for a fresh pending
     /// handshake. <paramref name="redirectUri"/> is the caller's public
-    /// callback URL (derived from the request host).</summary>
-    public async Task<string> BuildAuthorizeUrlAsync(string redirectUri)
+    /// callback URL (derived from the request host). <paramref name="opener"/>
+    /// binds a popup-mode login to the foreign qord page that opened it
+    /// (federation-client_20260928) — a strict http(s) origin or 400, so the
+    /// callback can echo it back as a postMessage target without it ever
+    /// being attacker-chosen free text.</summary>
+    public async Task<string> BuildAuthorizeUrlAsync(string redirectUri, string? opener = null)
     {
+        var normalizedOpener = NormalizeOpener(opener);
         var discovery = await GetDiscoveryAsync();
         SweepExpiredPending();
         var state = $"st_{Guid.NewGuid():N}";
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        _pending[state] = new PendingLogin(nonce, NowMs());
+        _pending[state] = new PendingLogin(nonce, NowMs(), normalizedOpener);
         return QueryHelpers.AddQueryString(discovery.AuthorizationEndpoint, new Dictionary<string, string?>
         {
             ["client_id"] = _options.ClientId,
@@ -74,10 +83,26 @@ public sealed class OidcService
         });
     }
 
+    /// <summary>A bare http(s) origin or null; anything else (non-http
+    /// scheme, path, query, fragment) is a 400 — the opener becomes a
+    /// postMessage targetOrigin, never free-form text.</summary>
+    private static string? NormalizeOpener(string? opener)
+    {
+        if (string.IsNullOrEmpty(opener))
+            return null;
+        if (!Uri.TryCreate(opener, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https")
+            || uri.PathAndQuery != "/"
+            || uri.Fragment.Length > 0)
+            throw new OidcHandshakeException(400, "invalid opener origin");
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+
     /// <summary>Completes the round-trip: validates state, exchanges the code,
     /// validates the id_token and resolves the account. Returns the raw
-    /// session token (same store as invite claims).</summary>
-    public async Task<string> HandleCallbackAsync(string? code, string? state, string redirectUri)
+    /// session token (same store as invite claims) plus the bound popup
+    /// opener, if this handshake started as a foreign popup login.</summary>
+    public async Task<OidcCallbackResult> HandleCallbackAsync(string? code, string? state, string redirectUri)
     {
         if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
             throw new OidcHandshakeException(400, "missing code or state");
@@ -89,7 +114,7 @@ public sealed class OidcService
         var discovery = await GetDiscoveryAsync();
         var idToken = await ExchangeCodeAsync(code, redirectUri, discovery.TokenEndpoint);
         var claims = await ValidateIdTokenAsync(idToken, pending.Nonce, discovery.JwksUri);
-        return ResolveAccount(claims);
+        return new OidcCallbackResult(ResolveAccount(claims), pending.Opener);
     }
 
     /// <summary>Logins abandoned before their callback would otherwise sit in
