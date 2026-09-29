@@ -5,17 +5,17 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Wire grammar changes land as
 golden fixture + BOTH sides in ONE commit.
 
-## Phase 1: Storage — reactions table + store (C#, TDD)
+## Phase 1: Storage — reactions table + store (C#, TDD) [checkpoint: b777945]
 
 - [x] Task: Write failing xUnit tests — `reactions` table migrates
   idempotently on existing DBs; react upsert honours
   UNIQUE(message_id, user_id, emoji) with the race surfacing as a conflict
   (never an exception); unreact removes; per-message aggregates return
   emoji → count + bounded reactor names (≤ 10); MSGDEL cascade removes the
-  message's reactions; user 0 refused at the store seam
+  message's reactions; user 0 refused at the store seam (00386e4)
 - [x] Task: Implement `reactions` schema + `SqliteReactionStore` to green (b777945);
   wire the cascade into the chat-store delete path
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs + enforcement + protocol (dual contract, one commit)
 
