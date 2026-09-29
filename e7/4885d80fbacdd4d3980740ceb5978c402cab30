@@ -1,0 +1,11 @@
+Task: Write failing node tests — popup handoff validation, join-flow decision (federation-client_20260928 phase 3)
+
+popup.test.ts (new, 20 checks): payload shape ses_-gated; consent gate —
+no payload before the click, exact targetOrigin after, consent never
+legitimizes non-ses_; acceptance — exact-origin only (port-differing and
+wrong origins rejected), malformed/foreign-kind payloads rejected;
+decideJoin matrix (same/bare/foreign × providers). OidcHttpLoopbackTests:
+popup login binds opener → callback fragment carries popup=1 + opener=;
+javascript:-scheme and pathed openers 400; classic flow unchanged.
+Files: popup.test.ts, package.json chain, OidcHttpLoopbackTests.cs. Red
+confirmed: 2 xUnit failures + missing protocol exports before impl.
