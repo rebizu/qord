@@ -1,0 +1,11 @@
+Task: Implement modules to green (federation-client_20260928 phase 2)
+
+src/federation.ts: parseJoinLink (URL-based origin normalization),
+parseManifest/fetchManifest, ServerList, scopedStore, migrateLegacySession —
+all framework-free over injected fetch/store. line.ts: home event + parse.
+connection.ts: mutable options, relocating guard, relocate() (close socket,
+nodeWsUrl derivation, full re-handshake, error-status degradation) — the
+HOME-tolerant seam for the clustering track, documented reserved until a
+server emits it. index.ts re-exports. Files: federation.ts (new), line.ts,
+connection.ts, index.ts. Green: pnpm -r build clean (typecheck across the
+workspace), 7/7 protocol suites green (192 checks incl. 36 new).
