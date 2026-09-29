@@ -7,15 +7,15 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 1: Foundation — moderator role, ROLE_SET, mod_actions store (C#)
 
-- [ ] Task: Write failing xUnit tests — `moderator` role accepted on
+- [x] Task: Write failing xUnit tests — `moderator` role accepted on
   accounts; moderation-gate decision logic (owner/admin/moderator pass
   moderation verbs; member ERRs; moderator does NOT pass admin-only verbs
   like INVITE_MINT/SETTINGS_SET/RECORD_START); ROLE_SET owner-only
   (non-owner ERR, self-change ERR, unknown role ERR, replies
   `ROLE user= role=`); mod_actions store (add ban|voice_mute with nullable
-  expires_ms, active-lookup with lazy expiry, list, remove)
-- [ ] Task: Implement role semantics, ROLE_SET verb + reply, mod_actions
-  store + schema to green
+  expires_ms, active-lookup with lazy expiry, list, remove) [e2bc779]
+- [x] Task: Implement role semantics, ROLE_SET verb + reply, mod_actions
+  store + schema to green [77935c2]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Room moderation verbs — KICK/BAN/UNBAN/MUTE/UNMUTE/BANLIST + relays
