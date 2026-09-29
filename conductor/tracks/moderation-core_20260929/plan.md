@@ -58,7 +58,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   owner-facing panel [3f54f5b]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 5: Gates + docs + close
+## Phase 5: Gates + docs + close [checkpoint: 7ee7080]
 
 - [x] Task: Live gate (extends `tools/gate`): moderator + target + bystander
   node clients — kick/ban/mute/MSGDEL round trip against a running SFU,
