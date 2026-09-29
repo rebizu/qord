@@ -1,0 +1,15 @@
+Task: Live gate — moderator/target/bystander round trip (moderation-core_20260929 phase 5)
+
+tools/gate/moderation.ts (self-contained, 21 checks, GREEN): ROLE_SET
+grant on the wire; KICK relay to bystander+target, socket teardown,
+membership-removed re-entry refusal; MUTE live audio teardown
+(UNPUBLISHED) + muted publish/subscribe refusals + UNMUTE restore;
+MSGDEL tombstone relay + SEARCH proving the deleted text is unservable;
+BAN AUTH-seam refusal + BANLIST + UNBAN recovery via the client resume
+flow (same account — a fresh CLAIM would be a different account).
+Companion fixes: empty k=v values are legal wire data (tombstone text=)
+both parsers + golden entry; SfuHost opts into polling file watchers
+(a suite run exhausted the 256-inotify limit) and clears SQLite pools on
+dispose. Files: moderation.ts/.cjs, gate package.json, ControlLine.cs,
+line.ts, framing pins, golden fixture, SfuApp.cs, session role-freshness
+(CurrentRole — ROLE_SET takes effect on live sessions) [0f840e6].
