@@ -667,3 +667,33 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   (channel post thresholds, mutes): a perms probe that gates `general`
   to admins-only breaks the next probe's member posts. Battery-killer
   that looks like a moderation bug and isn't.
+
+## Reactions notes (added after reactions_20260929)
+
+- Wire (golden fixture both sides): `REACT/UNREACT room= msg=
+  emoji=<escaped utf8>` → OK + `REACTED msg= user= name= emoji= count=N`
+  / `UNREACTED … count=N` room relays carrying the POST-apply aggregate
+  (stateless clients converge; the actor receives her own relay copy —
+  BroadcastAsync excludes nobody). History replay appends
+  `REACTIONS msg= emoji= count= names=` per (message, emoji) AFTER the
+  MSG backfill. Names escape PER NAME and join with RAW commas (MEMBERS
+  precedent) — a whole-value escape breaks the client split.
+- Enforcement: claimed accounts only (anonymous ERR), bots voice-only
+  (RequireNotBot), palette-bound server-side (`ReactionPalette` — must
+  match @qord/protocol `REACTION_PALETTE` byte for byte, ❤️ includes its
+  variation selector), tombstones refuse reacts, idempotent both ways
+  (duplicate react / missing-pair unreact = OK, silent; relays fire on
+  CHANGE only). Not slowmode-coupled: the palette bounds spam (≤6
+  distinct reacts per user per message).
+- Storage: `reactions` UNIQUE(message_id, user_id, emoji), INSERT OR
+  IGNORE makes the race the idempotent path. The MSGDEL/hard-delete
+  cascade is TRIGGERS on messages — qord never enables foreign keys, ON
+  DELETE CASCADE is dead letter (FTS-trigger precedent).
+- Client: @qord/protocol `ReactionState` (node-tested reducer; chips keyed
+  by wire msg id; `mine` = user-id match on live lines OR the local name
+  among backfill names — reload approximation, name collisions accepted;
+  own live unreact drops the name locally). Chat.svelte renders via a
+  version counter (plain-TS state + Svelte, no proxies).
+- Gate races to remember: the fire-and-forget relay can land BEFORE the
+  direct OK — wait on the event, not the ack ordering. Live gate:
+  `pnpm --filter @qord/gate reactions`.
