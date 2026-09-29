@@ -1,0 +1,11 @@
+Task: Native CDP paste-join gate + migration check (federation-client_20260928 phase 5)
+
+native_connect.ts: --join scenario (fresh profile, join URL into the connect
+screen, invite prefilled via the ?join= handoff, claim lands in the room);
+--login extended with the migration proof (legacy qord.session moved
+losslessly, key removed, name kept, resume intact). Harness hardening:
+killShell sweeps the debug-port group (leaked shells poisoned later
+scenarios), DOM-readiness waits before storage access. 19 checks PASS
+against a live SFU with the current webdist. Related: c26a5c3 adds a
+stderr line for main-frame load failures (found while debugging — page
+loads now diagnosable without CDP).
