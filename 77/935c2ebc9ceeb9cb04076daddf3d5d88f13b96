@@ -1,0 +1,10 @@
+Task: Implement role semantics, ROLE_SET verb + reply, mod_actions store + schema (moderation-core_20260929 phase 1)
+
+UserRoles.Moderator + IsModerationAdmin/IsGrantable; ModerationGate
+(anonymous sessions checked before the gate; bots never); SqliteModStore +
+mod_actions schema (lazy expiry, sweep helper, FK to users); ROLE_SET
+dispatch (params-first, owner-only, self-change/unknown-user/invalid-role
+refusals) replying ROLE user= role= directly; IdentityStores carries Mods.
+Green: dotnet 255/255 (12 new). Files: ModerationGate.cs, IdentityStores.cs,
+SqliteModStore.cs, SqliteStore.cs, SfuVerbs.cs, WebSocketSession.cs
+[77935c2].
