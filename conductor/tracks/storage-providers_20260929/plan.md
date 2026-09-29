@@ -21,15 +21,15 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   consume interfaces — all existing suites green untouched [5a27796]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Versioned migration runner
+## Phase 2: Versioned migration runner [checkpoint: d4c3fb7]
 
-- [ ] Task: Write failing tests — migrations apply in order on a fresh db;
+- [x] Task: Write failing tests — migrations apply in order on a fresh db;
   reopening is a no-op (idempotent); a pre-migration database (missing
   additive columns / pre-FTS tables) upgrades cleanly; the exception-
-  swallowing `TryMigrate` is gone
-- [ ] Task: Implement the versioned migration list (`PRAGMA user_version`
+  swallowing `TryMigrate` is gone [d4c3fb7]
+- [x] Task: Implement the versioned migration list (`PRAGMA user_version`
   for SQLite; `schema_migrations` for server providers) replacing the
-  const Schema blob + TryMigrate
+  const Schema blob + TryMigrate [d4c3fb7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Postgres provider (Npgsql)
