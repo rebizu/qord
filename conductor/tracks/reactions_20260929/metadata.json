@@ -1,0 +1,8 @@
+{
+  "id": "reactions_20260929",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-09-29",
+  "depends_on": [],
+  "description": "Message reactions: fixed quick palette, REACT/UNREACT + aggregated broadcasts, SQLite reactions table with MSGDEL cascade, count chips with reactor names in the web client"
+}
