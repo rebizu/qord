@@ -8,6 +8,7 @@
   // decoders and reschedules audio from the new position.
   import { HttpRangeDataSource, type RecordingRowView, type SessionRowView } from '@qord/protocol';
   import { QovStreamingDecoder, QoaDecoder, QOV_CHUNK_AUDIO, type QovStreamingDecoder as Decoder } from '@qord/qov';
+  import { activeSessionToken } from './servers';
 
   /** QOV audio chunk codec flags (spec §5.3): 0 = native QOA, 1 = Opus
    * passthrough (the browser mic path). */
@@ -58,7 +59,7 @@
   let wallStart = 0;
   let posAtStart = 0;
 
-  const token = () => localStorage.getItem('qord.session') ?? '';
+  const token = () => activeSessionToken() ?? '';
 
   // Auto-load when mounted (the panel renders this conditionally); a prop
   // identity change reloads.

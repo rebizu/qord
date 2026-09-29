@@ -13,6 +13,7 @@
     type WatchRelayState,
   } from '@qord/protocol';
   import { QovStreamingDecoder, QoaDecoder, QOV_CHUNK_AUDIO } from '@qord/qov';
+  import { activeSessionToken } from './servers';
 
   /** QOV audio codec flags (spec §5.3): 0 native QOA, 1 Opus passthrough. */
   const AUDIO_FLAG_OPUS = 0x01;
@@ -173,7 +174,7 @@
     if (!watch || loaded) return;
     loadedRec = watch.rec;
     loadError = '';
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const source = new HttpRangeDataSource({ url: `/recordings/${watch.rec}?token=${token}` });
     if (!(await source.init())) {
       loadError = 'recording unavailable';

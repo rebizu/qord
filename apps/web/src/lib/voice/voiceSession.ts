@@ -144,8 +144,12 @@ export class VoiceSession {
 
   private pttHeld = false;
 
-  /** Joins the voice room for `room`, reusing the text connection for the token handoff. */
-  async join(textConnection: SfuConnection, chatRoom: string, name: string): Promise<void> {
+  /** Joins the voice room for `room`, reusing the text connection for the token handoff.
+   * `storedSession` is the active origin's scoped session token — the voice
+   * connection authenticates session-first so publishes stay attributed
+   * (federation invariant: never read the legacy `qord.session` key). */
+  async join(textConnection: SfuConnection, chatRoom: string, name: string,
+    storedSession: string | null = null): Promise<void> {
     if (this.voiceConnection) return;
     this.update({ status: 'connecting', error: '' });
     this.textConnection = textConnection;
@@ -160,7 +164,9 @@ export class VoiceSession {
       // membership (VOD surfaces gate on it) and attributable publishes
       // (the recorder refuses anonymous publishers). A stale session just
       // falls through to the anonymous-legacy flow.
-      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('qord.session') : null;
+      // The claimed session rides in scoped storage — the caller reads it
+      // through the active-origin accessor (federation invariant).
+      const stored = storedSession;
       const connection = new SfuConnection({
         url,
         room: `vc:${chatRoom}`,

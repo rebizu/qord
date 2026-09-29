@@ -24,6 +24,7 @@
   } from '@qord/protocol';
   import { QovStreamingDecoder } from '@qord/qov';
   import SessionPlayer from './SessionPlayer.svelte';
+  import { activeSessionToken } from './servers';
 
   let {
     connection,
@@ -167,7 +168,7 @@
     clips = [];
     openRow = row;
     playing = false;
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const source = new HttpRangeDataSource({ url: `/recordings/${row.rec}?token=${token}` });
     if (!(await source.init())) {
       error = `recording unavailable (probe ${JSON.stringify(source.lastProbe)})`;
@@ -230,7 +231,7 @@
       clipMessage = 'nothing to cut in that range';
       return;
     }
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const source = new HttpRangeDataSource({ url: `/recordings/${openRow.rec}?token=${token}` });
     await source.init();
     const header = await source.read(0, range.headerSize);
@@ -250,7 +251,7 @@
   let shareLink = $state('');
 
   async function refreshClips(row: RecordingRowView) {
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const result = await listClips({ baseUrl: '', token, recordingId: row.rec });
     if (result.ok) clips = result.clips;
   }
@@ -266,7 +267,7 @@
     shareLink = '';
     clipMessage = 'uploading…';
     try {
-      const token = localStorage.getItem('qord.session') ?? '';
+      const token = activeSessionToken() ?? '';
       const source = new HttpRangeDataSource({ url: `/recordings/${openRow.rec}?token=${token}` });
       await source.init();
       const header = await source.read(0, range.headerSize);
@@ -302,7 +303,7 @@
   }
 
   async function removeClip(clip: ClipView) {
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const result = await deleteClip({ baseUrl: '', token, clipId: clip.id });
     clipMessage = result.ok ? 'clip deleted' : `delete failed (${result.status})`;
   }
@@ -346,7 +347,7 @@
     liveRecId = row.rec;
     liveActive = row.state === 'recording';
     try {
-      const token = localStorage.getItem('qord.session') ?? '';
+      const token = activeSessionToken() ?? '';
       liveSource = new HttpRangeDataSource({ url: `/recordings/${row.rec}?token=${token}` });
       if (!(await liveSource.init())) {
         liveStatus = 'recording unavailable';
@@ -381,7 +382,7 @@
       if (liveRow !== row || !liveActive || disposed) return;
       try {
         if (!liveSource || !liveDecoder) {
-          const token = localStorage.getItem('qord.session') ?? '';
+          const token = activeSessionToken() ?? '';
           liveSource = new HttpRangeDataSource({ url: `/recordings/${row.rec}?token=${token}` });
           if (!(await liveSource.init())) continue;
           liveDecoder = new QovStreamingDecoder(liveSource);
@@ -476,7 +477,7 @@
   // Clip editor (clip-editor_20260924): create an edit seeded with (or
   // referencing) this room's recordings, then open the full-page editor.
   async function newEdit(rec?: number): Promise<void> {
-    const token = localStorage.getItem('qord.session') ?? '';
+    const token = activeSessionToken() ?? '';
     const edl = rec === undefined
       ? { lanes: { video: 1, audio: 1 }, segments: [] }
       : {

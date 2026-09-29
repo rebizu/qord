@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chat from './lib/Chat.svelte';
   import Login from './lib/Login.svelte';
-  import { bootServers } from './lib/servers';
+  import { bootServers, setActiveOrigin } from './lib/servers';
   import type { SfuConnection, Identity, ServerList } from '@qord/protocol';
 
   // Multi-server runtime (federation-client_20260928): one live connection
@@ -9,6 +9,7 @@
   // storage key talks to. Re-keying Login on the origin re-runs its
   // auto-resume against the freshly scoped session.
   const { servers, origin: bootOrigin }: { servers: ServerList; origin: string } = bootServers();
+  setActiveOrigin(bootOrigin);
 
   let activeOrigin = $state(bootOrigin);
 
@@ -34,6 +35,7 @@
     if (view.mode === 'chat') void view.connection.close();
     view = { mode: 'login' };
     activeOrigin = origin;
+    setActiveOrigin(origin);
   }
 
   /** The switcher lists every server the client holds a session for; the

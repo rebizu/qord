@@ -12,7 +12,12 @@ export const CHUNK_AUDIO = 0x10;
 export const CHUNK_FLAG_OPUS = 0x01;
 
 export function readSession(): string {
-  const session = localStorage.getItem('qord.session');
+  // The session lives in origin-scoped storage (federation-client_20260928)
+  // — the /edit page is same-origin, so the issuing origin IS location.
+  // origin. The legacy key stays as a fallback for pre-federation profiles
+  // that reach the editor before the app migrates them.
+  const session = localStorage.getItem(`qord.${location.origin}.session`)
+    ?? localStorage.getItem('qord.session');
   if (!session) throw new Error('not signed in — open qord and sign in first');
   return session;
 }

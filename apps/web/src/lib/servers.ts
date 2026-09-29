@@ -11,8 +11,26 @@ import {
   browserStore,
   migrateLegacySession,
   scopedStore,
+  SessionKeys,
   type AuthStore,
 } from '@qord/protocol';
+
+/** The origin the app is currently pointed at — kept in sync by the App
+ * shell (boot + every switch) so any component can read the RIGHT scoped
+ * state without threading the origin through props. */
+let currentOrigin = typeof location === 'undefined' ? '' : location.origin;
+
+export function setActiveOrigin(origin: string): void {
+  currentOrigin = origin;
+}
+
+/** The active origin's session token — THE way app code reads the session
+ * (the legacy `qord.session` key is migrated away and no longer written;
+ * every direct read of it is a federation bug). */
+export function activeSessionToken(): string | null {
+  if (currentOrigin === '') return null;
+  return scopedStore(browserStore, currentOrigin).get(SessionKeys.session);
+}
 
 /** Boots the multi-server runtime: one-time legacy migration (pre-
  * federation `qord.session` moves under its issuing origin), then the

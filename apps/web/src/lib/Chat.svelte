@@ -18,6 +18,7 @@
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
+  import { activeSessionToken } from './servers';
   import WatchStage from './WatchStage.svelte';
   import type { WatchRelayState } from '@qord/protocol';
 
@@ -111,7 +112,7 @@
     if (voice && (voice.status === 'joined' || voice.status === 'connecting')) {
       void voiceSession.leave();
     } else {
-      void voiceSession.join(connection, room, me);
+      void voiceSession.join(connection, room, me, activeSessionToken());
     }
   }
 
