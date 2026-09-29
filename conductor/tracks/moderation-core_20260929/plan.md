@@ -18,7 +18,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   store + schema to green [77935c2]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Room moderation verbs — KICK/BAN/UNBAN/MUTE/UNMUTE/BANLIST + relays
+## Phase 2: Room moderation verbs — KICK/BAN/UNBAN/MUTE/UNMUTE/BANLIST + relays [checkpoint: 4547a09]
 
 - [x] Task: Write failing tests — golden transcript fixture extended with
   the new verbs/lines, executed by BOTH @qord/protocol and Qord.Sfu.Tests;
