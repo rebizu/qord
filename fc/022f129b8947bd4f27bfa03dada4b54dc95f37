@@ -1,7 +1,36 @@
-Task: Docs — PROTOCOL.md, README linking walkthrough, protocol-handler per-OS doc (federation-client_20260928 phase 5)
+Phase 5 Verification & Checkpoint — Gates + docs + close
 
-PROTOCOL.md: HOME reserved line + Federation surface section. README:
-'Linking two servers' + operator notes (identity config, CORS posture).
-apps/native/README: protocol-handler per-OS (Linux verified; mac/win
-registration ships, click-through owner-run). AGENTS.md: track notes.
-Files: docs/PROTOCOL.md, README.md, apps/native/README.md, AGENTS.md [fc022f1].
+Scope: 7599051 → fc022f1. Spec gate criteria, all verified:
+1. Suites green: npm run selftest (SELF-TEST GREEN); pnpm -r build (0
+   errors); pnpm -r test (25 suites GREEN/PASS, 0 failures — incl. the new
+   federation/popup/connection-relocation protocol suites and native
+   serverConfig); dotnet test server/Qord.slnx 237/237.
+2. Two-server live gate: FEDERATION GATE GREEN (21 checks: manifests,
+   /join page, join-URL round trip, foreign claim with prefilled name,
+   origin-scoped sessions, cross-origin AUTH refusals, wildcard CORS +
+   204 preflights, static root CORS-free). Browser UI pass owner-run.
+3. CORS: in-gate (Origin headers + preflights incl. range/content-type)
+   plus FederationHttpTests xUnit.
+4. OIDC popup: stub-IdP xUnit (opener binding, popup=1+opener fragment,
+   javascript:-scheme and pathed openers 400, classic flow unchanged);
+   client-side exact-origin acceptance + consent-required (popup.test.ts).
+5. Native: CDP paste-join gate PASS (19 checks incl. invite prefilled via
+   ?join= handoff and claim landing in the room); protocol-handler
+   registration verified at artifact level — built
+   qord_0.2.0_amd64.deb, its .desktop carries
+   MimeType=x-scheme-handler/qord + Exec=/opt/qord/qord %U (the %U feeds
+   the argv routing the gate exercises); dev-box `setAsDefaultProtocol-
+   Client` is a no-op here (xdg tooling missing) — artifact evidence is
+   the honest check; per-OS doc landed (mac/win owner-run stretch).
+6. Migration: legacy qord.session moved losslessly (scoped key exact,
+   legacy removed, name migrated, resume intact) — in-gate.
+
+Known gate-herding fixes shipped with this phase: native killShell sweeps
+the debug-port group (leaked shells poisoned scenarios), DOM-readiness
+waits before storage access, and a stderr line for main-frame load
+failures (c26a5c3). The web client bug this exposed (Login origin prop
+mismatch crashing the mount) was fixed and is covered by the gates.
+
+Manual verification handed to the owner (visual, owner-run): switcher +
+foreign-join dialog + consent popup screenshots per the spec.
+Reported 2026-09-29.
