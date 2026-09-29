@@ -270,14 +270,15 @@ public sealed class Room
         }
     }
 
-    /// <summary>The audio sids one session publishes (moderation-core_
-    /// 20260929): MUTE tears exactly these down, envelope-only.</summary>
-    public List<byte> AudioSidSnapshot(ISfuSession session)
+    /// <summary>Every sid one session publishes (moderation-core_20260929):
+    /// MUTE tears them ALL down — the combined camera sid carries mic audio
+    /// on a video sid and envelope-only forbids telling them apart.</summary>
+    public List<byte> PublicationSidSnapshot(ISfuSession session)
     {
         lock (_gate)
         {
             return _publications.Values
-                .Where(p => ReferenceEquals(p.Publisher, session) && p.Media == SfuMedia.Audio)
+                .Where(p => ReferenceEquals(p.Publisher, session))
                 .Select(p => p.Sid)
                 .ToList();
         }

@@ -286,10 +286,17 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var by = ModeratorLabel();
                 var victims = ResolveModerationTargets(kickRoom, kickUser);
                 foreach (var victim in victims)
+                {
+                    RequireActorAboveTarget(victim);
                     if (victim.User is { } vu)
                         _identity.Users.RemoveMembership(vu.Id, kickRoom);
+                }
                 await SendLineAsync(SfuLines.Ok(), ct);
-                await RoomRelay.BroadcastAsync(_rooms, kickRoom, SfuLines.Kicked(kickRoom, kickUser, by));
+                // The victims read WHY they died before the abort: a direct,
+                // awaited send; the room gets the relay without them.
+                foreach (var victim in victims)
+                    await victim.SendLineAsync(SfuLines.Kicked(kickRoom, kickUser, by), ct);
+                await RoomRelay.BroadcastExceptAsync(_rooms, kickRoom, SfuLines.Kicked(kickRoom, kickUser, by), victims);
                 foreach (var victim in victims)
                     await victim.CloseByModerationAsync();
                 break;
@@ -314,14 +321,17 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     throw new ControlLineFormatException("bans are account-scoped — give the account id");
                 var banTarget = _identity.Users.Find(banId)
                     ?? throw new ControlLineFormatException("no such user");
+                RequireActorAboveTargetRole(banTarget.Role, "ban");
                 _identity.Mods.Add(banRoom, banTarget.Id, ModActionKind.Ban, banExpires, banReason,
                     ModeratorLabel());
                 _identity.Users.RemoveMembership(banTarget.Id, banRoom);
                 var by = ModeratorLabel();
                 var victims = LiveAccountSessions(banRoom, banTarget.Id);
                 await SendLineAsync(SfuLines.Ok(), ct);
-                await RoomRelay.BroadcastAsync(_rooms, banRoom,
-                    SfuLines.Kicked(banRoom, banUser, by));
+                foreach (var victim in victims)
+                    await victim.SendLineAsync(SfuLines.Kicked(banRoom, banUser, by), ct);
+                await RoomRelay.BroadcastExceptAsync(_rooms, banRoom,
+                    SfuLines.Kicked(banRoom, banUser, by), victims);
                 foreach (var victim in victims)
                     await victim.CloseByModerationAsync();
                 break;
@@ -355,12 +365,17 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     throw new ControlLineFormatException("mutes are account-scoped — give the account id");
                 var muteTarget = _identity.Users.Find(muteId)
                     ?? throw new ControlLineFormatException("no such user");
+                RequireActorAboveTargetRole(muteTarget.Role, "mute");
                 _identity.Mods.Add(muteRoom, muteTarget.Id, ModActionKind.VoiceMute, muteExpires, null,
                     ModeratorLabel());
                 await SendLineAsync(SfuLines.Ok(), ct);
-                // A live audio publish is torn down server-side.
+                // Live media is torn down server-side — ALL of it, not just
+                // audio sids: the combined camera publish carries mic audio
+                // on a VIDEO sid (mixed-recordings_20260925) and envelope-
+                // only forbids telling it apart from pure camera. Muted
+                // means this account transmits no media.
                 foreach (var victim in LiveAccountSessions(muteRoom, muteTarget.Id))
-                    await victim.UnpublishAllAudioAsync();
+                    await victim.UnpublishAllMediaAsync();
                 break;
             }
 
@@ -453,10 +468,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Voice gate (channel-permissions_20260923): joining voice is
                 // publishing audio — check voice_min before taking the sid.
                 if (media == SfuMedia.Audio)
-                {
                     RequireAllowed(post: false);
-                    RequireNotVoiceMuted();
-                }
+                // Mute gates ALL media (review fix): a combined video sid
+                // carries mic audio and envelope-only forbids telling it
+                // apart from pure camera — muted accounts publish nothing.
+                RequireNotVoiceMuted();
                 Room().Publish(this, pubSid, media, rung, kind);
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!, SfuLines.Published(Name, pubSid, media, rung, kind));
                 await SendLineAsync(SfuLines.Ok(), ct);
@@ -1271,6 +1287,22 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             throw new ControlLineFormatException($"slowmode: wait {slowmode}s between messages");
     }
 
+    /// <summary>Moderation hierarchy (review fix): the bootstrap owner is
+    /// never a target; admins are moderated only by the owner. Remedial
+    /// verbs (UNBAN/UNMUTE) stay ungated by hierarchy.</summary>
+    private void RequireActorAboveTarget(WebSocketSession victim)
+    {
+        if (victim.User is { } target)
+            RequireActorAboveTargetRole(target.Role, "kick");
+    }
+
+    private void RequireActorAboveTargetRole(string targetRole, string verb)
+    {
+        if (targetRole == UserRoles.Owner
+            || (targetRole == UserRoles.Admin && CurrentRole() != UserRoles.Owner))
+            throw new ControlLineFormatException($"cannot {verb} an owner/admin account");
+    }
+
     /// <summary>Voice-mute enforcement (moderation-core_20260929): the same
     /// seam as the voice_min gate — audio PUBLISH and audio-sid SUBSCRIBE.
     /// Account-scoped, lazy expiry; anonymous sessions can't be muted.</summary>
@@ -1299,14 +1331,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Server-side voice teardown (MUTE): mirrors the UNPUBLISH
-    /// verb for every audio sid this session publishes — recordings
-    /// finalize first, then the room-wide UNPUBLISHED relay. Permission-
-    /// level teardown; envelope-only is untouched.</summary>
-    public async ValueTask UnpublishAllAudioAsync()
+    /// <summary>Server-side media teardown (MUTE): mirrors the UNPUBLISH
+    /// verb for EVERY sid this session publishes — audio, video, and the
+    /// combined camera sid whose audio is invisible to the envelope —
+    /// recordings finalize first, then the room-wide UNPUBLISHED relay.
+    /// Permission-level teardown; envelope-only is untouched.</summary>
+    public async ValueTask UnpublishAllMediaAsync()
     {
         var room = Room();
-        foreach (var sid in room.AudioSidSnapshot(this))
+        foreach (var sid in room.PublicationSidSnapshot(this))
         {
             var pub = room.FindPublication(sid);
             var media = pub?.Media ?? SfuMedia.Audio;

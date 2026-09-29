@@ -308,6 +308,11 @@ public class RoomModerationLoopbackTests : IAsyncDisposable
         await SendLineAsync(targetWs, "SUBSCRIBE 9 rung=auto");
         Assert.Equal("ERR reason=you%20are%20muted%20in%20this%20room", await ExpectLineAsync(targetWs, "ERR"));
 
+        // Review fix: a muted account publishes NO media — video included
+        // (the combined camera sid carries mic audio on a video sid).
+        await SendLineAsync(targetWs, "PUBLISH 11 video rung=1");
+        Assert.StartsWith("ERR reason=you%20are%20muted", await ExpectLineAsync(targetWs, "ERR"));
+
         await SendLineAsync(ownerWs, $"UNMUTE room=general user={target.Id}");
         Assert.Equal("OK", await ExpectLineAsync(ownerWs, "OK"));
         await SendLineAsync(targetWs, "PUBLISH 10 audio");
@@ -415,6 +420,11 @@ public class RoomModerationLoopbackTests : IAsyncDisposable
         // Bans are account-scoped: anonymous-name bans are refused.
         await SendLineAsync(modWs, "BAN room=general user=someone");
         Assert.StartsWith("ERR reason=", await ExpectLineAsync(modWs, "ERR"));
+        // The hierarchy (review fix): moderators cannot mute or ban the owner.
+        await SendLineAsync(modWs, $"MUTE room=general user={owner.Id}");
+        Assert.StartsWith("ERR reason=cannot%20mute", await ExpectLineAsync(modWs, "ERR"));
+        await SendLineAsync(modWs, $"BAN room=general user={owner.Id}");
+        Assert.StartsWith("ERR reason=cannot%20ban", await ExpectLineAsync(modWs, "ERR"));
         await SendLineAsync(modWs, "MSG text=mod%20socket%20alive");
         Assert.StartsWith("MSG from=", await ExpectLineAsync(modWs, "MSG from="));
     }

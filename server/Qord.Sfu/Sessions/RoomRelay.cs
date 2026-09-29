@@ -7,13 +7,21 @@ namespace Qord.Sfu.Sessions;
 /// a stalled socket must never block the relay.</summary>
 public static class RoomRelay
 {
-    public static async Task BroadcastAsync(RoomRegistry rooms, string roomName, string line)
+    public static Task BroadcastAsync(RoomRegistry rooms, string roomName, string line)
+        => BroadcastExceptAsync(rooms, roomName, line, []);
+
+    /// <summary>Broadcasts to every member EXCEPT the excluded sessions —
+    /// the kick/ban path awaits a DIRECT send to its victims first (they
+    /// must read why they died before the abort) and then fans out to the
+    /// rest without them.</summary>
+    public static async Task BroadcastExceptAsync(RoomRegistry rooms, string roomName, string line,
+        IReadOnlyCollection<ISfuSession> except)
     {
         if (!rooms.TryGetRoom(roomName, out var room) || room is null)
             return;
         foreach (var member in room.Members.ToList())
         {
-            if (member is not WebSocketSession ws)
+            if (member is not WebSocketSession ws || except.Contains(member))
                 continue;
             _ = SafeSendAsync(ws, line);
         }
