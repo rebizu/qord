@@ -456,6 +456,12 @@ function parseServerLine(line) {
         name: decodeArg(parsed.args["name"] ?? ""),
         role: parsed.args["role"] ?? "member"
       };
+    case "HOME":
+      return {
+        kind: "home",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        node: parsed.args["node"] ?? ""
+      };
     default:
       return { kind: "unknown", line };
   }

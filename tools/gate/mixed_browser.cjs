@@ -6184,6 +6184,9 @@ function validateOverlays(value) {
 function overlaysActiveAt(edl, us) {
   return (edl.overlays ?? []).filter((ov) => us >= ov.startUs && us < ov.endUs);
 }
+function overlayLines(text) {
+  return text.split("\n");
+}
 function overlayLayout(overlay, width, height, us) {
   if (us < overlay.startUs || us >= overlay.endUs) return null;
   const scale = height / REF_HEIGHT;
@@ -6198,12 +6201,52 @@ function overlayLayout(overlay, width, height, us) {
     fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
   };
 }
+function overlayBounds(overlay, width, height, us, measure) {
+  const lay = overlayLayout(overlay, width, height, us);
+  if (lay === null) return null;
+  const lines = overlayLines(lay.text);
+  const lineHeightPx = lay.fontPx * OVERLAY_LINE_HEIGHT;
+  const blockHeight = lines.length * lineHeightPx;
+  const laid = lines.map((text, i) => ({
+    text,
+    centerY: (i + 0.5) * lineHeightPx,
+    width: measure(text, lay.fontPx, lay.fontFamily)
+  }));
+  const blockWidth = laid.reduce((max, l) => Math.max(max, l.width), 0);
+  const left = lay.align === "left" ? lay.x : lay.align === "right" ? lay.x - blockWidth : lay.x - blockWidth / 2;
+  return {
+    left,
+    top: lay.y - blockHeight / 2,
+    width: blockWidth,
+    height: blockHeight,
+    anchorX: lay.x,
+    anchorY: lay.y,
+    rotation: lay.rotation,
+    lines: laid
+  };
+}
+function overlayHitTest(overlays, px, py, width, height, us, measure) {
+  const PAD = 4;
+  for (let i = overlays.length - 1; i >= 0; i--) {
+    const b = overlayBounds(overlays[i], width, height, us, measure);
+    if (b === null) continue;
+    const dx = px - b.anchorX;
+    const dy = py - b.anchorY;
+    const rad = -b.rotation * Math.PI / 180;
+    const u = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const v = dx * Math.sin(rad) + dy * Math.cos(rad);
+    if (u >= b.left - b.anchorX - PAD && u <= b.left - b.anchorX + b.width + PAD && v >= b.top - b.anchorY - PAD && v <= b.top - b.anchorY + b.height + PAD) {
+      return overlays[i];
+    }
+  }
+  return null;
+}
 function truncateLabel(label, maxChars) {
   if (label.length <= maxChars) return label;
   if (maxChars <= 1) return "\u2026";
   return label.slice(0, maxChars - 1) + "\u2026";
 }
-var OVERLAY_DEFAULTS, ALIGNS, REF_HEIGHT;
+var OVERLAY_DEFAULTS, ALIGNS, REF_HEIGHT, OVERLAY_LINE_HEIGHT;
 var init_overlays = __esm({
   "../../packages/editor/src/overlays.ts"() {
     "use strict";
@@ -6218,6 +6261,7 @@ var init_overlays = __esm({
     };
     ALIGNS = ["left", "center", "right"];
     REF_HEIGHT = 360;
+    OVERLAY_LINE_HEIGHT = 1.2;
   }
 });
 
@@ -6290,6 +6334,7 @@ __export(src_exports2, {
   HistoryStack: () => HistoryStack,
   MEDIA_CHUNK_AUDIO: () => MEDIA_CHUNK_AUDIO,
   OVERLAY_DEFAULTS: () => OVERLAY_DEFAULTS,
+  OVERLAY_LINE_HEIGHT: () => OVERLAY_LINE_HEIGHT,
   QOV_END_MARKER: () => QOV_END_MARKER,
   audioMixdown: () => audioMixdown,
   clampSegmentToSource: () => clampSegmentToSource,
@@ -6297,7 +6342,10 @@ __export(src_exports2, {
   computePeaks: () => computePeaks,
   crossfadeAlpha: () => crossfadeAlpha,
   fadeAlpha: () => fadeAlpha,
+  overlayBounds: () => overlayBounds,
+  overlayHitTest: () => overlayHitTest,
   overlayLayout: () => overlayLayout,
+  overlayLines: () => overlayLines,
   overlaysActiveAt: () => overlaysActiveAt,
   paintRects: () => paintRects,
   renderPlan: () => renderPlan,
@@ -6899,6 +6947,12 @@ function parseServerLine(line) {
         user: Number(parsed.args["user"] ?? "0"),
         name: decodeArg(parsed.args["name"] ?? ""),
         role: parsed.args["role"] ?? "member"
+      };
+    case "HOME":
+      return {
+        kind: "home",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        node: parsed.args["node"] ?? ""
       };
     default:
       return { kind: "unknown", line };

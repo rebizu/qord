@@ -458,6 +458,12 @@ function parseServerLine(line) {
         name: decodeArg(parsed.args["name"] ?? ""),
         role: parsed.args["role"] ?? "member"
       };
+    case "HOME":
+      return {
+        kind: "home",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        node: parsed.args["node"] ?? ""
+      };
     default:
       return { kind: "unknown", line };
   }
@@ -824,6 +830,17 @@ async function main() {
     if (!page) throw new Error("no page target");
     const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
     await ws.send("Page.enable");
+    {
+      const committed = Date.now() + 2e4;
+      for (; ; ) {
+        const state = await ws.evaluate(
+          `(function(){ try { localStorage.setItem('__qord_probe', '1'); return 'ok'; } catch (e) { return document.readyState; } })()`
+        ).catch(() => "evaluate-throw");
+        if (state === "ok") break;
+        if (Date.now() > committed) throw new Error("page never committed a loadable document (localStorage stayed unavailable)");
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
     await ws.evaluate(PAGE_HELPERS);
     await ws.evaluate(`localStorage.setItem('qord.session', ${JSON.stringify(owner.session)}); true`);
     await ws.evaluate(`location.href = '/edit/${editId}'`);

@@ -431,6 +431,12 @@ function parseServerLine(line) {
         name: decodeArg(parsed.args["name"] ?? ""),
         role: parsed.args["role"] ?? "member"
       };
+    case "HOME":
+      return {
+        kind: "home",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        node: parsed.args["node"] ?? ""
+      };
     default:
       return { kind: "unknown", line };
   }
@@ -454,17 +460,19 @@ function writeMediaEnvelope(sid, mediaType, qovpPacket) {
 
 // ../protocol/src/connection.ts
 var SfuConnection = class _SfuConnection {
-  constructor(options) {
-    this.options = options;
-  }
   socket = null;
+  options;
   pendingLines = [];
   lineWaiters = [];
+  relocating = false;
   /** Direct replies only — handshake waits never match room broadcasts. */
   static REPLY_KINDS = /* @__PURE__ */ new Set(["ok", "err", "ident", "claimed"]);
   events = new SfuEvent();
   media = new SfuEvent();
   status = new SfuEvent();
+  constructor(options) {
+    this.options = options;
+  }
   async connect() {
     this.status.emit("connecting");
     const socket = (this.options.socketFactory ?? ((url) => new WebSocket(url)))(this.options.url);
@@ -539,6 +547,10 @@ var SfuConnection = class _SfuConnection {
   }
   onLine(ev) {
     this.events.emit(ev);
+    if (ev.kind === "home") {
+      void this.relocate(ev.node);
+      return;
+    }
     if (!_SfuConnection.REPLY_KINDS.has(ev.kind)) return;
     const waiter = this.lineWaiters.shift();
     if (waiter) {
@@ -547,6 +559,35 @@ var SfuConnection = class _SfuConnection {
       return;
     }
     if (this.pendingLines.length < 16) this.pendingLines.push(ev);
+  }
+  /** Reserved clustering seam (federation-client_20260928): a HOME line
+   * relocates the live socket to another node — close, derive the node's
+   * ws url, re-run the same JOIN + AUTH handshake with the same identity.
+   * A malformed node url or a refused handshake is swallowed into an
+   * 'error' status; the client never relocates on garbage. */
+  async relocate(node) {
+    if (node.length === 0 || this.relocating) return;
+    this.relocating = true;
+    try {
+      let url;
+      try {
+        url = nodeWsUrl(node);
+      } catch {
+        return;
+      }
+      const socket = this.socket;
+      if (socket !== null) {
+        socket.onclose = null;
+        socket.close();
+        this.socket = null;
+      }
+      this.options = { ...this.options, url };
+      await this.connect();
+    } catch {
+      this.status.emit("error");
+    } finally {
+      this.relocating = false;
+    }
   }
   /** Resolves on the next server line (internal handshake helper). */
   waitForLine(timeoutMs = 5e3) {
@@ -566,6 +607,14 @@ var SfuConnection = class _SfuConnection {
 };
 function describe(ev) {
   return ev.kind === "err" ? ev.reason : ev.kind;
+}
+function nodeWsUrl(node) {
+  const url = new URL(node);
+  if (url.protocol === "https:") url.protocol = "wss:";
+  else if (url.protocol === "http:") url.protocol = "ws:";
+  const path = url.pathname.replace(/\/+$/, "");
+  if (!path.endsWith("/ws")) url.pathname = `${path}/ws`;
+  return url.toString();
 }
 var SfuEvent = class {
   handlers = /* @__PURE__ */ new Set();
