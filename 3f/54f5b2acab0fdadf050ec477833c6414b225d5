@@ -1,0 +1,8 @@
+Task: Write failing node tests — protocol grammar, canModerate helper, tombstone state (moderation-core_20260929 phase 4)
+
+moderation.test.ts (12 checks, red via missing exports): canModerate
+mirror matrix, canDeleteMessage author-or-moderator rules (anonymous
+sessions and anonymous-authored rows), moderationTarget id-vs-name,
+canSetRole owner-only-never-self, GRANTABLE_ROLES. The wire grammar half
+landed with the phase-2 golden commit. Files: moderation.test.ts,
+package.json chain.
