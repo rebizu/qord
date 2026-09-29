@@ -1,8 +1,22 @@
-Task: Write failing tests — MSGDEL author-or-moderator, FTS delete trigger, slowmode (moderation-core_20260929 phase 3)
+Phase 3 Verification & Checkpoint — Message deletion + FTS integrity + slowmode
 
-MessageModerationTests (5 facts, red before implementation): author/stranger/
-moderator deletion matrix + double-delete; THE FTS TRAP (search round trip
-proves tombstoned text is unservable); tombstone replay shape; unknown/
-cross-room refusals; slowmode throttle (per-session ERRs, recovery after
-the gap, independent clocks), default-off, set/clear durability. Files:
-MessageModerationTests.cs.
+Scope: 4547a09 → d78eec0. Automated battery (all green): dotnet test
+server/Qord.slnx — 268/268 (5 new MessageModeration facts; golden
+transcript extended in-place for the additive MSG id= / SETTINGS
+slowmode_s= and passing both sides); pnpm --filter @qord/protocol test —
+8/8 suites. Coverage: author-or-moderator matrix, double-delete, THE FTS
+TRAP closed by triggers and pinned by an in-loopback search round trip,
+tombstone replay shape, per-session slowmode throttle + recovery + default-
+off, SETTINGS durability. Additive wire changes (MSG id=, SETTINGS
+slowmode_s=) moved fixture + both grammars + exact-string suite assertions
+in the same commit.
+
+Manual verification (owner, running server):
+1. Post as a member, delete it from the author's client (Phase 4 UI) or
+   MSGDEL msg=<id> — everyone sees the tombstone placeholder.
+2. SEARCH for the deleted text → no rows.
+3. SETTINGS_SET room=general post=member voice=member slowmode_s=5 →
+   posting faster than 5s ERRs with 'slowmode: wait 5s'.
+
+User confirmation deferred: autonomous run; confirmed at track review.
+Reported 2026-09-29.
