@@ -17,7 +17,7 @@ golden fixture + BOTH sides in ONE commit.
   wire the cascade into the chat-store delete path
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Verbs + enforcement + protocol (dual contract, one commit)
+## Phase 2: Verbs + enforcement + protocol (dual contract, one commit) [checkpoint: 3176124]
 
 - [x] Task: Write failing tests — golden transcript fixture extended with (b6415bc)
   REACT / UNREACT / REACTED / UNREACTED / REACTIONS, executed by BOTH
@@ -29,11 +29,11 @@ golden fixture + BOTH sides in ONE commit.
   history replay REACTIONS lines after the MSG backfill (bounded names);
   MSGDEL removes the reactions. Slowmode decision: reactions are NOT
   slowmode-coupled — the palette bounds the spam surface
-- [ ] Task: Implement verbs + enforcement + broadcasts in
+- [x] Task: Implement verbs + enforcement + broadcasts in
   SfuVerbs/WebSocketSession; extend @qord/protocol (builders +
   parseServerLine + reaction-state helper) — TS tests green in the SAME
-  commit (drift gate)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  commit (drift gate) (3176124)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client — palette + chips
 
