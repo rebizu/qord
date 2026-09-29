@@ -1,0 +1,13 @@
+Task: Implement shell server list + switcher parity, paste-join, qord:// handler (federation-client_20260928 phase 4)
+
+Commit c3dd0a6: serverConfig.ts (ShellServer/ShellConfig servers[],
+listServers, parseJoinTarget, routeJoinInput, joinUrlFromArgv), main.ts
+(requestSingleInstanceLock + second-instance routing, protocol client
+registration, handleJoinUrl → connect-screen prefill or ?join= handoff to
+the web app, connect IPC server-list bookkeeping + pending token), connect.html
+(join banner + quick-picks), electron-builder.yml (protocols). Design note:
+bare qord://join/token loads the saved server WITH ?join= so the web
+client's phase-3 foreign-join flow does the work — one join implementation,
+two entry surfaces. Green: native tsc build clean, native tests PASS,
+workspace battery green (pnpm -r build 0 errors, protocol suites green,
+dotnet 237/237).
