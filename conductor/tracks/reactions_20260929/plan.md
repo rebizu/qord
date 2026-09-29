@@ -37,7 +37,7 @@ golden fixture + BOTH sides in ONE commit.
 
 ## Phase 3: Client — palette + chips
 
-- [ ] Task: Reaction state module (framework-free, node-tested in
+- [x] Task: Reaction state module (framework-free, node-tested in
   @qord/protocol): aggregate-map reducer applying REACTED / UNREACTED /
   REACTIONS lines keyed by wire msg id, own-reaction marker by user id,
   history-ordering safe
