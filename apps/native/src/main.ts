@@ -69,6 +69,7 @@ function createWindow(): void {
   mainWindow.webContents.on(
     'did-fail-load',
     (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      console.error(`[qord] load failed: ${validatedURL} code=${errorCode} ${errorDescription} main=${isMainFrame}`);
       if (!isMainFrame || ENV_URL || errorCode === -3) return;
       void showConnect(`could not reach ${validatedURL} (${errorDescription})`);
     },
