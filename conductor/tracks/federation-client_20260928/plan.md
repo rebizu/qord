@@ -44,12 +44,12 @@ checkpoints, git notes). All paths repo-relative. Depends on
 
 ## Phase 4: Native shell — multi-server config, paste + qord:// join
 
-- [ ] Task: Write failing node tests — `qord-shell.json` server-list config
+- [x] Task: Write failing node tests — `qord-shell.json` server-list config
   (normalize/validate, single-entry → list migration); join-URL routing from
-  protocol/second-instance events
-- [ ] Task: Implement shell server list + switcher parity, paste-join in
+  protocol/second-instance events [9b4915d]
+- [x] Task: Implement shell server list + switcher parity, paste-join in
   connect screen, `qord://` handler (`setAsDefaultProtocolClient`,
-  single-instance lock, electron-builder `protocols` for AppImage/deb/nsis)
+  single-instance lock, electron-builder `protocols` for AppImage/deb/nsis) [c3dd0a6]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Gates + docs + close
