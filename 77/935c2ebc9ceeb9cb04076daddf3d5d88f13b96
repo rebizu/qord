@@ -1,10 +1,21 @@
-Task: Implement role semantics, ROLE_SET verb + reply, mod_actions store + schema (moderation-core_20260929 phase 1)
+Phase 1 Verification & Checkpoint — Foundation: moderator role, ROLE_SET, mod_actions
 
-UserRoles.Moderator + IsModerationAdmin/IsGrantable; ModerationGate
-(anonymous sessions checked before the gate; bots never); SqliteModStore +
-mod_actions schema (lazy expiry, sweep helper, FK to users); ROLE_SET
-dispatch (params-first, owner-only, self-change/unknown-user/invalid-role
-refusals) replying ROLE user= role= directly; IdentityStores carries Mods.
-Green: dotnet 255/255 (12 new). Files: ModerationGate.cs, IdentityStores.cs,
-SqliteModStore.cs, SqliteStore.cs, SfuVerbs.cs, WebSocketSession.cs
-[77935c2].
+Scope: ae9dc32 (track start) → 77935c2. Automated battery (all green):
+dotnet test server/Qord.slnx — 255/255 (12 new: gate matrix 7 + role
+semantics 2 + store 6 + loopback 3, minus shared; 243 pre-existing untouched
+— golden transcript included, no wire changes this phase). Coverage:
+ModerationGate pure-logic matrix directly tested; SqliteModStore
+module-by-module (lazy expiry, kinds, sweep); ROLE_SET end-to-end over real
+sockets incl. the params-first ordering and the admin-verbs-refuse-
+moderators wire check (INVITE_MINT as the probe). TS side untouched this
+phase (mirror lands in Phase 4 per plan).
+
+Manual verification (owner, running server):
+1. As owner: ROLE_SET user=<id> role=moderator → `ROLE user=<id>
+   role=moderator`; the account's next session IDENTs role=moderator.
+2. As that moderator: INVITE_MINT room=general uses=1 → ERR (admin-only
+   verbs refuse moderators) — KICK/BAN arrive in Phase 2.
+3. As admin/member: ROLE_SET ... → ERR ROLE_SET%20is%20owner%20only.
+
+User confirmation deferred: autonomous run; to be confirmed at the track
+review. Reported 2026-09-29.
