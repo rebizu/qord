@@ -79,7 +79,11 @@ if (recordingRetentionDays > 0 || clipRetentionDays > 0)
 var oidc = OidcOptions.FromConfiguration(builder.Configuration,
     warn: message => Console.WriteLine($"  oidc    : {message}"));
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits, configure: app =>
+// Public server identity for the federation manifest (Server:Name etc.).
+var federation = FederationOptions.FromConfiguration(builder.Configuration);
+
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits,
+    federation, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")

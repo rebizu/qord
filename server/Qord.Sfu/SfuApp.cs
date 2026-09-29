@@ -28,9 +28,14 @@ public static class SfuApp
         ClipManager? clips = null,
         SqliteRoomAccessStore? roomAccess = null,
         SqliteEditStore? edits = null,
+        FederationOptions? federation = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
+
+        // Wildcard CORS first, so token-bearing API responses carry it no
+        // matter which endpoint answers (federation-client_20260928).
+        app.UseFederationCors();
 
         // Keeps room events flowing as server→client lines (JOINED/LEFT).
         _ = new Sessions.RoomBroadcaster(rooms);
@@ -47,6 +52,7 @@ public static class SfuApp
         app.MapClips(clips, recordings, identity!, rooms);
         if (edits is not null)
             app.MapEdits(identity!, edits);
+        app.MapFederation(federation ?? new FederationOptions());
 
         configure?.Invoke(app);
 
@@ -85,11 +91,13 @@ public sealed class SfuHost : IAsyncDisposable
     public IdentityStores Identity { get; }
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
-        OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null)
+        OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null,
+        FederationOptions? federation = null)
     {
         Oidc = oidc;
         Recordings = recordings;
         Clips = clips;
+        Federation = federation ?? new FederationOptions();
         if (dbPath is null)
         {
             _tempDbPath = Path.Combine(Path.GetTempPath(), $"qord-host-{Guid.NewGuid():N}.db");
@@ -116,6 +124,10 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>Clip manager this host was composed with (null = off).</summary>
     public ClipManager? Clips { get; }
 
+    /// <summary>Public server identity this host advertises
+    /// (federation-client_20260928).</summary>
+    public FederationOptions Federation { get; }
+
     /// <summary>Per-channel permission store backing this host.</summary>
     public SqliteRoomAccessStore RoomAccess { get; }
 
@@ -132,7 +144,8 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits,
+            Federation);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();
