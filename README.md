@@ -34,6 +34,49 @@ On a fresh database the server prints:
   revocable `bot_` token. They join rooms like any client but are
   **voice-only**: exactly one live audio sid; chat, search, video and
   recording are refused server-side. See [Bots](#bots).
+- **Federation basics** (linking two servers): the client is a user agent
+  holding N servers — invite links are shareable URLs, sessions stay scoped
+  to the origin that issued them, and one live connection is active at a
+  time. See [Linking two servers](#linking-two-servers).
+
+## Linking two servers
+
+Two qord deployments are "linked" at invite granularity: **the admin forms
+the contract (mints the invite), the user holds the edge (keeps the
+session)**. There is no server-to-server protocol, no shared accounts, no
+room sync.
+
+1. **Mint an invite on server B** (an admin on B: the invites panel or
+   `INVITE_MINT`), then click **copy link** — you get
+   `https://b.example/join/inv_…`.
+2. **Share the link** with anyone. Opening it shows B's name/icon and hands
+   the invite straight into the login (`?join=` prefill). A bare `inv_…`
+   paste still works everywhere.
+3. **Join from another server**: a user signed in on A who opens B's link
+   gets the foreign-join dialog — B's identity, their A display name
+   prefilled, and (if B advertises OIDC) a "sign in with …" popup that
+   returns the session only after an explicit consent click.
+4. **Switch between them** with the server switcher on the login screen;
+   each server keeps its own session, rooms and identity. The desktop shell
+   has switcher parity, accepts pasted join links in its connect screen,
+   and registers the `qord://join/<token>` protocol handler.
+
+Operator notes:
+
+- Name your deployment for the federation surfaces:
+  `Server__Name` (default `qord`), `Server__Description`, `Server__Icon`
+  (a URL). These feed `GET /.well-known/qord.json` and the `/join/<token>`
+  page.
+- **Wildcard CORS**: qord answers `Access-Control-Allow-Origin: *` (plus
+  preflights) on the token-bearing API paths — `/auth/methods`, the OIDC
+  handshake, `/recordings`, `/clips`, `/edits`, `/bots` and the manifest —
+  so any qord page can call any deployment. This is deliberate and safe
+  under the bearer-token model: every request carries its own token, there
+  are no cookies or ambient credentials to leak, and room access still
+  requires an invite. Static shells and the WebSocket stay outside the
+  CORS scope.
+- Tokens never leave the origin that issued them (client-side invariant,
+  live-gated): a session for A is refused on B.
 
 ## Bots
 

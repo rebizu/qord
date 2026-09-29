@@ -136,6 +136,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `BOTS count=N` + `BOT_ROW id= name= room= created_ms= revoked=` | listing | never carries tokens |
 | `BOT id= name= discrim= room= token=bot_…` | reply to BOT_MINT | token shown once |
 | `WATCH rec= pos= state= by= at=` / `WATCH_TAKEN by= at=` / `WATCH_STOP rec=` | broadcast | watch-together |
+| `HOME room= node=<url>` | broadcast | **reserved** — no server emits it yet (clustering prep). Clients treat it as "relocate the WS": reconnect to `node` (http(s) → ws(s), `/ws` appended), re-run JOIN + AUTH with the same identity. Parsed by `@qord/protocol`; server side + golden fixture land with the clustering track. |
 
 ## Media envelopes
 
@@ -167,6 +168,39 @@ flags `0` (QOA, pure-TS `QoaDecoder`).
 - `POST/GET/DELETE /bots?token=<admin ses_>` — bot admin surface.
 - `/edits` CRUD — clip-editor EDLs (pure JSON metadata, ≤ 64 KiB,
   stored verbatim).
+
+## Federation surface (federation-client_20260928)
+
+Two deployments are "linked" at invite granularity: the admin mints the
+contract (an invite), the user holds the edge (a session). There is **no
+server-to-server protocol**.
+
+- `GET /.well-known/qord.json` — always mapped; `{"server":"qord","name":…}`
+  plus optional `description` / `icon` (config `Server:Name` /
+  `Server:Description` / `Server:Icon`, default name `qord`). Foreign qord
+  pages fetch it to show who they are joining.
+- `GET /join/<token>` — static deep-link page (no auth, any token shape):
+  renders the server identity and hands the invite to the web app via
+  `/?join=<token>`; the login screen prefills it. Validation happens on
+  CLAIM/AUTH, never on the page.
+- **Wildcard CORS** (`Access-Control-Allow-Origin: *` + 204 preflights) is
+  scoped to the token-bearing API paths — the manifest, `/auth/methods`,
+  the OIDC login/callback, `/recordings`, `/clips`, `/edits`, `/bots` — so
+  any qord page may call any deployment. Consistent with the bearer-token
+  model: auth rides the request itself, there are no cookies or ambient
+  credentials to leak. Static shells (`/c/<id>`, `/edit/<id>`), the web
+  dist and `/ws` stay outside the scope.
+- **OIDC popup mode**: `GET /auth/oidc/login?opener=<origin>` binds a strict
+  http(s) origin into the in-memory handshake state (anything with a path,
+  query, fragment or non-http scheme is a 400). The callback redirects to
+  `complete.html#session=…&popup=1&opener=…`; the consent page requires an
+  explicit click and `postMessage`s the session to the opener with the
+  exact origin as `targetOrigin` — never `*`, never auto-stored. The home
+  page accepts only well-formed handoffs from the exact origin it waits on.
+- The client invariant: a token for origin X is only ever sent to X. All
+  per-origin client state lives under `qord.<origin>.*`; the one-time
+  migration moves the legacy `qord.session` under its issuing origin on
+  first boot.
 
 ## Change discipline
 

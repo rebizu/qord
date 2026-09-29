@@ -81,6 +81,16 @@ enumerated for a future renderer-side picker.
       `Ctrl+Shift+Space` toggle.
 - [x] Tray present with join / switch server / quit.
 - [x] AppImage + deb artifacts launch and pass the connect-flow gate.
+- [x] `qord://join/<token>` protocol handler (federation-client_20260928):
+      registered via `app.setAsDefaultProtocolClient` at startup and
+      declared in electron-builder `protocols` (lands in the .desktop
+      `MimeType=x-scheme-handler/qord` for deb/AppImage, the NSIS registry
+      on Windows and Info.plist on macOS). Single-instance lock: a second
+      launch (the OS handing over a `qord://` link) forwards the URL to the
+      running window. A link that names a server
+      (`https://host/join/<token>`) opens the connect screen prefilled; a
+      bare token or `qord://join/<token>` loads the pointed-at server with
+      `?join=` so the web client's own join flow takes over.
 - X11 required for whole-screen capture; the shell drops the Wayland
   session markers (`WAYLAND_DISPLAY`, `XDG_SESSION_TYPE`) at startup
   because Chromium's portal capture route dead-ends under XWayland —
@@ -100,3 +110,10 @@ enumerated for a future renderer-side picker.
 Dev-verified only until the owner runs [GA-CHECKLIST.md](./GA-CHECKLIST.md)
 on real hardware (screen-share permissions, global-hotkey grants,
 installer flow, upgrade-over).
+
+Protocol-handler stretch (federation-client_20260928): the `qord://`
+registration ships via electron-builder (`protocols`) — NSIS writes the
+registry keys, macOS gets the Info.plist entry — but clicking a
+`qord://join/<token>` link end-to-end is owner-run on each OS (the
+single-instance forward path is the same `second-instance` handler
+verified on Linux).

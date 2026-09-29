@@ -548,3 +548,55 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   mixed-browser` (real headless Chrome with fake media devices → combined
   publish → record → decode → clip → editor placement; both ends of the
   track).
+
+## Federation Phase 1 notes (added after federation-client_20260928)
+
+- The client is now a **user agent holding N servers**: `ServerList`
+  (@qord/protocol, `qord.servers` + `qord.activeOrigin` in localStorage)
+  with one live connection; ALL per-origin client state flows through
+  `scopedStore(store, origin)` (`qord.<origin>.*`) and sockets through
+  `wsUrlFor(origin)`. The invariant — a token for X is only ever sent to X
+  — is enforced by construction (scoped stores) and live-gated (cross-origin
+  AUTH refusal in the federation gate). A session-less Login prop (`origin`
+  vs `activeOrigin`) crashes the whole app at mount with `new URL(undefined)`
+  — Vite does not typecheck props across components (bit again, 2026-09-29).
+- Server side: `FederationEndpoints.cs` = `/.well-known/qord.json`
+  (always mapped; `Server:Name/Description/Icon`, default `qord`) +
+  `/join/{token}` static handoff page (renders identity, redirects to
+  `/?join=<token>`) + `UseFederationCors` — wildcard CORS + 204 preflights
+  scoped to token-bearing paths ONLY (manifest, /auth/methods, oidc
+  login/callback, /recordings, /clips, /edits, /bots); static shells,
+  webdist, /ws stay outside. The middleware must be registered FIRST in
+  SfuApp.Build so the headers land no matter which endpoint answers.
+- OIDC popup mode: `/auth/oidc/login?opener=<origin>` binds a strict
+  http(s)-origin into the pending state (400 on path/query/fragment/non-http
+  — it becomes a postMessage targetOrigin); callback redirects to
+  `complete.html#session=…&popup=1&opener=…`; the consent page requires a
+  click and posts to the EXACT opener origin; home side
+  `acceptPopupMessage` rejects everything else (port differences included).
+  Classic (no-opener) fragments are byte-identical to before.
+- Join grammar lives twice, deliberately: `parseJoinLink` (@qord/protocol,
+  URL-normalized origin) for the web, `parseJoinTarget`/`routeJoinInput`
+  (apps/native, local copy — the main process loads compiled files, no
+  workspace dep) for the shell. Keep the two grammars in sync when
+  extending.
+- Bare `qord://join/<token>` (no server in the link) loads the SAVED server
+  with `?join=` — ONE join implementation (the web client's), two entry
+  surfaces. `?join=` handoff: same-origin → prefill the invite field;
+  foreign origin → the ForeignJoin dialog (manifest + methods in parallel).
+- `HOME room= node=<url>` parses client-side and SfuConnection relocates
+  (close → nodeWsUrl derivation → full JOIN+AUTH re-handshake) — RESERVED,
+  no server emits it; documented in PROTOCOL.md; golden fixture lands with
+  the clustering track (documented deviation from both-sides-one-commit).
+- Gates: `pnpm --filter @qord/gate federation` (two real SFUs, 21 checks —
+  self-contained, spawns + tears down its instances) and
+  `pnpm --filter @qord/gate native <sfu> --login <inv> --join <inv>`
+  (paste-join + migration proof; 19 checks). Gate-herding lessons: the
+  native gate MUST sweep the debug-port process group after kills (a leaked
+  shell holds the CDP port AND the single-instance lock, poisoning every
+  later scenario — silently); the shell loads the server-hosted web build,
+  so refresh `server/Qord.Sfu/bin/Debug/net10.0/webdist` from
+  `apps/web/dist` before any native/web live gate or you test a stale
+  client; a chrome error page KEEPS the target URL (isSfuPage false-passes)
+  and denies localStorage — wait for document readiness before touching
+  storage.
