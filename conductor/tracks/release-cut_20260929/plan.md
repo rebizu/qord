@@ -15,17 +15,21 @@ evidence.
       `/join/<token>`, CORS headers)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Gate battery + moderation round trip vs container
+## Phase 2: Gate battery + moderation round trip vs container [checkpoint: ce6f746]
 
-- [ ] Task: Dev-tree gates at HEAD: `federation`, `moderation`,
+- [x] Task: Dev-tree gates at HEAD: `federation`, `moderation`,
       `mixed-record`, `mixed-browser`, `editor-handles`, bot envelope gate
-- [ ] Task: Container-targeted battery (localhost:8080): m4_record,
+- [x] Task: Container-targeted battery (localhost:8080): m4_record,
       sessions_live, vod mechanics, search/perms probes, m4_crash heal,
       clip persistence + a moderation round trip (ROLE_SET/KICK/BAN/MUTE/
       MSGDEL/BANLIST) and federation probes (manifest, /join, CORS)
-- [ ] Task: Triage + fix anything exposed (one conventional commit per
-      fix); re-run to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Triage + fix anything exposed (one conventional commit per
+      fix); re-run to green — session-scoped session reads
+      (9749a09: voice attribution + editor probes, mixed_browser
+      red→green) and the same-name identity announce (ce6f746: claimed
+      members never announced user= to the room, starving the roles/
+      moderation UIs; xUnit red→green, 269/269, container probes green)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: README + CHECKLIST refresh
 
