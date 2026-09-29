@@ -30,7 +30,7 @@ checkpoints, git notes). All paths repo-relative. Depends on
   readability directive) [6919b59]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Web client — switcher, foreign-join flow, OIDC popup
+## Phase 3: Web client — switcher, foreign-join flow, OIDC popup [checkpoint: 7599051]
 
 - [x] Task: Write failing node tests — popup handoff validation
   (exact-origin match, consent-required, reject foreign or consentless
