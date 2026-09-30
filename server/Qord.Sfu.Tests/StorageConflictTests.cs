@@ -166,6 +166,8 @@ public class StorageConflictTests : IAsyncDisposable
 
         public Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20)
             => Task.FromResult<IReadOnlyList<ChatSearchRow>>([]);
+
+        public Task<long> PurgeAsync(string room, long? user, int last) => Task.FromResult(0L);
     }
 
     // ----- Loopback plumbing (ChatLoopbackTests pattern).

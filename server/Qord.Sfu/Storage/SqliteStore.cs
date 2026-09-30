@@ -276,6 +276,24 @@ public sealed class QordDb : IDbConnectionFactory
             name     TEXT NOT NULL UNIQUE,
             position INTEGER NOT NULL DEFAULT 0
         );
+
+        -- Admin-action trail (moderation-completion_20260930): append-only,
+        -- every admin verb outcome + lifecycle events; admins query via
+        -- AUDIT. Ok is 0/1 (house long pattern).
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_user INTEGER,
+            actor_name TEXT,
+            action     TEXT NOT NULL,
+            room       TEXT,
+            target     TEXT,
+            detail     TEXT,
+            ok         INTEGER NOT NULL DEFAULT 1,
+            created_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_ms);
+        CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_user, created_ms);
+        CREATE INDEX IF NOT EXISTS idx_audit_room ON audit_log(room, created_ms);
         """;
 
     private readonly string _connectionString;
@@ -491,6 +509,25 @@ public sealed class SqliteChatStore : IChatStore
     /// input that can break out of a term; everything else either matches or
     /// hits the phrase fallback.</summary>
     private static string EscapeFtsQuery(string query) => query.Replace("\"", "\"\"");
+
+    /// <summary>Bulk purge (moderation-completion_20260930): hard-deletes
+    /// the newest matching rows; the FTS-delete and reaction-cascade
+    /// triggers fire per row, so the index and aggregates stay honest.
+    /// last is clamped (wire cap 500).</summary>
+    public async Task<long> PurgeAsync(string room, long? user, int last)
+    {
+        last = Math.Clamp(last, 1, 500);
+        using var connection = _db.Open();
+        return await connection.ExecuteAsync(
+            """
+            DELETE FROM messages WHERE id IN (
+                SELECT id FROM messages
+                WHERE room = @room
+                  AND (@userId IS NULL OR sender_uid = @userId)
+                ORDER BY id DESC LIMIT @last)
+            """,
+            new { room, userId = user, last });
+    }
 }
 
 /// <summary>Dapper-backed room-token persistence (auth v1: tokens-only).</summary>

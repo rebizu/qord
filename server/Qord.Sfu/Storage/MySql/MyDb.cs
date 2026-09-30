@@ -241,6 +241,22 @@ public sealed class MyDb : IDbConnectionFactory
             name     VARCHAR(100) NOT NULL UNIQUE,
             position BIGINT NOT NULL DEFAULT 0
         ) DEFAULT CHARSET=utf8mb4;
+
+        -- Admin-action trail (moderation-completion_20260930).
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+            actor_user BIGINT,
+            actor_name VARCHAR(100),
+            action     VARCHAR(64) NOT NULL,
+            room       VARCHAR(100),
+            target     VARCHAR(100),
+            detail     VARCHAR(512),
+            ok         INTEGER NOT NULL DEFAULT 1,
+            created_ms BIGINT NOT NULL,
+            INDEX idx_audit_created (created_ms),
+            INDEX idx_audit_actor (actor_user, created_ms),
+            INDEX idx_audit_room (room, created_ms)
+        ) DEFAULT CHARSET=utf8mb4;
         """;
 
     private static void Migrate(DbConnection connection)

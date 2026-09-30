@@ -38,6 +38,12 @@ public interface IChatStore
     /// best-first ranked hits. Query syntax handling is the store's business
     /// (the SQLite store degrades broken FTS5 syntax to a phrase match).</summary>
     Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20);
+
+    /// <summary>Bulk purge (moderation-completion_20260930): HARD-deletes
+    /// the room's newest <paramref name="last"/> messages (optionally only
+    /// one user's), returning the count. The FTS/reaction cleanup triggers
+    /// fire per deleted row; no tombstones.</summary>
+    Task<long> PurgeAsync(string room, long? user, int last);
 }
 
 /// <summary>In-memory chat store for tests and tokenless demos.</summary>
@@ -102,6 +108,20 @@ public sealed class InMemoryChatStore : IChatStore
                 return Task.FromResult<IReadOnlyList<ChatMessage>>(Array.Empty<ChatMessage>());
             IReadOnlyList<ChatMessage> recent = list.Skip(Math.Max(0, list.Count - limit)).ToList();
             return Task.FromResult(recent);
+        }
+    }
+
+    public Task<long> PurgeAsync(string room, long? user, int last)
+    {
+        lock (_gate)
+        {
+            if (!_rooms.TryGetValue(room, out var list))
+                return Task.FromResult(0L);
+            // last-N semantics: remove the NEWEST `last` matching messages.
+            var matching = list.Where(m => user is null || user.Value == 0 || m.SenderUid == user.Value).ToList();
+            var toRemove = matching.TakeLast(Math.Max(0, last)).ToHashSet();
+            list.RemoveAll(toRemove.Contains);
+            return Task.FromResult((long)toRemove.Count);
         }
     }
 

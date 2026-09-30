@@ -121,7 +121,7 @@ var oidc = OidcOptions.FromConfiguration(builder.Configuration,
 var federation = FederationOptions.FromConfiguration(builder.Configuration);
 
 var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits,
-    reactions, storage.Channels, federation, configure: app =>
+    reactions, storage.Channels, storage.Audit, federation, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")

@@ -60,6 +60,11 @@ public static class SfuVerbs
     public const string CategoryUpdate = "CATEGORY_UPDATE";
     public const string CategoryDelete = "CATEGORY_DELETE";
     public const string Leave = "LEAVE";
+
+    // Moderation completion (moderation-completion_20260930). PURGE is the
+    // bulk hard delete; AUDIT reads the admin-action trail.
+    public const string Purge = "PURGE";
+    public const string Audit = "AUDIT";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -111,6 +116,12 @@ public static class SfuVerbs
     public const string ChannelsReply = "CHANNELS";
     public const string ChannelRowReply = "CHANNEL_ROW";
     public const string ChannelEvent = "CHANNEL";
+
+    // Moderation-completion lines. PURGED is the direct reply AND the room
+    // relay (ROLE precedent); AUDIT + AUDIT_ROW are the listing pair.
+    public const string PurgedReply = "PURGED";
+    public const string AuditReply = "AUDIT";
+    public const string AuditRowReply = "AUDIT_ROW";
 }
 
 /// <summary>Media type byte of the binary envelope prefix.</summary>
@@ -204,6 +215,22 @@ public static class SfuLines
 
     public static string ChannelEvent(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
         => $"CHANNEL {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, archived)}";
+
+    /// <summary>Moderation-completion lines. AUDIT_ROW detail/room/target
+    /// omitted when null; ok always 0|1.</summary>
+    public static string Purged(string room, long count, string actor)
+        => $"PURGED room={Uri.EscapeDataString(room)} count={count} by={Uri.EscapeDataString(actor)}";
+
+    public static string AuditReply(int count) => $"AUDIT count={count}";
+
+    public static string AuditRow(long id, string? actorName, string action, string? room, string? target, string? detail, bool ok, long createdMs)
+        => $"AUDIT_ROW id={id}"
+           + (actorName is null ? "" : $" actor={Uri.EscapeDataString(actorName)}")
+           + $" action={Uri.EscapeDataString(action)}"
+           + (room is null ? "" : $" room={Uri.EscapeDataString(room)}")
+           + (target is null ? "" : $" target={Uri.EscapeDataString(target)}")
+           + (detail is null ? "" : $" detail={Uri.EscapeDataString(detail)}")
+           + $" ok={(ok ? 1 : 0)} ts={createdMs}";
 
     /// <summary>INVITE_LIST header; the count of INVITE lines that follow.</summary>
     public static string Invites(int count) => $"INVITES count={count}";

@@ -105,6 +105,29 @@ public sealed class MyChatStore : IChatStore
         return rows.Select(r => new ChatSearchRow((long)r.Id, (string)r.Room, (string)r.From,
             (long)r.TsMs, (string)r.Text)).ToList();
     }
+
+    /// <summary>Bulk purge (moderation-completion_20260930): hard-deletes
+    /// the newest matching rows; InnoDB maintains the FULLTEXT index and
+    /// the reaction-cascade triggers fire per row. last clamped (wire cap
+    /// 500). The derived-table wrap defeats MySQL's target-table
+    /// subquery restriction.</summary>
+    public async Task<long> PurgeAsync(string room, long? user, int last)
+    {
+        last = Math.Clamp(last, 1, 500);
+        using var connection = _db.Open();
+        return await connection.ExecuteAsync(
+            """
+            DELETE FROM messages WHERE id IN (
+                SELECT id FROM (
+                    SELECT id FROM messages
+                    WHERE room = @room
+                      AND (@userId IS NULL OR sender_uid = @userId)
+                    ORDER BY id DESC LIMIT @last
+                ) AS victims
+            )
+            """,
+            new { room, userId = user, last });
+    }
 }
 
 /// <summary>MySQL-backed room-token persistence.</summary>

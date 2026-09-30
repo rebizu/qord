@@ -27,6 +27,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly IRoomAccessStore? _roomAccess;
     private readonly IReactionStore? _reactions;
     private readonly IChannelStore? _channels;
+    private readonly IAuditStore? _audit;
 
     /// <summary>The reactable emoji set (reactions_20260929): the quick
     /// palette bounds the spam surface — a user can hold at most one
@@ -35,6 +36,20 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private static readonly HashSet<string> ReactionPalette = new()
     {
         "👍", "❤️", "😂", "😮", "😢", "🎉",
+    };
+
+    /// <summary>The admin verbs whose outcome is audit-logged
+    /// (moderation-completion_20260930): success AND refusal. Reads
+    /// (INVITE_LIST/BANLIST/CHANNELS/ROOM_ROLES/AUDIT…) are not actions.
+    /// The capture seam lives in HandleControlAsync.</summary>
+    private static readonly HashSet<string> AuditedVerbs = new()
+    {
+        "KICK", "BAN", "UNBAN", "MUTE", "UNMUTE", "MSGDEL", "ROLE_SET",
+        "INVITE_MINT", "INVITE_REVOKE", "BOT_MINT", "BOT_REVOKE",
+        "CHANNEL_CREATE", "CHANNEL_UPDATE", "CHANNEL_ARCHIVE",
+        "CHANNEL_UNARCHIVE", "CATEGORY_CREATE", "CATEGORY_UPDATE",
+        "CATEGORY_DELETE", "PURGE", "ACCOUNT_DISABLE", "ACCOUNT_ENABLE",
+        "SETTINGS_SET", "ROOM_ROLE",
     };
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
@@ -47,6 +62,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
     private DateTimeOffset _lastKeyframeReq = DateTimeOffset.MinValue;
 
+    /// <summary>When non-null, every reply line this verb produces is
+    /// captured — the audit seam reads the first one as the outcome
+    /// (moderation-completion_20260930).</summary>
+    private List<string>? _auditCapture;
+
     /// <summary>Real QOV headers are 24/32 bytes; 8 KiB of base64 is a
     /// generous ceiling that still blocks memory-amplification abuse.</summary>
     private const int MaxConfigDataChars = 8192;
@@ -54,7 +74,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
         IIdentityStores identity, Recordings.RecordingManager? recordings = null,
         IRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
-        IReactionStore? reactions = null, IChannelStore? channels = null)
+        IReactionStore? reactions = null, IChannelStore? channels = null, IAuditStore? audit = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -66,6 +86,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _watches = watches;
         _reactions = reactions;
         _channels = channels;
+        _audit = audit;
         Name = "anon";
         ConnectionId = Guid.NewGuid().ToString("N");
     }
@@ -168,6 +189,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             return;
         }
 
+        // Audit seam (moderation-completion_20260930): admin verbs record
+        // their OUTCOME — the first reply line decides success vs refusal
+        // (replies are already flushed by the time this runs, so auditing
+        // never delays or blocks them). Best-effort: an audit failure must
+        // not break the action or the socket.
+        var auditVerb = _audit is not null && AuditedVerbs.Contains(control.Verb);
+        List<string>? capture = null;
+        if (auditVerb)
+            _auditCapture = capture = new List<string>();
+
         try
         {
             await RouteControlAsync(control, ct);
@@ -187,6 +218,30 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             // The neutral seam (storage-providers_20260929) keeps provider
             // packages out of this file.
             await SendLineAsync(SfuLines.Error("conflict, try again"), ct);
+        }
+        finally
+        {
+            if (capture is not null)
+            {
+                _auditCapture = null;
+                var first = capture.Count > 0 ? capture[0] : "ERR no reply";
+                var ok = !first.StartsWith("ERR", StringComparison.Ordinal);
+                try
+                {
+                    _audit!.Append(
+                        User?.Id,
+                        User is null ? null : $"{User.Name}#{User.Discriminator}",
+                        control.Verb,
+                        control.Args.TryGetValue("room", out var roomArg) ? Uri.UnescapeDataString(roomArg) : null,
+                        control.Args.TryGetValue("user", out var userArg) ? Uri.UnescapeDataString(userArg) : null,
+                        capture.Count > 0 ? first : "no reply",
+                        ok);
+                }
+                catch
+                {
+                    // Audit failures are swallowed by design (spec).
+                }
+            }
         }
     }
 
@@ -1154,6 +1209,42 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 break;
             }
 
+            case SfuVerbs.Purge:
+            {
+                var purgeRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                long? user = control.Args.TryGetValue("user", out var purgeUser)
+                    ? (long.TryParse(purgeUser, out var pu) ? pu : throw new ControlLineFormatException("valid user required"))
+                    : null;
+                var last = control.Args.TryGetValue("last", out var purgeLast) ? int.Parse(purgeLast) : 50;
+                RequireJoined();
+                RequireAuthenticated();
+                RequireModerationAdmin(purgeRoom);
+                // Hard delete (spec): the store's triggers clean FTS + reactions;
+                // live clients keep rendering until reload (documented).
+                var count = await _chat.PurgeAsync(purgeRoom, user, last);
+                var actor = ModeratorLabel();
+                await SendLineAsync(SfuLines.Purged(purgeRoom, count, actor), ct);
+                await RoomRelay.BroadcastAsync(_rooms, purgeRoom, SfuLines.Purged(purgeRoom, count, actor));
+                break;
+            }
+
+            case SfuVerbs.Audit:
+            {
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                long? actor = control.Args.TryGetValue("actor", out var auditActor) ? long.Parse(auditActor) : null;
+                var auditRoom = control.Args.TryGetValue("room", out var auditRoomArg) ? Uri.UnescapeDataString(auditRoomArg) : null;
+                var action = control.Args.TryGetValue("action", out var auditAction) ? Uri.UnescapeDataString(auditAction) : null;
+                var limit = control.Args.TryGetValue("limit", out var auditLimit) ? int.Parse(auditLimit) : 100;
+                var auditRows = _audit!.List(actor, auditRoom, action, limit);
+                await SendLineAsync(SfuLines.AuditReply(auditRows.Count), ct);
+                foreach (var row in auditRows)
+                    await SendLineAsync(SfuLines.AuditRow(row.Id, row.ActorName, row.Action,
+                        row.Room, row.Target, row.Detail, row.IsOk, row.CreatedMs), ct);
+                break;
+            }
+
             case SfuVerbs.Bye:
                 await SendLineAsync(SfuLines.Ok(), ct);
                 _rooms.Leave(this);
@@ -1727,6 +1818,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
     public async Task SendLineAsync(string line, CancellationToken ct = default)
     {
+        _auditCapture?.Add(line);
         var bytes = System.Text.Encoding.UTF8.GetBytes(line + "\n");
         await SendAsync(bytes, WebSocketMessageType.Text, ct);
     }
