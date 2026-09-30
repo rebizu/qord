@@ -189,6 +189,23 @@ public abstract class ClusterStoreContract
     }
 
     [Fact]
+    public void RenameCascadesTheRoomClaim()
+    {
+        if (Skip) return;
+        var cluster = Store;
+        var channels = CreateChannelStore();
+        channels.Create("lounge", "voice");
+        cluster.ClaimRoom("lounge", "node-a", nowMs: 100, staleBeforeMs: 80);
+
+        // The owning node's claim follows the rename — its heartbeat keeps
+        // refreshing the room it still serves (the gate's live-rename
+        // scenario depends on this).
+        channels.Rename("lounge", "main", outboxEvent: """{"op":"channel.update","name":"lounge","to":"main"}""");
+        Assert.Equal("node-a", cluster.FindOwner("main")!.NodeId);
+        Assert.Null(cluster.FindOwner("lounge"));
+    }
+
+    [Fact]
     public void RegistryOutboxAppendsAndFetchesSinceCursor()
     {
         if (Skip) return;

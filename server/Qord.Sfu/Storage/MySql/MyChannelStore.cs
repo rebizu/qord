@@ -108,6 +108,13 @@ public sealed class MyChannelStore : IChannelStore
             if (outboxEvent is not null)
                 connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
                     new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+            // Cluster claims follow the room (clustering_20260930): the
+            // owning node's claim moves with the rename so its heartbeat
+            // keeps refreshing the room it still serves. Server providers
+            // always carry room_owners; SQLite (single-node, no cluster
+            // state) skips this statement.
+            connection.Execute("UPDATE room_owners SET room = @newName WHERE room = @oldName",
+                new { oldName, newName }, transaction);
             transaction.Commit();
         }
         catch (MySqlException e) when (StorageConflicts.IsUniqueConstraint(e))
