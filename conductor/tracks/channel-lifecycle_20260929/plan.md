@@ -5,9 +5,9 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Ordered after
 `reactions_20260929` (no code dependency).
 
-## Phase 1: Channel registry — schema, store family, migration, bootstrap
+## Phase 1: Channel registry — schema, store family, migration, bootstrap [checkpoint: 19bf8e0]
 
-- [ ] Task: Write failing store-contract tests — channels/categories CRUD
+- [x] Task: Write failing store-contract tests — channels/categories CRUD
   (create, duplicate-name ERR, unknown-category ERR, list ordering:
   uncategorized first then categories by position, channels by position);
   rename cascade verified across messages/room_members/room_settings/
@@ -18,7 +18,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   `IChannelStore` family — `SqliteChannelStore`, `PgChannelStore`,
   `MyChannelStore` (Dapper materialization rules per provider notes) —
   migrations (sqlite `user_version` 6; server `schema_migrations` v2),
-  bootstrap defaults + backfill; parity matrices extended
+  bootstrap defaults + backfill; parity matrices extended [19bf8e0]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Wire — listing, admin verbs, LEAVE, broadcasts, join discipline
