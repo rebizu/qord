@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chat from './lib/Chat.svelte';
   import Login from './lib/Login.svelte';
-  import { bootServers, setActiveOrigin } from './lib/servers';
+  import { activeSessionToken, bootServers, setActiveOrigin, wsUrlFor } from './lib/servers';
   import type { SfuConnection, Identity, ServerList } from '@qord/protocol';
 
   // Multi-server runtime (federation-client_20260928): one live connection
@@ -22,6 +22,29 @@
   function handleStart(connection: SfuConnection, identity: Identity | null, room: string) {
     remember(activeOrigin);
     view = { mode: 'chat', connection, identity, room };
+  }
+
+  /** Channel switching (channel-lifecycle_20260929): a fresh connection
+   * into the new channel — full history + presence backfill per click.
+   * The old socket closes only after the new one is up (no logged-out
+   * flash on a refused switch). */
+  async function handleSwitchRoom(room: string) {
+    if (view.mode !== 'chat') return;
+    const previous = view.connection;
+    const connection = new SfuConnection({
+      url: wsUrlFor(activeOrigin),
+      room,
+      name: view.identity?.name ?? 'me',
+      token: activeSessionToken() ?? '',
+    });
+    try {
+      await connection.connect();
+    } catch {
+      void connection.close();
+      return; // refused (dead session?) — the old view stays
+    }
+    void previous.close();
+    view = { mode: 'chat', connection, identity: view.identity, room };
   }
 
   function handleLeave() {
@@ -51,5 +74,5 @@
     <Login origin={activeOrigin} {servers} onStart={handleStart} onSwitch={handleSwitch} />
   {/key}
 {:else}
-  <Chat connection={view.connection} identity={view.identity} room={view.room} onLeave={handleLeave} />
+  <Chat connection={view.connection} identity={view.identity} room={view.room} onLeave={handleLeave} onSwitchRoom={handleSwitchRoom} />
 {/if}

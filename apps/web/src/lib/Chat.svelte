@@ -6,6 +6,7 @@
     webSocketFactory,
     Verbs,
     canDeleteMessage,
+    ChannelListState,
     ReactionState,
     REACTION_PALETTE,
     canModerate,
@@ -14,6 +15,7 @@
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
   import BanList from './BanList.svelte';
+  import ChannelSidebar from './ChannelSidebar.svelte';
   import ChannelSettings from './ChannelSettings.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
@@ -33,6 +35,7 @@
     connection: SfuConnection;
     identity: Identity | null;
     room: string;
+    onSwitchRoom: (room: string) => void;
     onLeave: () => void;
   } = $props();
 
@@ -159,6 +162,13 @@
   // this version counter makes Svelte re-render the chips when events land.
   const reactionState = new ReactionState(identity?.user ?? null, identity?.name ?? null);
   let reactionsVersion = $state(0);
+  // Channel sidebar state (channel-lifecycle_20260929): reducer in
+  // @qord/protocol; the version counter drives Svelte re-renders.
+  const channelState = new ChannelListState();
+  let channelsVersion = $state(0);
+  // A self-addressed LEFT we did not ask for = an archive kick: the room
+  // view is dead, the sidebar is the way out.
+  let channelArchivedUnderUs = $state(false);
   let status = $state('joined');
   let composer = $state('');
   let listEl: HTMLUListElement | undefined = $state();
@@ -186,8 +196,35 @@
 
   let watchRelay = $state<WatchRelayState | null>(null);
 
+  connection.send(Verbs.channels());
+
   connection.events.add((ev) => {
     switch (ev.kind) {
+      case 'channels':
+        // Header first: clear pending rows; the CHANNEL_ROW events that
+        // follow rebuild the map in server-sorted order.
+        channelState.replace([]);
+        channelsVersion++;
+        break;
+      case 'channelRow':
+        channelState.upsert({
+          name: ev.name, kind: ev.chanKind, topic: ev.topic, pos: ev.pos,
+          category: ev.category, catPos: ev.catPos, archived: ev.archived,
+        });
+        channelsVersion++;
+        break;
+      case 'channel':
+        channelState.upsert({
+          name: ev.name, kind: ev.chanKind, topic: ev.topic, pos: ev.pos,
+          category: ev.category, catPos: ev.catPos, archived: ev.archived,
+        });
+        if (ev.name === room && ev.archived) channelArchivedUnderUs = true;
+        channelsVersion++;
+        break;
+      case 'left':
+        if (ev.name === me) channelArchivedUnderUs = true;
+        removeMember(ev.name, ev.user);
+        break;
       case 'watch':
         watchRelay = { rec: ev.rec, posMs: ev.posMs, playing: ev.state === 'playing', by: ev.by, atMs: ev.atMs };
         break;
@@ -243,9 +280,6 @@
       }
       case 'joined':
         upsertMember(ev.name, ev.user, ev.bot);
-        break;
-      case 'left':
-        removeMember(ev.name, ev.user);
         break;
       case 'recording':
         if (ev.state === 'started') {
@@ -307,8 +341,18 @@
 
   <nav class="channels">
     <h2>{room}</h2>
+    {#if channelArchivedUnderUs}
+      <p class="archived-note">this channel was archived — pick another one</p>
+    {/if}
+    <ChannelSidebar
+      {connection}
+      channels={channelState}
+      version={channelsVersion}
+      activeRoom={room}
+      {isAdmin}
+      onSwitch={onSwitchRoom}
+    />
     <ul class="channel-list">
-      <li class="active"># {room}</li>
       <li
         class="voice-channel"
         class:live={voice?.status === 'joined'}
@@ -485,6 +529,13 @@
     color: var(--accent);
     font-size: 22px;
     font-weight: 700;
+  }
+  .archived-note {
+    margin: 0 0 0.4rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(255, 170, 80, 0.15);
+    font-size: 0.75rem;
   }
   .channels {
     background: var(--bg-1);
