@@ -21,9 +21,9 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   bootstrap defaults + backfill; parity matrices extended [19bf8e0]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Wire — listing, admin verbs, LEAVE, broadcasts, join discipline
+## Phase 2: Wire — listing, admin verbs, LEAVE, broadcasts, join discipline [checkpoint: 96701c9]
 
-- [ ] Task: Write failing tests — golden transcript fixture extended
+- [x] Task: Write failing tests — golden transcript fixture extended
   (CHANNELS/CHANNEL_ROW/CHANNEL_CREATE/CHANNEL_UPDATE/CHANNEL_ARCHIVE/
   CHANNEL_UNARCHIVE/CATEGORY_CREATE/CATEGORY_UPDATE/CATEGORY_DELETE/
   CHANNEL/LEAVE/LEFT), executed by BOTH @qord/protocol and
@@ -31,11 +31,11 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   exact; CHANNEL broadcast convergence; rename cascade live (members see
   the new name); archive kicks live members; JOIN unknown/archived ERRs;
   INVITE_MINT requires existing channel; LEAVE→JOIN switching on one
-  socket
-- [ ] Task: Implement the verbs + relays + join discipline + INVITE_MINT
+  socket [66619ad]
+- [x] Task: Implement the verbs + relays + join discipline + INVITE_MINT
   gate in WebSocketSession/SfuApp with BOTH compositions checked; rename
   updates live RoomRegistry + sessions' RoomName; PROTOCOL.md in the same
-  commit
+  commit [96701c9]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client — sidebar, admin panel, switching
