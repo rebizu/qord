@@ -58,3 +58,7 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   table); README pointer; AGENTS.md track notes; gate verification —
   criteria 1–6 from spec.md; stop for review [3a5bb03]
 - [ ] Task: Phase Verification & Checkpoint — clustering gate
+
+## Phase: Review Fixes
+
+- [x] Task: Apply review suggestions [ed95d1a]
