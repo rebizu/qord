@@ -248,6 +248,7 @@
         {/each}
       {/if}
     </form>
+  <ChannelBrowser origin={origin} onPick={(picked) => { room = picked; }} />
     <ServerSwitcher {servers} {origin} onSwitch={onSwitch} />
   </div>
 {/if}

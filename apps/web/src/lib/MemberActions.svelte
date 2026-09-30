@@ -37,6 +37,23 @@
     open = false;
   }
 
+  function purge() {
+    connection.send(Verbs.purge(room, { user: member.user ?? undefined }));
+    open = false;
+  }
+
+  function disable() {
+    if (member.user === undefined) return;
+    connection.send(Verbs.accountDisable(member.user));
+    open = false;
+  }
+
+  function enable() {
+    if (member.user === undefined) return;
+    connection.send(Verbs.accountEnable(member.user));
+    open = false;
+  }
+
   function setRole(role: string) {
     if (member.user === undefined || !canSetRole(myRole, member.user, myId ?? -1)) return;
     connection.send(Verbs.roleSet(member.user, role));
@@ -57,6 +74,13 @@
       <button type="button" onclick={() => act('kick')}>kick</button>
       <button type="button" onclick={() => act('ban')}>ban</button>
       <button type="button" onclick={() => act('mute')}>mute</button>
+      {#if member.user !== undefined}
+        <button type="button" title="delete this member's recent messages in this channel" onclick={purge}>purge</button>
+      {/if}
+      {#if (isOwner || myRole === 'admin') && member.user !== undefined && member.bot !== true && member.user !== myId}
+        <button type="button" class="role" title="disable account server-wide" onclick={disable}>disable</button>
+        <button type="button" class="role" title="re-enable account" onclick={enable}>enable</button>
+      {/if}
       {#if isOwner && member.user !== undefined && member.bot !== true}
         <button type="button" class="role" onclick={() => (settingRole = !settingRole)}>role…</button>
       {/if}
