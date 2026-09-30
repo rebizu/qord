@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Ordered after
 `moderation-completion_20260930`.
 
-## Phase 1: Cluster state — nodes, ownership, outbox (store layer)
+## Phase 1: Cluster state — nodes, ownership, outbox (store layer) [checkpoint: 81dce29]
 
 - [x] Task: Write failing store tests — `IClusterStore` family:
   node heartbeat (upsert), claim arbitration (INSERT unique-room race →
