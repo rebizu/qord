@@ -1,0 +1,9 @@
+{
+  "trackId": "moderation-completion_20260930",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-30",
+  "milestone": "Moderation completion: audit_log (every admin verb outcome + lifecycle, AUDIT/AUDIT_ROW listing), PURGE (hard delete, last-N per-user optional, moderator+), ACCOUNT_DISABLE/ENABLE (owner+admin, strictly-above-target, live revocation, all entry seams), allow_anonymous + discoverable channels (per-channel flags, browse-before-sign-in), client panels (audit, purge, disable, login browser); provider-neutral parity",
+  "dependsOn": "channel-lifecycle_20260929 (channels + audit targets)",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test, node suites); loopback matrix (audit coverage incl. refusals, purge counts + FTS/reactions cleanup, disable authority + live revocation + entry seams, anonymous/discoverable); parity on Postgres + MySQL; golden + PROTOCOL.md one commit; live gate round trip; owner-run visual pass handed off"
+}
