@@ -17,17 +17,17 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   (best-effort, never blocking the reply) [7998364]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Account disable (server)
+## Phase 2: Account disable (server) [checkpoint: d5bc1f5]
 
-- [ ] Task: Write failing tests — disable authority matrix (owner
+- [x] Task: Write failing tests — disable authority matrix (owner
   disables anyone-but-self; admin disables admins+members, NOT the
   owner; member ERR), live revocation (sessions revoked, socket kicked
   with ABORT, media unpublished), every entry seam refuses (ses/bot
   AUTH, invite burn BEFORE burning, CLAIM post-mint, JOIN), history
-  stays visible
-- [ ] Task: Implement `users.disabled` column (migration) +
+  stays visible [66619ad-shape red: AccountDisableLoopbackTests]
+- [x] Task: Implement `users.disabled` column (migration) +
   `ACCOUNT_DISABLE/ENABLE` verbs + `ACCOUNT` reply + enforcement at the
-  fresh-read seams
+  fresh-read seams [d5bc1f5]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: allow_anonymous + discoverable (server + client)
