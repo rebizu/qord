@@ -52,12 +52,14 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   composition wiring checked against BOTH compositions [5317b59]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Parity + live gate + docs + close
+## Phase 4: Parity + live gate + docs + close [checkpoint: 6035e65]
 
-- [ ] Task: Extend and run provider parity suites (channel scenarios on
+- [x] Task: Extend and run provider parity suites (channel scenarios on
   Postgres + MySQL); live gate `tools/gate channels` (admin + member node
   clients: create → see broadcast → rename → switch → archive round trip)
-- [ ] Task: Docs — OPERATIONS.md/README channel-admin section; AGENTS.md
+  [parity batteries landed in Phase 1 and stayed green through Phases 2–3;
+  gate green 15/15 checks]
+- [x] Task: Docs — OPERATIONS.md/README channel-admin section; AGENTS.md
   track notes; gate verification — criteria 1–6 from spec.md; stop for
-  review
+  review [6035e65]
 - [ ] Task: Phase Verification & Checkpoint — channel-lifecycle gate
