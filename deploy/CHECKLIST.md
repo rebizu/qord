@@ -105,6 +105,32 @@ window (or private window) for the two-member steps.
     the login pre-filled; claiming it lands the third member in `general`
     (and the login switcher now lists the session).
 
+## Clustering pass (owner-run, ~5 min, optional — needs the cluster stack)
+
+Runs the two-node stack (`docker compose -f docker-compose.cluster.yml
+up --build -d`); needs a **second browser profile or private window** per
+node you test through. `QORD_PUBLIC_URL` defaults to the loopback ports —
+this pass is single-machine only.
+
+26. **Land on the owner**: open `http://localhost:8081` (node A), sign in
+    (bootstrap token from `docker compose logs qord-a`), join `general` →
+    normal room. Open `http://localhost:8082` (node B) in the private
+    window, sign up, join `general` → the client relocates to node A —
+    chat and presence work as if it were one server.
+27. **Cross-node sidebar**: through node A, create a channel (e.g. `fps`)
+    → within ~2s the node-B window's sidebar shows it (registry outbox).
+28. **Rename moves a live room**: join the new channel from the node-B
+    window; through node A rename it → the node-B window's tab stays
+    connected, the room moves under the new name, messages keep flowing.
+29. **Archive kicks across nodes**: archive the channel through node A →
+    the node-B member is kicked in place (banner), standing membership
+    intact.
+30. **Node death re-homes**: `docker compose -f docker-compose.cluster.yml
+    stop qord-b` → the node-B window loses its socket; ~20s later, join
+    the same channel from a fresh client on **node A**, then
+    `start qord-b` again and join through **B** → no relocation loop, the
+    room is served by whoever owns it now (expiry re-home).
+
 ## Housekeeping
 
 - Stop: `docker compose down` (data persists in `deploy/data/`).

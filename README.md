@@ -305,7 +305,9 @@ Architecture and agent guidance: [AGENTS.md](./AGENTS.md); founding document:
   (control-line verbs, media envelopes, HTTP surface) for building bots
   and alternative clients
 - [docs/OPERATIONS.md](./docs/OPERATIONS.md) — running an instance:
-  configuration reference, data layout, backup/restore, upgrades
+  configuration reference, data layout, backup/restore, upgrades,
+  storage providers, and clustering (multi-node via HOME sharding,
+  `deploy/docker-compose.cluster.yml`)
 - [CHANGELOG.md](./CHANGELOG.md) — what shipped in each version
 
 ## License

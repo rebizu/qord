@@ -115,13 +115,67 @@ QORD_DB="Host=db.internal;Username=qord;Password=…;Database=qord"
 - **MySQL floor**: ≥ 8.0.16 (enforced CHECK constraints). Set
   `innodb_ft_min_token_size=1` if you need short-word search (requires
   rebuilding the FULLTEXT index after changing).
-- Live state (rooms, voice, publications) is process memory as before: one
-  server instance per database, as with SQLite — the provider swap buys
-  managed operations, not horizontal scale.
+- Live state (rooms, voice, publications) is process memory: without
+  `QORD_NODE_ID` one server instance serves one database, as with SQLite.
+  With node ids the same database backs a multi-node cluster — see
+  §Clustering below.
 - **Docker compose**: set `QORD_DB_PROVIDER`, `QORD_DB`, and (for a
   migration) `QORD_IMPORT_DB` in `deploy/.env`; compose passes them
   through. The server-provider database itself is NOT part of the compose
   stack — point at a managed instance or add the service yourself.
+
+## Clustering (clustering_20260930)
+
+Several qord processes can share ONE Postgres/MySQL database, with every
+channel owned by exactly one node at a time. A client that joins a room on
+the "wrong" node receives `HOME room= node=<owner url>` and relocates its
+entire connection (chat, presence, voice, video) to the owner — there is
+**no cross-node media relay and no cross-node chat fan-out**; a room lives
+entirely on one node. Cross-node coordination is rows in the shared
+database: node liveness (`cluster_nodes`, heartbeat ~5s), room ownership
+(`room_owners`, heartbeat ~5s, expiry ~20s), and a registry outbox
+(`registry_events`, polled ~1/s) that converges channel/category changes
+onto every node's sidebar and live rooms within about a second.
+
+- **Activation**: set `QORD_NODE_ID` (unique per node, stable across
+  restarts) + `QORD_DB_PROVIDER=postgres|mysql`. SQLite + node id is a
+  startup ERR — a SQLite file cannot be shared. Without `QORD_NODE_ID` the
+  server is single-node, byte-for-byte today's behavior, on any provider.
+- **`QORD_PUBLIC_URL`** is what clients receive in HOME lines. It defaults
+  to the first `QORD_URLS` address — set it explicitly to the
+  client-reachable address (public host, or a proxy that preserves Host).
+  A HOME url clients cannot reach is a misconfigured cluster.
+- **Single-node vs cluster decision table**:
+  | You want | Run |
+  |---|---|
+  | One box, one process, simple | SQLite (default) |
+  | Managed backups / HA database, one process | server provider, no node id |
+  | Several processes on several boxes, one community | server provider + node ids |
+- **Failure model**: a dead node's claims stop heartbeating and expire
+  after ~20s; the next joiner of that room claims it wherever it lands
+  (auto re-home — no operator action). A node that is partitioned but
+  alive keeps serving its own members; its heartbeats stop refreshing, so
+  once the expiry passes the room can be claimed elsewhere — clients from
+  both sides keep working against their own node until they reconnect
+  (reconnects HOME to the current owner). There is no split-brain
+  arbitration beyond the heartbeat: keep heartbeats healthy (a database
+  blip is survived, the next tick retries).
+- **Recordings & clips stay bytes-on-the-owning-node**: flat files under
+  that node's `QORD_RECORDINGS` / `QORD_CLIPS`; metadata rows (with
+  absolute paths) are shared. Replay of a recording happens from the node
+  that owns the file. Operators wanting cross-node replay mount a shared
+  filesystem (NFS/GlusterFS) at the SAME path on every node — no code
+  change, the absolute paths just resolve everywhere. Per-node disks mean
+  a recording made on node A is only replayable while A holds those bytes.
+- **Graceful restarts**: claims of a restarting node expire like a crash
+  (up to ~20s of HOMEs to the old url — clients retry/relocate); the
+  registry tables are shared, so a booting node is already consistent and
+  skips the outbox history (cursor starts at the head).
+- **Try it**: `deploy/docker-compose.cluster.yml` runs two nodes + a
+  Postgres; join `general` through port 8081, then through 8082 — the
+  second client relocates to the first node. The live gate
+  (`pnpm --filter @qord/gate cluster`) proves the whole story on a real
+  Postgres, including killing a node mid-run.
 
 
 ## Channel administration (channel-lifecycle_20260929)

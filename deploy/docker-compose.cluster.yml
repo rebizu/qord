@@ -1,0 +1,66 @@
+# qord CLUSTER stack (clustering_20260930) — TWO nodes on ONE shared
+# Postgres. Run from deploy/:
+#
+#   docker compose -f docker-compose.cluster.yml up --build -d
+#   docker compose -f docker-compose.cluster.yml logs qord-a | grep -E 'token|bootstrap'
+#
+# Join through either port; a room you join on the "wrong" node answers
+# HOME and your client relocates to the owning node automatically.
+#
+# CRITICAL: QORD_PUBLIC_URL is what clients receive in HOME lines — it must
+# be reachable FROM THE CLIENTS. The loopback ports below work for trying
+# it on one machine; in production put each node behind its own public
+# host/port (or a reverse proxy that preserves Host) and set
+# QORD_PUBLIC_URL to that public address.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: qord
+    # Not exposed to the host — only the nodes talk to it.
+    restart: unless-stopped
+
+  qord-a:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      - db
+    ports:
+      - "8081:8080"
+    environment:
+      QORD_URLS: http://0.0.0.0:8080
+      QORD_DB_PROVIDER: postgres
+      QORD_DB: Host=db;Username=postgres;Password=qord;Database=postgres
+      # Cluster identity (clustering_20260930): requires a server provider.
+      QORD_NODE_ID: node-a
+      QORD_PUBLIC_URL: ${NODE_A_PUBLIC_URL:-http://127.0.0.1:8081}
+      QORD_RECORDINGS: /data/recordings
+    volumes:
+      # Recordings/clip BYTES stay on the node that owns the room (see
+      # OPERATIONS.md §Clustering). A shared mount (NFS/GlusterFS) mounted
+      # at the SAME path on every node makes recordings replayable from
+      # any node; per-node local disks keep them bytes-on-owner only.
+      - ./data-a:/data
+    restart: unless-stopped
+
+  qord-b:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      - db
+    ports:
+      - "8082:8080"
+    environment:
+      QORD_URLS: http://0.0.0.0:8080
+      QORD_DB_PROVIDER: postgres
+      QORD_DB: Host=db;Username=postgres;Password=qord;Database=postgres
+      QORD_NODE_ID: node-b
+      QORD_PUBLIC_URL: ${NODE_B_PUBLIC_URL:-http://127.0.0.1:8082}
+      QORD_RECORDINGS: /data/recordings
+    volumes:
+      # Shared mount example (replay from any node):
+      #   ./shared-recordings:/data
+      - ./data-b:/data
+    restart: unless-stopped

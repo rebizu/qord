@@ -837,3 +837,54 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   green runs — same family as the earlier kick-teardown flake. If it
   resurfaces, suspect broadcast/listing interleaving on a fresh socket, not
   the policy.
+
+## Clustering notes (added after clustering_20260930)
+
+- Cluster state lives in the SHARED server database: `cluster_nodes`
+  (heartbeat ~5s), `room_owners` (claim + heartbeat ~5s, expiry ~20s,
+  auto re-home via a freshness-predicated steal in `ClaimRoom`), and
+  `registry_events` (outbox). No node-to-node messaging exists — rows ARE
+  the protocol. `QORD_NODE_ID` activates; sqlite + node id is a startup
+  ERR; no node id = byte-for-byte single-node on any provider.
+- A room lives entirely on one node: foreign JOIN → `HOME room=
+  node=<owner url>` and NO join (the socket stays usable but unjoined —
+  LEAVE on it is the RequireJoined ERR). The claim is released on the
+  last live leave (`ReleaseIfEmpty`); heartbeats refresh only rooms with
+  live local members, and the sweep runs AFTER the refresh (order matters
+  — sweep-first would eat rooms one tick old).
+- The registry outbox write must be IN THE MUTATION'S TRANSACTION — every
+  mutating `IChannelStore` method takes `outboxEvent`; `registry_events`
+  exists on SQLite too so the pipeline is loopback-testable (single-node
+  production never writes it), but `cluster_nodes`/`room_owners` are
+  server-providers only. The rename CASCADE moves `room_owners` rows on
+  PG/MySQL — a stranded claim under the old name would split ownership
+  from the live room (the gate depends on it; SQLite skips the statement,
+  it has no such table).
+- Replay mirrors the single-node handlers EXACTLY: channel ops fire the
+  same `BroadcastChannelRowAsync` emitter (live and replay cannot drift);
+  rename moves the LIVE registry entry (`RoomRegistry.Rename` re-keys,
+  members' RoomName follow); archive broadcasts THEN kicks in place;
+  category ops replay as nothing (the handlers broadcast nothing). The
+  origin's poller skips its own events (`by=` in the payload) — its
+  handler already broadcast synchronously. `RegistrySync` starts its
+  cursor at the outbox head: registry tables are shared, a booting node
+  is already consistent, and live-room effects have no audience pre-join.
+- **HOME mid-handshake relocation (client)**: relocation cancels the old
+  handshake's waiters (they resolve with the HOME line itself) and the
+  interrupted `connect()` awaits the reconnect — without this, the new
+  node's replies satisfied the old waiters in shifted order and AUTH
+  consumed a stray IDENT (caught by the gate, fixed in @qord/protocol).
+- **Gate herding**: `dotnet run` is FORBIDDEN in gates — killing the
+  wrapper orphans the real server (keeps port + db pool). Spawn the
+  compiled binary with `detached: true` and kill the process GROUP
+  (`-pid`) — the apphost re-execs the runtime into a different pid
+  (native gate's leaked-shell lesson, again). Two sequential `freePort()`
+  probes can return the SAME just-released port — probe distinct. The
+  bootstrap token prints ONCE per database: only the first node waits
+  for it. The cluster gate spawns its own docker postgres (with `Port=`
+  in the connection string — forgetting it silently targets whatever
+  listens on 5432, e.g. the parity container, and every token looks
+  stale) and tears it down.
+- Timers (5s heartbeat/sweep, 1s registry poll) live in Program.cs ONLY
+  (retention-sweep precedent); loopback tests drive `HeartbeatTick()` /
+  `PollOnce()` directly with an injected clock.
