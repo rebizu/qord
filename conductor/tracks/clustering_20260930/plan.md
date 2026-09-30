@@ -61,4 +61,4 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase: Review Fixes
 
-- [x] Task: Apply review suggestions [ed95d1a]
+- [x] Task: Apply review suggestions [ed95d1a + a3901a8: FakeClusterStore.RegistryHead missed by the Phase 3 commit]
