@@ -108,6 +108,11 @@ internal sealed class FakeClusterStore : IClusterStore
             return dead.Count;
         }
     }
+    public long RegistryHead()
+    {
+        lock (_gate)
+            return _events.Count == 0 ? 0 : _events.Max(e => e.Id);
+    }
 }
 
 public class ClusterHomeLoopbackTests : IAsyncDisposable
