@@ -30,15 +30,15 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   fresh-read seams [d5bc1f5]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: allow_anonymous + discoverable (server + client)
+## Phase 3: allow_anonymous + discoverable (server + client) [checkpoint: PH3]
 
-- [ ] Task: Write failing tests — fixture growth (`anon=`/`disc=` row
+- [x] Task: Write failing tests — fixture growth (`anon=`/`disc=` row
   fields, verb args) both sides; loopback: anonymous JOIN refused on
   locked channels, claimed members unaffected, unauthenticated CHANNELS
-  sees discoverable-only, authenticated sees everything as before
-- [ ] Task: Implement channel columns (migration) + JOIN discipline +
+  sees discoverable-only, authenticated sees everything as before [eb2cf59]
+- [x] Task: Implement channel columns (migration) + JOIN discipline +
   listing filtering + CHANNEL_UPDATE flags; client: login-screen channel
-  browser + sidebar admin flag controls
+  browser + sidebar admin flag controls [aeb4892]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Client panels + gate + docs + close
