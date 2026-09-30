@@ -238,6 +238,15 @@ function buildLine(label: string): string {
     case 'watchTs': return Verbs.watchTs(5000, true);
     case 'watchStopVerb': return Verbs.watchStop();
     case 'watchTake': return Verbs.watchTake('watcher');
+    case 'channels': return Verbs.channels();
+    case 'channelCreate': return Verbs.channelCreate('projects', 'text', { topic: 'ship stuff', category: 'Work' });
+    case 'channelUpdate': return Verbs.channelUpdate('projects', { newName: 'dev', topic: '' });
+    case 'channelArchive': return Verbs.channelArchive('projects');
+    case 'channelUnarchive': return Verbs.channelUnarchive('projects');
+    case 'categoryCreate': return Verbs.categoryCreate('Work');
+    case 'categoryUpdate': return Verbs.categoryUpdate('Work', { newName: 'Projects', pos: 2 });
+    case 'categoryDelete': return Verbs.categoryDelete('Projects');
+    case 'leaveVerb': return Verbs.leave();
     case 'sessionStart': return Verbs.sessionStart('general');
     case 'sessionStop': return Verbs.sessionStop('general');
     case 'sessions': return Verbs.sessions('general');

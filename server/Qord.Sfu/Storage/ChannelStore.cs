@@ -16,6 +16,7 @@ public sealed record ChannelRow(
     long Position,
     long? CategoryId,
     string? CategoryName,
+    long CategoryPosition,
     long Archived)
 {
     public bool IsArchived => Archived != 0;
@@ -48,7 +49,9 @@ public interface IChannelStore
     /// name-keyed table in one transaction.</summary>
     void Rename(string oldName, string newName);
 
-    /// <summary>Partial attribute update; null keeps the stored value.</summary>
+    /// <summary>Partial attribute update; null keeps the stored value and
+    /// categoryId 0 clears it (uncategorize). An empty topic string clears
+    /// the topic (wire: topic=).</summary>
     void Update(string name, string? topic, string? kind, long? position, long? categoryId);
 
     void SetArchived(string name, bool archived);
@@ -81,7 +84,8 @@ public sealed class SqliteChannelStore : IChannelStore
         """
         SELECT c.name AS Name, c.kind AS Kind, c.topic AS Topic,
                c.position AS Position, c.category_id AS CategoryId,
-               cat.name AS CategoryName, c.archived AS Archived
+               cat.name AS CategoryName, COALESCE(cat.position, -1) AS CategoryPosition,
+               c.archived AS Archived
         FROM channels c LEFT JOIN channel_categories cat ON cat.id = c.category_id
         """;
 
@@ -168,7 +172,9 @@ public sealed class SqliteChannelStore : IChannelStore
                 topic = COALESCE(@topic, topic),
                 kind = COALESCE(@kind, kind),
                 position = COALESCE(@position, position),
-                category_id = COALESCE(@categoryId, category_id)
+                category_id = CASE WHEN @categoryId = 0 THEN NULL
+                                   WHEN @categoryId IS NULL THEN category_id
+                                   ELSE @categoryId END
             WHERE name = @name
             """,
             new { name, topic, kind, position, categoryId });

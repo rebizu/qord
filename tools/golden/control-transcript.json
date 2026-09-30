@@ -51,7 +51,16 @@
     "banlist": "BANLIST room=general",
     "roleSet": "ROLE_SET user=7 role=moderator",
     "react": "REACT room=general msg=41 emoji=%F0%9F%91%8D",
-    "unreact": "UNREACT room=general msg=41 emoji=%F0%9F%91%8D"
+    "unreact": "UNREACT room=general msg=41 emoji=%F0%9F%91%8D",
+    "channels": "CHANNELS",
+    "channelCreate": "CHANNEL_CREATE name=projects kind=text topic=ship%20stuff category=Work",
+    "channelUpdate": "CHANNEL_UPDATE name=projects new_name=dev topic=",
+    "channelArchive": "CHANNEL_ARCHIVE name=projects",
+    "channelUnarchive": "CHANNEL_UNARCHIVE name=projects",
+    "categoryCreate": "CATEGORY_CREATE name=Work",
+    "categoryUpdate": "CATEGORY_UPDATE name=Work new_name=Projects pos=2",
+    "categoryDelete": "CATEGORY_DELETE name=Projects",
+    "leaveVerb": "LEAVE"
   },
   "serverLines": {
     "ok": "OK",
@@ -109,7 +118,11 @@
     "msgTombstone": "MSG from=target ts=1790000000000 text= user=4 id=9 deleted=1",
     "reacted": "REACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=2",
     "unreacted": "UNREACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=1",
-    "reactionsRow": "REACTIONS msg=41 emoji=%F0%9F%91%8D count=2 names=rene,bob"
+    "reactionsRow": "REACTIONS msg=41 emoji=%F0%9F%91%8D count=2 names=rene,bob",
+    "channels": "CHANNELS count=3",
+    "channelRow": "CHANNEL_ROW name=projects kind=text topic=ship%20stuff pos=2 catpos=0 category=Work archived=0",
+    "channelRowArchived": "CHANNEL_ROW name=projects kind=text pos=2 catpos=-1 archived=1",
+    "channel": "CHANNEL name=dev kind=voice pos=3 catpos=1 category=Work archived=0"
   },
   "events": {
     "ok": {
@@ -476,7 +489,7 @@
       "msg": 41,
       "user": 7,
       "name": "rene",
-      "emoji": "👍",
+      "emoji": "\ud83d\udc4d",
       "count": 2
     },
     "unreacted": {
@@ -484,19 +497,53 @@
       "msg": 41,
       "user": 7,
       "name": "rene",
-      "emoji": "👍",
+      "emoji": "\ud83d\udc4d",
       "count": 1
     },
     "reactionsRow": {
       "kind": "reactions",
       "msg": 41,
-      "emoji": "👍",
+      "emoji": "\ud83d\udc4d",
       "count": 2,
       "names": [
         "rene",
         "bob"
       ]
+    },
+    "channels": {
+      "kind": "channels",
+      "count": 3
+    },
+    "channelRow": {
+      "kind": "channelRow",
+      "name": "projects",
+      "chanKind": "text",
+      "topic": "ship stuff",
+      "pos": 2,
+      "catPos": 0,
+      "category": "Work",
+      "archived": false
+    },
+    "channelRowArchived": {
+      "kind": "channelRow",
+      "name": "projects",
+      "chanKind": "text",
+      "topic": null,
+      "pos": 2,
+      "catPos": -1,
+      "category": null,
+      "archived": true
+    },
+    "channel": {
+      "kind": "channel",
+      "name": "dev",
+      "chanKind": "voice",
+      "topic": null,
+      "pos": 3,
+      "catPos": 1,
+      "category": "Work",
+      "archived": false
     }
   },
-  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."
+  "_comment": "Golden control transcript \u2014 single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff \u00a77). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape."
 }

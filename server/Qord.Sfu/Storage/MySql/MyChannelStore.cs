@@ -12,11 +12,12 @@ public sealed class MyChannelStore : IChannelStore
         """
         SELECT c.name AS Name, c.kind AS Kind, c.topic AS Topic,
                c.position AS Position, c.category_id AS CategoryId,
-               cat.name AS CategoryName, CAST(c.archived AS SIGNED) AS Archived
+               cat.name AS CategoryName, COALESCE(cat.position, -1) AS CategoryPosition,
+               CAST(c.archived AS SIGNED) AS Archived
         FROM channels c LEFT JOIN channel_categories cat ON cat.id = c.category_id
         """;
 
-    private sealed record Row(string Name, string Kind, string? Topic, long Position, long? CategoryId, string? CategoryName, long Archived);
+    private sealed record Row(string Name, string Kind, string? Topic, long Position, long? CategoryId, string? CategoryName, long CategoryPosition, long Archived);
 
     private readonly IDbConnectionFactory _db;
 
@@ -70,6 +71,7 @@ public sealed class MyChannelStore : IChannelStore
         Position: r.Position,
         CategoryId: r.CategoryId,
         CategoryName: r.CategoryName,
+        CategoryPosition: r.CategoryPosition,
         Archived: r.Archived);
 
     public bool Exists(string name)
@@ -111,7 +113,9 @@ public sealed class MyChannelStore : IChannelStore
                 topic = COALESCE(@topic, topic),
                 kind = COALESCE(@kind, kind),
                 position = COALESCE(@position, position),
-                category_id = COALESCE(@categoryId, category_id)
+                category_id = CASE WHEN @categoryId = 0 THEN NULL
+                                   WHEN @categoryId IS NULL THEN category_id
+                                   ELSE @categoryId END
             WHERE name = @name
             """,
             new { name, topic, kind, position, categoryId });

@@ -82,6 +82,50 @@ export const Verbs = {
   sessionRevoke(token: string): string {
     return `SESSION_REVOKE token=${token}`;
   },
+  /** Channel registry (channel-lifecycle_20260929). kind is advisory
+   * text|voice; category references use the category NAME; topic= (empty)
+   * clears the topic and category= (empty) uncategorizes. */
+  channels(): string {
+    return 'CHANNELS';
+  },
+  channelCreate(name: string, kind: 'text' | 'voice', opts?: { topic?: string; category?: string }): string {
+    let line = `CHANNEL_CREATE name=${encodeURIComponent(name)} kind=${kind}`;
+    if (opts?.topic !== undefined) line += ` topic=${encodeURIComponent(opts.topic)}`;
+    if (opts?.category !== undefined) line += ` category=${encodeURIComponent(opts.category)}`;
+    return line;
+  },
+  channelUpdate(name: string, opts?: { newName?: string; topic?: string; kind?: 'text' | 'voice'; pos?: number; category?: string }): string {
+    let line = `CHANNEL_UPDATE name=${encodeURIComponent(name)}`;
+    if (opts?.newName !== undefined) line += ` new_name=${encodeURIComponent(opts.newName)}`;
+    if (opts?.topic !== undefined) line += ` topic=${encodeURIComponent(opts.topic)}`;
+    if (opts?.kind !== undefined) line += ` kind=${opts.kind}`;
+    if (opts?.pos !== undefined) line += ` pos=${opts.pos}`;
+    if (opts?.category !== undefined) line += ` category=${encodeURIComponent(opts.category)}`;
+    return line;
+  },
+  channelArchive(name: string): string {
+    return `CHANNEL_ARCHIVE name=${encodeURIComponent(name)}`;
+  },
+  channelUnarchive(name: string): string {
+    return `CHANNEL_UNARCHIVE name=${encodeURIComponent(name)}`;
+  },
+  categoryCreate(name: string): string {
+    return `CATEGORY_CREATE name=${encodeURIComponent(name)}`;
+  },
+  categoryUpdate(name: string, opts?: { newName?: string; pos?: number }): string {
+    let line = `CATEGORY_UPDATE name=${encodeURIComponent(name)}`;
+    if (opts?.newName !== undefined) line += ` new_name=${encodeURIComponent(opts.newName)}`;
+    if (opts?.pos !== undefined) line += ` pos=${opts.pos}`;
+    return line;
+  },
+  categoryDelete(name: string): string {
+    return `CATEGORY_DELETE name=${encodeURIComponent(name)}`;
+  },
+  /** Leaves the current room in place (standing membership is unchanged);
+   * the connection may JOIN another channel without reconnecting. */
+  leave(): string {
+    return 'LEAVE';
+  },
   /** Admin: mint a bot account (bot-api_20260924); the BOT reply carries
    * the bot_ token exactly once. */
   botMint(name: string, room: string): string {
@@ -269,6 +313,9 @@ export type ServerEvent =
   | { kind: 'left'; name: string; user?: number; discrim?: string }
   | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean }
   | { kind: 'members'; names: string[] }
+  | { kind: 'channels'; count: number }
+  | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; archived: boolean }
+  | { kind: 'channel'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; archived: boolean }
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
@@ -393,6 +440,27 @@ export function parseServerLine(line: string): ServerEvent {
       const raw = parsed.args['names'] ?? '';
       const names = raw.length === 0 ? [] : raw.split(',').map(decodeArg);
       return { kind: 'members', names };
+    }
+    case 'CHANNELS':
+      return { kind: 'channels', count: Number(parsed.args['count'] ?? '0') };
+    case 'CHANNEL_ROW':
+    case 'CHANNEL': {
+      // Row/broadcast share one shape (chanKind because `kind` is the event
+      // discriminator); omitted optional args read as null. archived is
+      // always carried as 0|1.
+      const ev = {
+        kind: parsed.verb === 'CHANNEL' ? 'channel' : 'channelRow',
+        name: decodeArg(parsed.args['name'] ?? ''),
+        chanKind: (parsed.args['kind'] ?? 'text') as 'text' | 'voice',
+        topic: parsed.args['topic'] !== undefined ? decodeArg(parsed.args['topic']) : null,
+        pos: Number(parsed.args['pos'] ?? '0'),
+        category: parsed.args['category'] !== undefined ? decodeArg(parsed.args['category']) : null,
+        catPos: Number(parsed.args['catpos'] ?? '-1'),
+        archived: parsed.args['archived'] === '1',
+      };
+      return parsed.verb === 'CHANNEL'
+        ? { ...ev, kind: 'channel' } as const
+        : { ...ev, kind: 'channelRow' } as const;
     }
     case 'PUBS': {
       const raw = parsed.args['entries'] ?? '';
