@@ -72,7 +72,9 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   Postgres / MySQL with first-boot import (`storage-providers_20260929`,
   **shipped**), and explicit channel lifecycle & administration — sidebar,
   admin create/rename/archive/categories (`channel-lifecycle_20260929`,
-  **shipped**).
+  **shipped**), and moderation completion — audit trail, bulk purge,
+  account disable, anonymous/discoverable channels
+  (`moderation-completion_20260930`, **shipped**).
 - **v0.4 (owner-anchored 2026-09-24)** — **clip editor**: edit
   clips/recordings like a video editor with video tracks and audio tracks.
   Owner-scoped 2026-09-24 into two tracks (A then B). Stage A shipped:
