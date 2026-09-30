@@ -29,6 +29,9 @@ export class SfuConnection {
   private pendingLines: ServerEvent[] = [];
   private lineWaiters: Array<{ resolve: (ev: ServerEvent) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }> = [];
   private relocating = false;
+  /** In-flight relocation, if a HOME arrived mid-handshake (clustering).
+   * An interrupted connect() awaits this instead of racing the reconnect. */
+  private relocation: Promise<void> = Promise.resolve();
 
   /** Direct replies only — handshake waits never match room broadcasts. */
   static readonly REPLY_KINDS = new Set(['ok', 'err', 'ident', 'claimed']);
@@ -67,6 +70,14 @@ export class SfuConnection {
     // JOIN then AUTH; history (MSG replay) arrives right after the AUTH OK.
     this.send(Verbs.join(this.options.room, this.options.name));
     const joinReply = await this.waitForLine();
+    if (joinReply.kind === 'home') {
+      // Mid-handshake relocation (clustering): the reconnect this HOME
+      // started owns the rest of the handshake — JOIN + AUTH on the new
+      // node — and its 'joined' status is ours. The waiter got the HOME
+      // line itself because relocation cancelled the stale queue.
+      await this.relocation;
+      return;
+    }
     if (joinReply.kind !== 'ok') throw new Error(`JOIN refused: ${describe(joinReply)}`);
 
     const tokens = this.options.authTokens ?? [this.options.token];
@@ -128,10 +139,17 @@ export class SfuConnection {
 
   private onLine(ev: ServerEvent): void {
     this.events.emit(ev);
-    // Reserved clustering seam (federation-client_20260928): the server
-    // hands this room to another node — relocate the socket there.
+    // Clustering (clustering_20260930): the server hands this room to
+    // another node — relocate the socket there. The cancelled waiters
+    // resolve with the HOME line itself: replies arriving on the NEW
+    // socket must never satisfy the OLD handshake in shifted order (the
+    // cluster gate caught an AUTH consuming a stray IDENT).
     if (ev.kind === 'home') {
-      void this.relocate(ev.node);
+      for (const w of this.lineWaiters.splice(0)) {
+        clearTimeout(w.timer);
+        w.resolve(ev);
+      }
+      this.relocation = this.relocate(ev.node);
       return;
     }
     // A broadcast relayed mid-handshake (a live publisher's PUBLISHED while
