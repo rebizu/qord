@@ -24,6 +24,8 @@ public abstract class ClusterStoreContract
 
     protected abstract IClusterStore CreateStore();
 
+    protected abstract IChannelStore CreateChannelStore();
+
     private IClusterStore Store => CreateStore();
 
     private IDbConnectionFactory Db => Factory;
@@ -153,6 +155,40 @@ public abstract class ClusterStoreContract
     }
 
     [Fact]
+    public void ChannelMutationsAppendExactlyOneOutboxRowEach()
+    {
+        if (Skip) return;
+        var cluster = Store;
+        var channels = CreateChannelStore();
+
+        Assert.Empty(cluster.RegistryEventsSince(0, 100));
+
+        // A mutation WITH an event writes exactly one row, in the same
+        // transaction as the mutation it describes.
+        channels.Create("fps", "text", outboxEvent: """{"op":"channel.create","name":"fps"}""");
+        var all = cluster.RegistryEventsSince(0, 100);
+        Assert.Single(all);
+        Assert.Contains("channel.create", all[0].Payload);
+
+        // A mutation without an event (single-node callers) writes none.
+        channels.Create("plain", "text");
+        Assert.Single(cluster.RegistryEventsSince(0, 100));
+
+        channels.Rename("fps", "fps2", outboxEvent: """{"op":"channel.update","name":"fps","to":"fps2"}""");
+        channels.Update("fps2", "new topic", null, null, null, outboxEvent: """{"op":"channel.update","name":"fps2"}""");
+        channels.SetArchived("fps2", true, outboxEvent: """{"op":"channel.archive","name":"fps2"}""");
+        channels.SetArchived("fps2", false, outboxEvent: """{"op":"channel.unarchive","name":"fps2"}""");
+        var cat = channels.CreateCategory("Work", outboxEvent: """{"op":"category.create","name":"Work"}""");
+        channels.UpdateCategory(cat, "Work2", null, outboxEvent: """{"op":"category.update","name":"Work"}""");
+        channels.DeleteCategory(cat, outboxEvent: """{"op":"category.delete","name":"Work"}""");
+
+        var rows = cluster.RegistryEventsSince(1, 100);
+        Assert.Equal(7, rows.Count);
+        Assert.Contains("channel.update", rows[0].Payload);
+        Assert.Contains("category.delete", rows[6].Payload);
+    }
+
+    [Fact]
     public void RegistryOutboxAppendsAndFetchesSinceCursor()
     {
         if (Skip) return;
@@ -206,6 +242,7 @@ public sealed class PostgresClusterTests : ClusterStoreContract, IDisposable
     protected override bool Skip => BaseConn is null;
     protected override IDbConnectionFactory Factory => _db!;
     protected override IClusterStore CreateStore() => new PgClusterStore(_db!);
+    protected override IChannelStore CreateChannelStore() => new PgChannelStore(_db!);
 
     public void Dispose()
     {
@@ -246,6 +283,7 @@ public sealed class MySqlClusterTests : ClusterStoreContract, IDisposable
     protected override bool Skip => BaseConn is null;
     protected override IDbConnectionFactory Factory => _db!;
     protected override IClusterStore CreateStore() => new MyClusterStore(_db!);
+    protected override IChannelStore CreateChannelStore() => new MyChannelStore(_db!);
 
     public void Dispose()
     {

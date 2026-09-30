@@ -25,7 +25,8 @@ public sealed class MyChannelStore : IChannelStore
 
     public MyChannelStore(IDbConnectionFactory db) => _db = db;
 
-    public void Create(string name, string kind, string? topic = null, long? categoryId = null)
+    public void Create(string name, string kind, string? topic = null, long? categoryId = null,
+        string? outboxEvent = null)
     {
         if (kind is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{kind}'", nameof(kind));
@@ -37,7 +38,9 @@ public sealed class MyChannelStore : IChannelStore
         try
         {
             // MySQL forbids selecting from the insert target in a VALUES
-            // subquery — the derived-table wrap defeats it.
+            // subquery — the derived-table wrap defeats it. The outbox row
+            // lands in the SAME transaction (clustering_20260930).
+            using var transaction = connection.BeginTransaction();
             connection.Execute(
                 """
                 INSERT INTO channels (name, kind, topic, position, category_id)
@@ -45,7 +48,11 @@ public sealed class MyChannelStore : IChannelStore
                         (SELECT COALESCE(MAX(p), -1) + 1 FROM (SELECT position AS p FROM channels) AS pos),
                         @categoryId)
                 """,
-                new { name, kind, topic, categoryId });
+                new { name, kind, topic, categoryId }, transaction);
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+            transaction.Commit();
         }
         catch (MySqlException e) when (StorageConflicts.IsUniqueConstraint(e))
         {
@@ -84,7 +91,7 @@ public sealed class MyChannelStore : IChannelStore
         return connection.ExecuteScalar<long>("SELECT COUNT(*) FROM channels WHERE name = @name", new { name }) > 0;
     }
 
-    public void Rename(string oldName, string newName)
+    public void Rename(string oldName, string newName, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         using var transaction = connection.BeginTransaction();
@@ -98,6 +105,9 @@ public sealed class MyChannelStore : IChannelStore
             if (connection.Execute("UPDATE channels SET name = @newName WHERE name = @oldName",
                     new { oldName, newName }, transaction) == 0)
                 throw new InvalidOperationException("no such channel");
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
             transaction.Commit();
         }
         catch (MySqlException e) when (StorageConflicts.IsUniqueConstraint(e))
@@ -107,11 +117,12 @@ public sealed class MyChannelStore : IChannelStore
     }
 
     public void Update(string name, string? topic, string? kind, long? position, long? categoryId,
-        bool? anonymous = null, bool? discoverable = null)
+        bool? anonymous = null, bool? discoverable = null, string? outboxEvent = null)
     {
         if (kind is { Length: > 0 } k && k is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{k}'", nameof(kind));
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute(
             """
             UPDATE channels SET
@@ -134,29 +145,47 @@ public sealed class MyChannelStore : IChannelStore
                 categoryId,
                 anonymous = anonymous.HasValue ? (long?)Convert.ToInt64(anonymous.Value) : null,
                 discoverable = discoverable.HasValue ? (long?)Convert.ToInt64(discoverable.Value) : null,
-            });
+            }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public void SetArchived(string name, bool archived)
+    public void SetArchived(string name, bool archived, string? outboxEvent = null)
     {
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute("UPDATE channels SET archived = @archived WHERE name = @name",
-            new { name, archived = archived ? 1L : 0L });
+            new { name, archived = archived ? 1L : 0L }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public long CreateCategory(string name)
+    public long CreateCategory(string name, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         try
         {
-            return connection.QuerySingle<long>(
+            // Category first, event second: LAST_INSERT_ID() must be read
+            // before the event's AUTO_INCREMENT overwrites it
+            // (clustering_20260930).
+            using var transaction = connection.BeginTransaction();
+            var id = connection.QuerySingle<long>(
                 """
                 INSERT INTO channel_categories (name, position)
                 VALUES (@name,
                         (SELECT COALESCE(MAX(p), -1) + 1 FROM (SELECT position AS p FROM channel_categories) AS pos));
                 SELECT LAST_INSERT_ID();
                 """,
-                new { name });
+                new { name }, transaction);
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+            transaction.Commit();
+            return id;
         }
         catch (MySqlException e) when (StorageConflicts.IsUniqueConstraint(e))
         {
@@ -164,21 +193,29 @@ public sealed class MyChannelStore : IChannelStore
         }
     }
 
-    public void UpdateCategory(long id, string? newName, long? position)
+    public void UpdateCategory(long id, string? newName, long? position, string? outboxEvent = null)
     {
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute(
             "UPDATE channel_categories SET name = COALESCE(@newName, name), position = COALESCE(@position, position) WHERE id = @id",
-            new { id, newName, position });
+            new { id, newName, position }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public void DeleteCategory(long id)
+    public void DeleteCategory(long id, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         using var transaction = connection.BeginTransaction();
         connection.Execute("UPDATE channels SET category_id = NULL WHERE category_id = @id",
             new { id }, transaction);
         connection.Execute("DELETE FROM channel_categories WHERE id = @id", new { id }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
         transaction.Commit();
     }
 

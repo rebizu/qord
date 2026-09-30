@@ -296,6 +296,18 @@ public sealed class QordDb : IDbConnectionFactory
         CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_ms);
         CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_user, created_ms);
         CREATE INDEX IF NOT EXISTS idx_audit_room ON audit_log(room, created_ms);
+
+        -- Registry outbox (clustering_20260930). Present on SQLite for the
+        -- pipeline loopback tests; single-node production never writes it
+        -- (the startup refuses sqlite + QORD_NODE_ID) — only the channel
+        -- store's same-transaction insert knows this table. The REAL
+        -- cluster state (cluster_nodes/room_owners) is server-providers
+        -- only: a SQLite file cannot be shared.
+        CREATE TABLE IF NOT EXISTS registry_events (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            payload    TEXT NOT NULL,
+            created_ms INTEGER NOT NULL
+        );
         """;
 
     private readonly string _connectionString;

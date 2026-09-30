@@ -113,7 +113,12 @@ public sealed class Room
 
     internal Room(string name) => Name = name;
 
-    public string Name { get; }
+    public string Name { get; private set; }
+
+    /// <summary>Moves the room's identity (clustering_20260930 rename
+    /// replay): the registry re-keys around the same live Room, members
+    /// keep their sockets. Called under the RoomRegistry gate.</summary>
+    internal void Rename(string newName) => Name = newName;
 
     public IReadOnlyList<ISfuSession> Members
     {

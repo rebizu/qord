@@ -27,7 +27,8 @@ public sealed class PgChannelStore : IChannelStore
 
     public PgChannelStore(IDbConnectionFactory db) => _db = db;
 
-    public void Create(string name, string kind, string? topic = null, long? categoryId = null)
+    public void Create(string name, string kind, string? topic = null, long? categoryId = null,
+        string? outboxEvent = null)
     {
         if (kind is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{kind}'", nameof(kind));
@@ -38,12 +39,19 @@ public sealed class PgChannelStore : IChannelStore
             throw new InvalidOperationException("no such channel category");
         try
         {
+            // The outbox row lands in the SAME transaction as the mutation
+            // (clustering_20260930): a visible change is always replayable.
+            using var transaction = connection.BeginTransaction();
             connection.Execute(
                 """
                 INSERT INTO channels (name, kind, topic, position, category_id)
                 VALUES (@name, @kind, @topic, (SELECT COALESCE(MAX(position), -1) + 1 FROM channels), @categoryId)
                 """,
-                new { name, kind, topic, categoryId });
+                new { name, kind, topic, categoryId }, transaction);
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+            transaction.Commit();
         }
         catch (PostgresException e) when (StorageConflicts.IsUniqueConstraint(e))
         {
@@ -82,7 +90,7 @@ public sealed class PgChannelStore : IChannelStore
         return connection.ExecuteScalar<long>("SELECT COUNT(*) FROM channels WHERE name = @name", new { name }) > 0;
     }
 
-    public void Rename(string oldName, string newName)
+    public void Rename(string oldName, string newName, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         using var transaction = connection.BeginTransaction();
@@ -96,6 +104,9 @@ public sealed class PgChannelStore : IChannelStore
             if (connection.Execute("UPDATE channels SET name = @newName WHERE name = @oldName",
                     new { oldName, newName }, transaction) == 0)
                 throw new InvalidOperationException("no such channel");
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
             transaction.Commit();
         }
         catch (PostgresException e) when (StorageConflicts.IsUniqueConstraint(e))
@@ -105,11 +116,12 @@ public sealed class PgChannelStore : IChannelStore
     }
 
     public void Update(string name, string? topic, string? kind, long? position, long? categoryId,
-        bool? anonymous = null, bool? discoverable = null)
+        bool? anonymous = null, bool? discoverable = null, string? outboxEvent = null)
     {
         if (kind is { Length: > 0 } k && k is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{k}'", nameof(kind));
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute(
             """
             UPDATE channels SET
@@ -132,28 +144,45 @@ public sealed class PgChannelStore : IChannelStore
                 categoryId,
                 anonymous = anonymous.HasValue ? (long?)Convert.ToInt64(anonymous.Value) : null,
                 discoverable = discoverable.HasValue ? (long?)Convert.ToInt64(discoverable.Value) : null,
-            });
+            }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public void SetArchived(string name, bool archived)
+    public void SetArchived(string name, bool archived, string? outboxEvent = null)
     {
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute("UPDATE channels SET archived = @archived WHERE name = @name",
-            new { name, archived = archived ? 1L : 0L });
+            new { name, archived = archived ? 1L : 0L }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public long CreateCategory(string name)
+    public long CreateCategory(string name, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         try
         {
-            return connection.QuerySingle<long>(
+            // Category first, event second: the RETURNING id must come
+            // from the category insert (clustering_20260930).
+            using var transaction = connection.BeginTransaction();
+            var id = connection.QuerySingle<long>(
                 """
                 INSERT INTO channel_categories (name, position)
                 VALUES (@name, (SELECT COALESCE(MAX(position), -1) + 1 FROM channel_categories))
                 RETURNING id
                 """,
-                new { name });
+                new { name }, transaction);
+            if (outboxEvent is not null)
+                connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                    new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+            transaction.Commit();
+            return id;
         }
         catch (PostgresException e) when (StorageConflicts.IsUniqueConstraint(e))
         {
@@ -161,21 +190,29 @@ public sealed class PgChannelStore : IChannelStore
         }
     }
 
-    public void UpdateCategory(long id, string? newName, long? position)
+    public void UpdateCategory(long id, string? newName, long? position, string? outboxEvent = null)
     {
         using var connection = _db.Open();
+        using var transaction = connection.BeginTransaction();
         connection.Execute(
             "UPDATE channel_categories SET name = COALESCE(@newName, name), position = COALESCE(@position, position) WHERE id = @id",
-            new { id, newName, position });
+            new { id, newName, position }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
+        transaction.Commit();
     }
 
-    public void DeleteCategory(long id)
+    public void DeleteCategory(long id, string? outboxEvent = null)
     {
         using var connection = _db.Open();
         using var transaction = connection.BeginTransaction();
         connection.Execute("UPDATE channels SET category_id = NULL WHERE category_id = @id",
             new { id }, transaction);
         connection.Execute("DELETE FROM channel_categories WHERE id = @id", new { id }, transaction);
+        if (outboxEvent is not null)
+            connection.Execute("INSERT INTO registry_events (payload, created_ms) VALUES (@outboxEvent, @nowMs)",
+                new { outboxEvent, nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, transaction);
         transaction.Commit();
     }
 

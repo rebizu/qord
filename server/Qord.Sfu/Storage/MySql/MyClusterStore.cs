@@ -117,4 +117,10 @@ public sealed class MyClusterStore : IClusterStore
                 new { cursor, limit })
             .ToList();
     }
+
+    public long RegistryHead()
+    {
+        using var connection = _db.Open();
+        return connection.ExecuteScalar<long>("SELECT COALESCE(MAX(id), 0) FROM registry_events");
+    }
 }

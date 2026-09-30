@@ -1162,7 +1162,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 RequireNotBot();
                 RequireAdmin();
-                _channels!.Create(name, chanKind, topic, ResolveCategoryId(category));
+                _channels!.Create(name, chanKind, topic, ResolveCategoryId(category),
+                    ClusterEvent("channel.create", name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 await BroadcastChannelAsync(name, ct);
                 break;
@@ -1184,9 +1185,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAdmin();
                 // Rename first (the row moves), then attributes under the
                 // new name. The cascade carries messages/members/recordings.
+                // Each mutation carries its own outbox event (rename's
+                // replay needs the old→new pair to move the live room).
                 if (newName is not null && newName != name)
-                    _channels!.Rename(name, newName);
-                _channels!.Update(newName ?? name, topic, updChanKind, pos, setCategory ? categoryId : null, anonymous, discoverable);
+                    _channels!.Rename(name, newName, ClusterEvent("channel.update", name, newName));
+                _channels!.Update(newName ?? name, topic, updChanKind, pos, setCategory ? categoryId : null,
+                    anonymous, discoverable, ClusterEvent("channel.update", newName ?? name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 await BroadcastChannelAsync(newName ?? name, ct);
                 break;
@@ -1205,7 +1209,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     await SendLineAsync(SfuLines.Error("no such channel"), ct);
                     break;
                 }
-                _channels.SetArchived(name, archiving);
+                _channels.SetArchived(name, archiving,
+                    ClusterEvent(archiving ? "channel.archive" : "channel.unarchive", name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 // The broadcast precedes the kicks: kicked members are out
                 // of the registry (AllMembers) and would never see the row
@@ -1215,12 +1220,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 {
                     // KICK-teardown precedent, minus the socket close: live
                     // members leave the room in place and can JOIN elsewhere
-                    // (their standing membership is untouched).
-                    foreach (var member in _rooms.MembersSnapshot(name))
-                    {
-                        if (member is WebSocketSession session && !ReferenceEquals(session, this))
-                            await session.LeaveCurrentRoomAsync(ct);
-                    }
+                    // (their standing membership is untouched). The archive
+                    // replay shares this exact move (RegistrySync).
+                    await RegistrySync.KickRoomAsync(_rooms, name, ct, except: this);
                 }
                 break;
             }
@@ -1231,7 +1233,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 RequireNotBot();
                 RequireAdmin();
-                _channels!.CreateCategory(name);
+                _channels!.CreateCategory(name, ClusterEvent("category.create", name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
             }
@@ -1245,7 +1247,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireNotBot();
                 RequireAdmin();
                 var category = FindCategory(name) ?? throw new ControlLineFormatException("no such category");
-                _channels!.UpdateCategory(category, newName, pos);
+                _channels!.UpdateCategory(category, newName, pos, ClusterEvent("category.update", name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
             }
@@ -1257,7 +1259,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireNotBot();
                 RequireAdmin();
                 var category = FindCategory(name) ?? throw new ControlLineFormatException("no such category");
-                _channels!.DeleteCategory(category);
+                _channels!.DeleteCategory(category, ClusterEvent("category.delete", name));
                 await SendLineAsync(SfuLines.Ok(), ct);
                 break;
             }
@@ -1795,34 +1797,21 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private long? FindCategory(string categoryName)
         => _channels!.ListCategories().FirstOrDefault(c => c.Name == categoryName)?.Id;
 
+    /// <summary>The registry-outbox descriptor for a channel/category
+    /// mutation (clustering_20260930): null when single-node — the store
+    /// skips the outbox insert and no poller exists. In cluster mode the
+    /// event lands in the mutation's transaction and every other node
+    /// replays it within ~1s.</summary>
+    private string? ClusterEvent(string op, string name, string? to = null)
+        => _cluster is null ? null : RegistrySync.EncodeEvent(op, name, to, _cluster.NodeId);
+
     /// <summary>The full-row CHANNEL broadcast to every joined session on
     /// the server (channel mutations concern the whole registry, not one
-    /// room); stateless clients converge on the row.</summary>
-    private async Task BroadcastChannelAsync(string name, CancellationToken ct)
-    {
-        var row = _channels!.Find(name);
-        if (row is null)
-            return;
-        var line = SfuLines.ChannelEvent(row.Name, row.Kind, row.Topic, row.Position,
-            row.CategoryName, row.CategoryPosition, row.IsAnonymousAllowed, row.IsDiscoverable, row.IsArchived);
-        foreach (var member in _rooms.AllMembers())
-        {
-            if (member is not WebSocketSession session)
-                continue;
-            try
-            {
-                await session.SendLineAsync(line, ct);
-            }
-            catch (WebSocketException)
-            {
-                // Dead socket — its own run loop cleans up.
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return;
-            }
-        }
-    }
+    /// room); stateless clients converge on the row. The replay pipeline
+    /// (RegistrySync) reuses the exact same emitter, so live and replayed
+    /// mutations cannot drift.</summary>
+    private Task BroadcastChannelAsync(string name, CancellationToken ct)
+        => RegistrySync.BroadcastChannelRowAsync(_rooms, _channels!, name, ct);
 
     /// <summary>Server-side socket teardown (KICK/BAN). The KICKED relay is
     /// sent BEFORE this so the target sees why it died — and this close is

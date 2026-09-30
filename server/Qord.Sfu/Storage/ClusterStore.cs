@@ -62,4 +62,9 @@ public interface IClusterStore
     /// <summary>Outbox events after the cursor, oldest first — the
     /// exactly-once feed every node polls.</summary>
     IReadOnlyList<RegistryEventRow> RegistryEventsSince(long cursor, int limit);
+
+    /// <summary>The outbox's current head id (0 when empty) — a syncing
+    /// node starts its cursor here: the registry tables are shared, so a
+    /// booting node is already consistent and skips dead history.</summary>
+    long RegistryHead();
 }

@@ -106,4 +106,25 @@ public sealed class RoomRegistry
         lock (_gate)
             return _rooms.Keys.ToList();
     }
+
+    /// <summary>Moves a live room to its new name (clustering_20260930
+    /// registry-rename replay): same Room object, same members, new key;
+    /// every member session's RoomName follows. No-op when the room is
+    /// not live here (replay on non-owning nodes, or a missed event for a
+    /// room nobody has joined since). Idempotent.</summary>
+    public bool Rename(string oldName, string newName)
+    {
+        if (oldName == newName)
+            return true;
+        lock (_gate)
+        {
+            if (!_rooms.Remove(oldName, out var room))
+                return false;
+            room.Rename(newName);
+            _rooms[newName] = room;
+            foreach (var member in room.Members)
+                member.RoomName = newName;
+            return true;
+        }
+    }
 }

@@ -152,6 +152,35 @@ if (cluster is not null && storage.Cluster is not null)
     });
 }
 
+// Registry sync (clustering_20260930): every node polls the shared outbox
+// ~1/s and replays unseen channel/category mutations as local broadcasts +
+// live-room effects. Like the heartbeat, the timer lives HERE, never in
+// tests. The cursor starts at the outbox head — registry tables are shared,
+// so a booting node is already consistent.
+RegistrySync? registrySync = null;
+if (cluster is not null && storage.Cluster is not null)
+{
+    registrySync = new RegistrySync(cluster.NodeId, storage.Channels, rooms, storage.Cluster);
+    var syncTimer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+    _ = Task.Run(async () =>
+    {
+        while (await syncTimer.WaitForNextTickAsync())
+        {
+            try
+            {
+                await registrySync.PollOnce();
+            }
+            catch (Exception e)
+            {
+                // A poll failure (db blip) must not kill the timer task —
+                // the cursor only advances with applied events, so the next
+                // tick retries the same events.
+                Console.WriteLine($"  cluster : registry poll failed: {e.Message}");
+            }
+        }
+    });
+}
+
 // Off-unless-valid binding: bad config logs a warning and leaves the
 // provider off — the server starts regardless (oidc-signup_20260922).
 var oidc = OidcOptions.FromConfiguration(builder.Configuration,
