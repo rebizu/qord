@@ -1,0 +1,9 @@
+{
+  "trackId": "clustering_20260930",
+  "type": "Feature",
+  "status": "new",
+  "createdAt": "2026-09-30",
+  "milestone": "Clustering — multi-node qord via HOME sharding: cluster_nodes/room_owners/registry_events on the shared server DB, DB claim + heartbeat assignment with expiry re-home, HOME emission on foreign JOIN (reserved verb goes live, client relocation already built), registry outbox + poll for cross-node channel convergence, recordings stay bytes-on-owning-node; cluster mode requires Postgres/MySQL, SQLite stays single-node; two-node live gate",
+  "dependsOn": "moderation-completion_20260930 + storage-providers_20260929 (cluster state = the shared server database)",
+  "gate": "Suites green (selftest, pnpm -r build, dotnet test, node suites); ownership store scenarios green on Postgres + MySQL (claim race, heartbeat, expiry re-claim, release); cluster live gate green — TWO SFU processes on ONE Postgres: HOME redirect on first join, chat/presence live on the owning node, cross-node registry convergence within ~2s, audit visible from both; golden + PROTOCOL.md (HOME un-reserved) one commit; deploy compose example; owner-run two-browser pass handed off"
+}
