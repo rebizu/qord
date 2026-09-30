@@ -50,7 +50,16 @@ public sealed class PgClusterStore : IClusterStore
         catch (PostgresException e) when (StorageConflicts.IsUniqueConstraint(e))
         {
             var existing = ReadOwner(connection, room);
-            if (existing!.LastHeartbeat >= staleBeforeMs)
+            if (existing is null)
+            {
+                // Another node's expiry sweep deleted the stale claim
+                // between our conflict and this read — the room is
+                // unowned now. Retry: the INSERT cannot conflict on a
+                // stale row again (a fresh winner would have been read
+                // above), so the recursion is bounded at one level.
+                return ClaimRoom(room, nodeId, nowMs, staleBeforeMs);
+            }
+            if (existing.LastHeartbeat >= staleBeforeMs)
                 return existing; // fresh foreign winner — the caller HOMEs
             // Dead claim (its node died): steal it. The freshness predicate
             // re-checks atomically, so a last-gasp heartbeat beats the steal.

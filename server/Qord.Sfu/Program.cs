@@ -173,8 +173,8 @@ if (cluster is not null && storage.Cluster is not null)
             catch (Exception e)
             {
                 // A poll failure (db blip) must not kill the timer task —
-                // the cursor only advances with applied events, so the next
-                // tick retries the same events.
+                // events already past the cursor are not replayed
+                // (at-most-once; the shared registry rows stay truthful).
                 Console.WriteLine($"  cluster : registry poll failed: {e.Message}");
             }
         }

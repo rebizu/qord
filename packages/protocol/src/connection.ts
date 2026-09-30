@@ -149,7 +149,10 @@ export class SfuConnection {
         clearTimeout(w.timer);
         w.resolve(ev);
       }
-      this.relocation = this.relocate(ev.node);
+      // Chain onto any in-flight relocation: a HOME arriving mid-relocation
+      // (A→B→C — only in a misconfigured/partitioned cluster) must compose,
+      // not resolve immediately and strand the interrupted connect unjoined.
+      this.relocation = this.relocation.then(() => this.relocate(ev.node));
       return;
     }
     // A broadcast relayed mid-handshake (a live publisher's PUBLISHED while

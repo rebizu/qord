@@ -189,6 +189,24 @@ public abstract class ClusterStoreContract
     }
 
     [Fact]
+    public void ClaimSurvivesASweptStaleClaim()
+    {
+        if (Skip) return;
+        var cluster = Store;
+        // A dead node's claim is swept before the next claimant arrives:
+        // the room is simply unowned and claims cleanly. (The narrower
+        // mid-claim window — sweep between a lost INSERT and the owner
+        // read — is the retry branch in ClaimRoom; not injectable without
+        // a fault hook, covered by the null-tolerant retry.)
+        cluster.ClaimRoom("general", "ghost", nowMs: 100, staleBeforeMs: 500);
+        Assert.Equal(1, cluster.ExpireStaleRooms(staleBeforeMs: 600));
+
+        var claimed = cluster.ClaimRoom("general", "alpha", nowMs: 700, staleBeforeMs: 500);
+        Assert.Equal("alpha", claimed.NodeId);
+        Assert.Equal("alpha", cluster.FindOwner("general")!.NodeId);
+    }
+
+    [Fact]
     public void RenameCascadesTheRoomClaim()
     {
         if (Skip) return;
