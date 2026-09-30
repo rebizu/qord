@@ -123,6 +123,26 @@ QORD_DB="Host=db.internal;Username=qord;Password=…;Database=qord"
   through. The server-provider database itself is NOT part of the compose
   stack — point at a managed instance or add the service yourself.
 
+
+## Channel administration (channel-lifecycle_20260929)
+
+Channels are explicit registry rows; the sidebar lists them, and admins
+(owner/admin) manage them in the client (create, rename, archive,
+categories, ordering). Notes for operators:
+
+- **Rename is a cascade**: renaming a channel moves its messages, members,
+  settings, roles, moderation actions, recordings, clips and bot bindings
+  in one transaction. Invite links for the old name die with it.
+- **Archive, not delete**: archiving hides the channel, kicks live
+  members (their sockets survive) and refuses new JOINs. History,
+  recordings and settings are untouched and return on unarchive. There is
+  deliberately no hard delete.
+- **Bootstrap defaults**: fresh servers get `general` (text) + `Lounge`
+  (voice). The storage migration backfills a channel per room that
+  already has data.
+- **Invites reference channels by name**: minting an invite for a channel
+  that does not exist is refused.
+
 ## Backup & restore
 
 1. (Cleanest) stop the container: `docker compose stop` — SQLite in

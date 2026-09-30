@@ -14,7 +14,8 @@
     "editor-handles": "esbuild editor_handles.ts --bundle --platform=node --format=cjs --outfile=editor_handles.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node editor_handles.cjs",
     "federation": "esbuild federation.ts --bundle --platform=node --format=cjs --outfile=federation.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node federation.cjs",
     "moderation": "esbuild moderation.ts --bundle --platform=node --format=cjs --outfile=moderation.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node moderation.cjs",
-    "reactions": "esbuild reactions.ts --bundle --platform=node --format=cjs --outfile=reactions.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node reactions.cjs"
+    "reactions": "esbuild reactions.ts --bundle --platform=node --format=cjs --outfile=reactions.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node reactions.cjs",
+    "channels": "esbuild channels.ts --bundle --platform=node --format=cjs --outfile=channels.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node channels.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",

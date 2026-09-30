@@ -758,3 +758,43 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   docker. **Incremental builds can mask compile errors in freshly-edited
   composition code — the live boot and `--no-incremental` caught what
   three green builds hid.**
+
+## Channel lifecycle notes (added after channel-lifecycle_20260929)
+
+- Channels are **explicit registry rows keyed by name** (the wire identity
+  everywhere; renames cascade across all twelve name-keyed tables plus the
+  live room in ONE store transaction — `SqliteChannelStore.NameKeyedTables`
+  is the list, shared by all three provider stores). `kind` is advisory
+  text|voice (no enforcement); **archive-only** — no hard delete exists;
+  the migration (sqlite user_version 6 / schema_migrations 2) backfills a
+  channel per room that already has data and bootstraps general + Lounge
+  (the Lounge guard checks the NAME, not table emptiness).
+- Wire: `CHANNELS`/`CHANNEL_ROW` listing + `CHANNEL_*`/`CATEGORY_*` admin
+  verbs + full-row `CHANNEL` broadcast to ALL joined sessions server-wide
+  (registry mutations concern the server, not one room —
+  `RoomRegistry.AllMembers`). `catpos` rides the row so broadcast upserts
+  can be placed; `topic=` (empty) clears, `category=` (empty)
+  uncategorizes; category 0 = clear in the store Update. Golden fixture
+  both sides.
+- **CHANNELS requires authenticated but NOT joined** (the sidebar lists
+  before joining — RequireAuthenticated alone, never the joined guard).
+- **Archive broadcast PRECEDES the kicks**: kicked members are already out
+  of `AllMembers` and would never see the row otherwise. Kicks use
+  `LeaveCurrentRoomAsync` (extracted from the disconnect finally; shared
+  by LEAVE and archive kicks) — socket + standing membership survive.
+- INVITE_MINT requires the channel to exist; JOIN of unknown/archived
+  channels ERRs. `ResolveCategoryId` returns null (absent = keep/create
+  uncategorized), 0 (empty = clear) or the id — the three-state matters.
+- Client: ChannelSidebar (reducer in @qord/protocol channels.ts) +
+  reconnect-based switching — a fresh SfuConnection per channel gives
+  full history + presence backfill per click (documented deviation from
+  the spec's LEAVE→JOIN wording; LEAVE stays wire-supported). A
+  self-addressed LEFT we did not ask for = archive kick → banner.
+- **Test-infrastructure rule learned here: canceling a ClientWebSocket
+  ReceiveAsync ABORTS the socket** — ExpectLine helpers must issue ONE
+  read spanning the remaining window and register event waiters BEFORE
+  sending the request (a line burst fires all events before a later
+  registration). The moderation suite's 1s-poll helper only ever worked
+  because its kick tests expect socket death.
+- Gate: `pnpm --filter @qord/gate channels` (honors the provider env
+  passthrough — run it against Postgres/MySQL with a FRESH database).

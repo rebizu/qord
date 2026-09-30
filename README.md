@@ -68,6 +68,17 @@ Rooms are moderated by **account-level moderators and up** (plus per-room
   moderation is **access control + text lifecycle only — the SFU never
   inspects message or media content**.
 
+## Channels
+
+Channels are explicit: an admin creates them (text or voice), names them,
+groups them into ordered categories, and archives them — from the channel
+sidebar's **manage channels** section. Everyone sees the list; who can
+read or speak still flows through invites, per-channel roles and
+thresholds (see Moderation). Renaming a channel moves its history,
+members and recordings with it; archiving hides a channel without
+touching its data (there is no hard delete). Fresh servers start with
+`general` and a `Lounge` voice channel.
+
 ## Linking two servers
 
 Two qord deployments are "linked" at invite granularity: **the admin forms
