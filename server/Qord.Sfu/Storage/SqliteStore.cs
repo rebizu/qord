@@ -256,6 +256,26 @@ public sealed class QordDb : IDbConnectionFactory
         AFTER DELETE ON messages BEGIN
             DELETE FROM reactions WHERE message_id = old.id;
         END;
+
+        -- Explicit channels (channel-lifecycle_20260929): the registry is
+        -- keyed by NAME — the wire identity everywhere (messages, members,
+        -- recordings, settings are name-keyed and a rename cascades).
+        -- kind is advisory (text|voice, no enforcement); archived hides a
+        -- channel without touching its data (no hard delete exists).
+        CREATE TABLE IF NOT EXISTS channels (
+            name        TEXT PRIMARY KEY,
+            kind        TEXT NOT NULL DEFAULT 'text',
+            topic       TEXT,
+            position    INTEGER NOT NULL DEFAULT 0,
+            category_id INTEGER,
+            archived    INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_channels_category ON channels(category_id, position);
+        CREATE TABLE IF NOT EXISTS channel_categories (
+            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            name     TEXT NOT NULL UNIQUE,
+            position INTEGER NOT NULL DEFAULT 0
+        );
         """;
 
     private readonly string _connectionString;
@@ -292,6 +312,23 @@ public sealed class QordDb : IDbConnectionFactory
             c => ColumnExists(c, "messages", "deleted")),
         new(5, "ALTER TABLE room_settings ADD COLUMN slowmode_s INTEGER NOT NULL DEFAULT 0",
             c => ColumnExists(c, "room_settings", "slowmode_s")),
+        // channel-lifecycle_20260929: backfill a channel row per room that
+        // already has data, then ensure defaults — 'general' always (every
+        // server needs somewhere to land), Lounge only on an empty registry.
+        new(6, """
+            INSERT INTO channels (name, kind, position)
+            SELECT room, 'text', (ROW_NUMBER() OVER (ORDER BY room) - 1)
+            FROM (SELECT DISTINCT room FROM room_members
+                  UNION SELECT DISTINCT room FROM messages
+                  UNION SELECT DISTINCT room FROM recordings) AS rooms
+            WHERE NOT EXISTS (SELECT 1 FROM channels);
+            INSERT INTO channels (name, kind, position)
+            SELECT 'general', 'text', (SELECT COALESCE(MAX(position), -1) + 1 FROM channels)
+            WHERE NOT EXISTS (SELECT 1 FROM channels WHERE name = 'general');
+            INSERT INTO channels (name, kind, position)
+            SELECT 'Lounge', 'voice', (SELECT COALESCE(MAX(position), -1) + 1 FROM channels)
+            WHERE NOT EXISTS (SELECT 1 FROM channels WHERE name = 'Lounge');
+            """),
     ];
 
     private static void Migrate(SqliteConnection connection)

@@ -240,6 +240,61 @@ public class PostgresParityTests : IDisposable
         }
     }
 
+
+    [Fact]
+    public void ChannelRegistryBatteryOverProviderFactory()
+    {
+        if (_connString is null)
+            return;
+        var family = StorageFamilies.Compose(new PgDb(_connString!));
+        var store = family.Channels;
+
+        // Bootstrap defaults exist on a fresh database.
+        Assert.NotNull(store.Find("general"));
+        Assert.Equal("text", store.Find("general")!.Kind);
+        Assert.NotNull(store.Find("Lounge"));
+        Assert.Equal("voice", store.Find("Lounge")!.Kind);
+
+        var gaming = store.CreateCategory("Gaming");
+        var music = store.CreateCategory("Music");
+        store.UpdateCategory(music, newName: null, position: 0);
+        store.UpdateCategory(gaming, newName: null, position: 1);
+        store.Create("fps", "voice", categoryId: gaming);
+        store.Create("chill", "voice", categoryId: music);
+        store.Create("memes", "text", topic: "shitposting", categoryId: gaming);
+
+        var list = store.List();
+        Assert.Equal(
+            new[] { "general", "Lounge", "chill", "fps", "memes" },
+            list.Select(c => c.Name).ToArray());
+        Assert.Equal("Music", list[2].CategoryName);
+        Assert.Equal("shitposting", list[4].Topic);
+
+        Assert.Throws<StorageConflictException>(() => store.Create("fps", "text"));
+        Assert.Throws<InvalidOperationException>(() => store.Create("x", "text", categoryId: 4242));
+
+        // Rename cascade: data rows move with the channel.
+        var db = family.Db;
+        store.Create("old", "text");
+        family.Chat.AppendAsync("old", "rene", null, "cascade", 1).Wait();
+        store.Rename("old", "renamed");
+        Assert.Null(store.Find("old"));
+        Assert.NotNull(store.Find("renamed"));
+        var history = family.Chat.RecentAsync("renamed", 10).Result;
+        Assert.Single(history);
+
+        // Archive round trip.
+        store.SetArchived("renamed", true);
+        Assert.True(store.Find("renamed")!.IsArchived);
+        store.SetArchived("renamed", false);
+        Assert.False(store.Find("renamed")!.IsArchived);
+
+        // Category delete uncategorizes.
+        store.DeleteCategory(music);
+        Assert.Empty(store.ListCategories().Where(c => c.Id == music));
+        Assert.Null(store.Find("chill")!.CategoryId);
+    }
+
     public void Dispose()
     {
         if (_dbName is null)

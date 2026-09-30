@@ -14,7 +14,8 @@ public sealed record StorageSet(
     IRoomAccessStore RoomAccess,
     IEditStore Edits,
     IRecordingStore Recordings,
-    IClipStore Clips);
+    IClipStore Clips,
+    IChannelStore Channels);
 
 /// <summary>Picks the store family for a connection factory
 /// (storage-providers_20260929). Program.cs and SfuHost compose once;
@@ -31,7 +32,8 @@ public static class StorageFamilies
             new SqliteRoomAccessStore(db),
             new SqliteEditStore(db),
             new SqliteRecordingStore(db),
-            new SqliteClipStore(db)),
+            new SqliteClipStore(db),
+            new SqliteChannelStore(db)),
         PgDb => new(db,
             new PgTokenStore(db),
             new PgChatStore(db),
@@ -40,7 +42,8 @@ public static class StorageFamilies
             new PgRoomAccessStore(db),
             new PgEditStore(db),
             new PgRecordingStore(db),
-            new PgClipStore(db)),
+            new PgClipStore(db),
+            new PgChannelStore(db)),
         MyDb => new(db,
             new MyTokenStore(db),
             new MyChatStore(db),
@@ -49,7 +52,8 @@ public static class StorageFamilies
             new MyRoomAccessStore(db),
             new MyEditStore(db),
             new MyRecordingStore(db),
-            new MyClipStore(db)),
+            new MyClipStore(db),
+            new MyChannelStore(db)),
         _ => throw new InvalidOperationException(
             $"no storage family registered for {db.GetType().Name}"),
     };
