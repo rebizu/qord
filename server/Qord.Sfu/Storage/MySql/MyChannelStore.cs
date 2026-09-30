@@ -13,7 +13,8 @@ public sealed class MyChannelStore : IChannelStore
         SELECT c.name AS Name, c.kind AS Kind, c.topic AS Topic,
                c.position AS Position, c.category_id AS CategoryId,
                cat.name AS CategoryName, COALESCE(cat.position, -1) AS CategoryPosition,
-               c.allow_anonymous AS AllowAnonymous, c.discoverable AS Discoverable,
+               CAST(c.allow_anonymous AS SIGNED) AS AllowAnonymous,
+               CAST(c.discoverable AS SIGNED) AS Discoverable,
                CAST(c.archived AS SIGNED) AS Archived
         FROM channels c LEFT JOIN channel_categories cat ON cat.id = c.category_id
         """;

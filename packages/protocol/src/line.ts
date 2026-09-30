@@ -348,6 +348,7 @@ export type ServerEvent =
   | { kind: 'members'; names: string[] }
   | { kind: 'channels'; count: number }
   | { kind: 'audit'; count: number }
+  | { kind: 'account'; user: number; disabled: boolean }
   | { kind: 'auditRow'; id: number; actor: string | null; action: string; room: string | null; target: string | null; detail: string | null; ok: boolean; tsMs: number }
   | { kind: 'purged'; room: string; count: number; by: string }
   | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
@@ -502,6 +503,12 @@ export function parseServerLine(line: string): ServerEvent {
     }
     case 'AUDIT':
       return { kind: 'audit', count: Number(parsed.args['count'] ?? '0') };
+    case 'ACCOUNT':
+      return {
+        kind: 'account',
+        user: Number(parsed.args['user'] ?? '0'),
+        disabled: parsed.args['disabled'] === '1',
+      };
     case 'AUDIT_ROW':
       return {
         kind: 'auditRow',
