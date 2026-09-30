@@ -33,16 +33,16 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   (un-reserve HOME) same commit [e8d9466]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Registry outbox sync — cross-node channel convergence
+## Phase 3: Registry outbox sync — cross-node channel convergence [checkpoint: 5840bd7]
 
-- [ ] Task: Write failing tests — a mutation writes exactly one outbox
+- [x] Task: Write failing tests — a mutation writes exactly one outbox
   row (same transaction); polling since cursor replays each event once;
   replay fires the local CHANNEL broadcasts; rename/archive replay
   applies live-room effects on the owning node (registry rename,
-  archive-kick)
-- [ ] Task: Implement the outbox writer (same-transaction) + per-node
+  archive-kick) [5840bd7]
+- [x] Task: Implement the outbox writer (same-transaction) + per-node
   poll timer (~1s) + replay → local broadcast/apply pipeline; wire into
-  every channel/category mutation
+  every channel/category mutation [5840bd7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Cluster gate + deploy + docs + close
