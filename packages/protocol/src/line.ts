@@ -94,13 +94,15 @@ export const Verbs = {
     if (opts?.category !== undefined) line += ` category=${encodeURIComponent(opts.category)}`;
     return line;
   },
-  channelUpdate(name: string, opts?: { newName?: string; topic?: string; kind?: 'text' | 'voice'; pos?: number; category?: string }): string {
+  channelUpdate(name: string, opts?: { newName?: string; topic?: string; kind?: 'text' | 'voice'; pos?: number; category?: string; anonymous?: boolean; discoverable?: boolean }): string {
     let line = `CHANNEL_UPDATE name=${encodeURIComponent(name)}`;
     if (opts?.newName !== undefined) line += ` new_name=${encodeURIComponent(opts.newName)}`;
     if (opts?.topic !== undefined) line += ` topic=${encodeURIComponent(opts.topic)}`;
     if (opts?.kind !== undefined) line += ` kind=${opts.kind}`;
     if (opts?.pos !== undefined) line += ` pos=${opts.pos}`;
     if (opts?.category !== undefined) line += ` category=${encodeURIComponent(opts.category)}`;
+    if (opts?.anonymous !== undefined) line += ` anonymous=${opts.anonymous ? 1 : 0}`;
+    if (opts?.discoverable !== undefined) line += ` discoverable=${opts.discoverable ? 1 : 0}`;
     return line;
   },
   channelArchive(name: string): string {
@@ -314,8 +316,8 @@ export type ServerEvent =
   | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean }
   | { kind: 'members'; names: string[] }
   | { kind: 'channels'; count: number }
-  | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; archived: boolean }
-  | { kind: 'channel'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; archived: boolean }
+  | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
+  | { kind: 'channel'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
@@ -456,6 +458,8 @@ export function parseServerLine(line: string): ServerEvent {
         pos: Number(parsed.args['pos'] ?? '0'),
         category: parsed.args['category'] !== undefined ? decodeArg(parsed.args['category']) : null,
         catPos: Number(parsed.args['catpos'] ?? '-1'),
+        anon: parsed.args['anon'] !== '0',
+        disc: parsed.args['disc'] === '1',
         archived: parsed.args['archived'] === '1',
       };
       return parsed.verb === 'CHANNEL'

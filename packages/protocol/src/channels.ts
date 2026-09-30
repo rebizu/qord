@@ -13,6 +13,11 @@ export interface ChannelEntry {
   pos: number;
   category: string | null;
   catPos: number;
+  /** Entry policy (moderation-completion_20260930): anon=true lets a
+   * name-only connection join; disc=true lists the channel to
+   * unauthenticated visitors (browse before sign-in). */
+  anon: boolean;
+  disc: boolean;
   archived: boolean;
 }
 

@@ -54,7 +54,7 @@
     "unreact": "UNREACT room=general msg=41 emoji=%F0%9F%91%8D",
     "channels": "CHANNELS",
     "channelCreate": "CHANNEL_CREATE name=projects kind=text topic=ship%20stuff category=Work",
-    "channelUpdate": "CHANNEL_UPDATE name=projects new_name=dev topic=",
+    "channelUpdate": "CHANNEL_UPDATE name=projects new_name=dev topic= anonymous=0 discoverable=1",
     "channelArchive": "CHANNEL_ARCHIVE name=projects",
     "channelUnarchive": "CHANNEL_UNARCHIVE name=projects",
     "categoryCreate": "CATEGORY_CREATE name=Work",
@@ -120,9 +120,9 @@
     "unreacted": "UNREACTED msg=41 user=7 name=rene emoji=%F0%9F%91%8D count=1",
     "reactionsRow": "REACTIONS msg=41 emoji=%F0%9F%91%8D count=2 names=rene,bob",
     "channels": "CHANNELS count=3",
-    "channelRow": "CHANNEL_ROW name=projects kind=text topic=ship%20stuff pos=2 catpos=0 category=Work archived=0",
+    "channelRow": "CHANNEL_ROW name=projects kind=text topic=ship%20stuff pos=2 catpos=0 category=Work anon=1 disc=1 archived=0",
     "channelRowArchived": "CHANNEL_ROW name=projects kind=text pos=2 catpos=-1 archived=1",
-    "channel": "CHANNEL name=dev kind=voice pos=3 catpos=1 category=Work archived=0"
+    "channel": "CHANNEL name=dev kind=voice pos=3 catpos=1 category=Work anon=0 disc=1 archived=0"
   },
   "events": {
     "ok": {
@@ -522,6 +522,8 @@
       "pos": 2,
       "catPos": 0,
       "category": "Work",
+      "anon": true,
+      "disc": true,
       "archived": false
     },
     "channelRowArchived": {
@@ -542,6 +544,8 @@
       "pos": 3,
       "catPos": 1,
       "category": "Work",
+      "anon": false,
+      "disc": true,
       "archived": false
     }
   },

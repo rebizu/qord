@@ -240,7 +240,7 @@ function buildLine(label: string): string {
     case 'watchTake': return Verbs.watchTake('watcher');
     case 'channels': return Verbs.channels();
     case 'channelCreate': return Verbs.channelCreate('projects', 'text', { topic: 'ship stuff', category: 'Work' });
-    case 'channelUpdate': return Verbs.channelUpdate('projects', { newName: 'dev', topic: '' });
+    case 'channelUpdate': return Verbs.channelUpdate('projects', { newName: 'dev', topic: '', anonymous: false, discoverable: true });
     case 'channelArchive': return Verbs.channelArchive('projects');
     case 'channelUnarchive': return Verbs.channelUnarchive('projects');
     case 'categoryCreate': return Verbs.categoryCreate('Work');

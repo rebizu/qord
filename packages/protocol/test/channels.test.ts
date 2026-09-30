@@ -15,7 +15,7 @@ function check(ok: boolean, label: string): void {
 }
 
 function entry(name: string, kind: 'text' | 'voice', pos: number, category: string | null, catPos: number, archived = false): ChannelEntry {
-  return { name, kind, topic: null, pos, category, catPos, archived };
+  return { name, kind, topic: null, pos, category, catPos, anon: true, disc: false, archived };
 }
 
 // ----- grammar round-trips.
