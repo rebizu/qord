@@ -128,6 +128,11 @@ public static class SfuVerbs
     public const string PurgedReply = "PURGED";
     public const string AuditReply = "AUDIT";
     public const string AuditRowReply = "AUDIT_ROW";
+
+    // Cluster relocation (clustering_20260930): the reserved verb goes
+    // live — emitted on JOIN of a room owned by another node; the client
+    // relocates its whole connection (chat, presence, voice, video).
+    public const string Home = "HOME";
 }
 
 /// <summary>Media type byte of the binary envelope prefix.</summary>
@@ -227,6 +232,14 @@ public static class SfuLines
     /// omitted when null; ok always 0|1.</summary>
     public static string Purged(string room, long count, string actor)
         => $"PURGED room={Uri.EscapeDataString(room)} count={count} by={Uri.EscapeDataString(actor)}";
+
+    /// <summary>Cluster relocation (clustering_20260930): "your room lives
+    /// on another node — relocate the whole connection there". room is
+    /// escaped per house style; the node URL rides RAW — the client uses
+    /// it verbatim and never URL-decodes node=, and ':/' are line-safe
+    /// (no spaces) in the k=v grammar.</summary>
+    public static string Home(string room, string nodeUrl)
+        => $"HOME room={Uri.EscapeDataString(room)} node={nodeUrl}";
 
     public static string AuditReply(int count) => $"AUDIT count={count}";
 

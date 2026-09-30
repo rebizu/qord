@@ -136,7 +136,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `BOTS count=N` + `BOT_ROW id= name= room= created_ms= revoked=` | listing | never carries tokens |
 | `BOT id= name= discrim= room= token=bot_…` | reply to BOT_MINT | token shown once |
 | `WATCH rec= pos= state= by= at=` / `WATCH_TAKEN by= at=` / `WATCH_STOP rec=` | broadcast | watch-together |
-| `HOME room= node=<url>` | broadcast | **reserved** — no server emits it yet (clustering prep). Clients treat it as "relocate the WS": reconnect to `node` (http(s) → ws(s), `/ws` appended), re-run JOIN + AUTH with the same identity. Parsed by `@qord/protocol`; server side + golden fixture land with the clustering track. |
+| `HOME room= node=<url>` | direct reply to JOIN | cluster mode only (clustering_20260930): the room is owned by another node — the client relocates its whole connection to `node` (http(s) → ws(s), `/ws` appended), re-running JOIN + AUTH with the same identity. NO join happens on this node (the socket stays usable but unjoined). `node=` rides raw (the client uses it verbatim); single-node deployments never emit it |
 | `KICKED room= user= by=` | broadcast | moderation kick/ban notice (sender included; the target receives it before its socket is torn down). `user=` is an account id, or a room-member name for anonymous kicks |
 | `BANS count=N` + `BAN_ROW user= [reason=] [expires_ms=] [created_by=]` | listing | active bans, newest first; expired rows excluded lazily; optional fields omitted when unset (INVITE precedent) |
 | `MSGDEL msg=` | broadcast | message tombstoned (text cleared in history replay) |

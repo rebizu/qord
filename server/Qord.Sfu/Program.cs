@@ -126,6 +126,32 @@ if (recordingRetentionDays > 0 || clipRetentionDays > 0)
     });
 }
 
+// Cluster runtime (clustering_20260930): ownership gate for the session
+// loop + the heartbeat cadence (node row, live rooms, stale sweep). The
+// timer lives HERE, never in tests (retention-sweep precedent).
+ClusterRuntime? clusterRuntime = null;
+if (cluster is not null && storage.Cluster is not null)
+{
+    clusterRuntime = new ClusterRuntime(cluster, storage.Cluster, rooms);
+    var heartbeatTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(clusterRuntime.HeartbeatMs));
+    _ = Task.Run(async () =>
+    {
+        while (await heartbeatTimer.WaitForNextTickAsync())
+        {
+            try
+            {
+                clusterRuntime.HeartbeatTick();
+            }
+            catch (Exception e)
+            {
+                // A heartbeat failure (db blip) must not kill the timer
+                // task — the next tick retries; claims expire honestly.
+                Console.WriteLine($"  cluster : heartbeat tick failed: {e.Message}");
+            }
+        }
+    });
+}
+
 // Off-unless-valid binding: bad config logs a warning and leaves the
 // provider off — the server starts regardless (oidc-signup_20260922).
 var oidc = OidcOptions.FromConfiguration(builder.Configuration,
@@ -135,7 +161,7 @@ var oidc = OidcOptions.FromConfiguration(builder.Configuration,
 var federation = FederationOptions.FromConfiguration(builder.Configuration);
 
 var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits,
-    reactions, storage.Channels, storage.Audit, federation, configure: app =>
+    reactions, storage.Channels, storage.Audit, federation, clusterRuntime, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")

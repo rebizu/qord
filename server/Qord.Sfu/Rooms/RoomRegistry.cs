@@ -97,4 +97,13 @@ public sealed class RoomRegistry
             return false;
         }
     }
+
+    /// <summary>Names of every live room (≥1 member) — the cluster
+    /// heartbeat's refresh set (clustering_20260930): only rooms with
+    /// local live members keep their claims alive.</summary>
+    public IReadOnlyList<string> RoomNames()
+    {
+        lock (_gate)
+            return _rooms.Keys.ToList();
+    }
 }

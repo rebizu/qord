@@ -32,6 +32,7 @@ public static class SfuApp
         IChannelStore? channels = null,
         IAuditStore? audit = null,
         FederationOptions? federation = null,
+        ClusterRuntime? cluster = null,
         Action<WebApplication>? configure = null)
     {
         var app = builder.Build();
@@ -68,7 +69,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions, channels, audit);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions, channels, audit, cluster);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -187,6 +188,11 @@ public sealed class SfuHost : IAsyncDisposable
     /// SQLite temp-database composition (clustering_20260930).</summary>
     public IClusterStore? Cluster { get; }
 
+    /// <summary>Cluster runtime (ownership gate + heartbeat tick) — null =
+    /// single-node. Settable so cluster-mode hosts (tests, Program.cs)
+    /// compose it around the host's own RoomRegistry (clustering_20260930).</summary>
+    public ClusterRuntime? ClusterRuntime { get; set; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -197,7 +203,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
         _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits,
-            Reactions, Channels, Audit, Federation);
+            Reactions, Channels, Audit, Federation, ClusterRuntime);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

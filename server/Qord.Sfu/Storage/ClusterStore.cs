@@ -48,6 +48,12 @@ public interface IClusterStore
     /// node's release removes the row.</summary>
     bool ReleaseRoom(string room, string nodeId);
 
+    /// <summary>Drops claims whose heartbeat is older than the threshold —
+    /// the hygiene half of auto re-home (dead nodes' rooms stop
+    /// accumulating; the JOIN-time steal already handles re-homing).
+    /// Returns the number of rows removed.</summary>
+    int ExpireStaleRooms(long staleBeforeMs);
+
     /// <summary>Appends one outbox event in the caller's scope (the writer
     /// runs it in the mutation's transaction) and returns its id — the
     /// poll cursor advances to it.</summary>

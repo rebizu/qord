@@ -28,6 +28,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly IReactionStore? _reactions;
     private readonly IChannelStore? _channels;
     private readonly IAuditStore? _audit;
+    private readonly ClusterRuntime? _cluster;
 
     /// <summary>The reactable emoji set (reactions_20260929): the quick
     /// palette bounds the spam surface — a user can hold at most one
@@ -74,7 +75,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
         IIdentityStores identity, Recordings.RecordingManager? recordings = null,
         IRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
-        IReactionStore? reactions = null, IChannelStore? channels = null, IAuditStore? audit = null)
+        IReactionStore? reactions = null, IChannelStore? channels = null, IAuditStore? audit = null,
+        ClusterRuntime? cluster = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -87,6 +89,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _reactions = reactions;
         _channels = channels;
         _audit = audit;
+        _cluster = cluster;
         Name = "anon";
         ConnectionId = Guid.NewGuid().ToString("N");
     }
@@ -292,6 +295,26 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                             await SendLineAsync(SfuLines.Error("sign in to join this channel"), ct);
                             break;
                         }
+                    }
+                }
+                // Cluster ownership gate (clustering_20260930): a room lives
+                // entirely on one node. Claiming arbitrates; a foreign owner
+                // answers HOME with that node's client-reachable URL and NO
+                // join happens — the client relocates and re-handshakes.
+                // Null runtime = single-node: the gate never fires.
+                if (_cluster is not null)
+                {
+                    var owner = _cluster.Claim(roomName);
+                    if (owner.NodeId != _cluster.NodeId)
+                    {
+                        var ownerUrl = _cluster.Store.FindNode(owner.NodeId)?.PublicUrl;
+                        if (ownerUrl is null)
+                        {
+                            await SendLineAsync(SfuLines.Error("room owned elsewhere"), ct);
+                            break;
+                        }
+                        await SendLineAsync(SfuLines.Home(roomName, ownerUrl), ct);
+                        break;
                     }
                 }
                 if (displayName is not null)
@@ -1736,9 +1759,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         if (endedWatch is not null)
             await RoomRelay.BroadcastAsync(_rooms, RoomName,
                 SfuLines.WatchStopLine(endedWatch.RecId));
+        var releasedRoom = RoomName; // the registry nulls RoomName on Leave
         _rooms.Leave(this);
         Joined = false;
         RoomName = null;
+        // Cluster release (clustering_20260930): a room with no live
+        // members anywhere on this node frees its claim immediately. A
+        // no-op unless we own it (the store checks node_id).
+        if (_cluster is not null && releasedRoom is not null)
+            _cluster.ReleaseIfEmpty(releasedRoom);
         try
         {
             await SendLineAsync(SfuLines.Left(Name, User?.Id, User?.Discriminator), ct);

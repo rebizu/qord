@@ -91,6 +91,14 @@ public sealed class MyClusterStore : IClusterStore
             new { room, nodeId }) > 0;
     }
 
+    public int ExpireStaleRooms(long staleBeforeMs)
+    {
+        using var connection = _db.Open();
+        return connection.Execute(
+            "DELETE FROM room_owners WHERE last_heartbeat < @staleBeforeMs",
+            new { staleBeforeMs });
+    }
+
     public long AppendRegistryEvent(string payload, long nowMs)
     {
         using var connection = _db.Open();

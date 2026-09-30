@@ -135,6 +135,24 @@ public abstract class ClusterStoreContract
     }
 
     [Fact]
+    public void ExpiredClaimsAreSweptFreshOnesKept()
+    {
+        if (Skip) return;
+        var store = Store;
+        store.ClaimRoom("general", "alpha", nowMs: 100, staleBeforeMs: 80);
+        store.ClaimRoom("ghost", "gone", nowMs: 40, staleBeforeMs: 20);
+
+        // Nothing is stale at threshold 40 (both heartbeats are >= it).
+        Assert.Equal(0, store.ExpireStaleRooms(staleBeforeMs: 40));
+        Assert.NotNull(store.FindOwner("ghost"));
+
+        // Past the window only the dead claim goes — never live rooms.
+        Assert.Equal(1, store.ExpireStaleRooms(staleBeforeMs: 90));
+        Assert.Null(store.FindOwner("ghost"));
+        Assert.Equal("alpha", store.FindOwner("general")!.NodeId);
+    }
+
+    [Fact]
     public void RegistryOutboxAppendsAndFetchesSinceCursor()
     {
         if (Skip) return;

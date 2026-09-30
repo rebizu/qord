@@ -469,6 +469,13 @@ public class GoldenTranscriptTests
             SfuLines.ChannelEvent("dev", "voice", null, 3, "Work", 1,
                 anonymous: false, discoverable: true, archived: false));
 
+        // Cluster HOME (clustering_20260930) — the reserved verb is now
+        // live: emitted on JOIN of a foreign-owned room. room is escaped;
+        // the node URL rides raw (the client uses it verbatim and never
+        // URL-decodes node=).
+        Assert.Equal(serverLines.GetProperty("home").GetString(),
+            SfuLines.Home("general", "https://b.example:8443"));
+
         // The fixture's client verbs parse with the expected args.
         var create = ControlLine.Parse(lines.GetProperty("channelCreate").GetString()!);
         Assert.Equal("CHANNEL_CREATE", create.Verb);
