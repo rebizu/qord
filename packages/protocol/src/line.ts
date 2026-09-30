@@ -131,6 +131,34 @@ export const Verbs = {
   leave(): string {
     return 'LEAVE';
   },
+  /** Admin: the moderation audit trail (moderation-completion_20260930),
+   * filtered and newest-first; AUDIT count + AUDIT_ROW entries. */
+  audit(opts?: { actor?: number; room?: string; action?: string; limit?: number }): string {
+    let line = 'AUDIT';
+    if (opts?.actor !== undefined) line += ` actor=${opts.actor}`;
+    if (opts?.room !== undefined) line += ` room=${encodeURIComponent(opts.room)}`;
+    if (opts?.action !== undefined) line += ` action=${encodeURIComponent(opts.action)}`;
+    if (opts?.limit !== undefined) line += ` limit=${opts.limit}`;
+    return line;
+  },
+  /** Moderator+: bulk hard-delete the channel's newest messages
+   * (optionally one user's); PURGED carries the count. */
+  purge(room: string, opts?: { user?: number; last?: number }): string {
+    let line = `PURGE room=${encodeURIComponent(room)}`;
+    if (opts?.user !== undefined) line += ` user=${opts.user}`;
+    if (opts?.last !== undefined) line += ` last=${opts.last}`;
+    return line;
+  },
+  /** Owner/admin: disable an account server-wide (sessions revoked, live
+   * sockets kicked). Strictly-above-target; owner untouchable. */
+  accountDisable(userId: number, reason?: string): string {
+    let line = `ACCOUNT_DISABLE user=${userId}`;
+    if (reason !== undefined) line += ` reason=${encodeURIComponent(reason)}`;
+    return line;
+  },
+  accountEnable(userId: number): string {
+    return `ACCOUNT_ENABLE user=${userId}`;
+  },
   /** Admin: mint a bot account (bot-api_20260924); the BOT reply carries
    * the bot_ token exactly once. */
   botMint(name: string, room: string): string {
@@ -319,6 +347,9 @@ export type ServerEvent =
   | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean }
   | { kind: 'members'; names: string[] }
   | { kind: 'channels'; count: number }
+  | { kind: 'audit'; count: number }
+  | { kind: 'auditRow'; id: number; actor: string | null; action: string; room: string | null; target: string | null; detail: string | null; ok: boolean; tsMs: number }
+  | { kind: 'purged'; room: string; count: number; by: string }
   | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
   | { kind: 'channel'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
   | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
@@ -469,6 +500,27 @@ export function parseServerLine(line: string): ServerEvent {
         ? { ...ev, kind: 'channel' } as const
         : { ...ev, kind: 'channelRow' } as const;
     }
+    case 'AUDIT':
+      return { kind: 'audit', count: Number(parsed.args['count'] ?? '0') };
+    case 'AUDIT_ROW':
+      return {
+        kind: 'auditRow',
+        id: Number(parsed.args['id'] ?? '0'),
+        actor: parsed.args['actor'] !== undefined ? decodeArg(parsed.args['actor']) : null,
+        action: decodeArg(parsed.args['action'] ?? ''),
+        room: parsed.args['room'] !== undefined ? decodeArg(parsed.args['room']) : null,
+        target: parsed.args['target'] !== undefined ? decodeArg(parsed.args['target']) : null,
+        detail: parsed.args['detail'] !== undefined ? decodeArg(parsed.args['detail']) : null,
+        ok: parsed.args['ok'] !== '0',
+        tsMs: Number(parsed.args['ts'] ?? '0'),
+      };
+    case 'PURGED':
+      return {
+        kind: 'purged',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        count: Number(parsed.args['count'] ?? '0'),
+        by: decodeArg(parsed.args['by'] ?? ''),
+      };
     case 'PUBS': {
       const raw = parsed.args['entries'] ?? '';
       const entries = raw.length === 0
