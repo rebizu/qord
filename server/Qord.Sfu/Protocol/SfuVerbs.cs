@@ -47,6 +47,19 @@ public static class SfuVerbs
     public const string Unmute = "UNMUTE";
     public const string RoomRole = "ROOM_ROLE";
     public const string RoomRoles = "ROOM_ROLES";
+
+    // Channel lifecycle (channel-lifecycle_20260929). Channels are explicit
+    // registry rows keyed by name; kind is advisory; archive-only (no hard
+    // delete). LEAVE leaves the current room in place (in-place switching).
+    public const string Channels = "CHANNELS";
+    public const string ChannelCreate = "CHANNEL_CREATE";
+    public const string ChannelUpdate = "CHANNEL_UPDATE";
+    public const string ChannelArchive = "CHANNEL_ARCHIVE";
+    public const string ChannelUnarchive = "CHANNEL_UNARCHIVE";
+    public const string CategoryCreate = "CATEGORY_CREATE";
+    public const string CategoryUpdate = "CATEGORY_UPDATE";
+    public const string CategoryDelete = "CATEGORY_DELETE";
+    public const string Leave = "LEAVE";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -91,6 +104,13 @@ public static class SfuVerbs
     // Recording lines (m4-vod-selfhost_20260922).
     public const string RecordingsReply = "RECORDINGS";
     public const string RecordingEvent = "RECORDING";
+
+    // Channel lines (channel-lifecycle_20260929). CHANNELS + CHANNEL_ROW are
+    // the listing pair (RECORDINGS/RECORDING_ROW precedent); CHANNEL is the
+    // full-row mutation broadcast (stateless clients converge).
+    public const string ChannelsReply = "CHANNELS";
+    public const string ChannelRowReply = "CHANNEL_ROW";
+    public const string ChannelEvent = "CHANNEL";
 }
 
 /// <summary>Media type byte of the binary envelope prefix.</summary>
@@ -165,6 +185,25 @@ public static class SfuLines
         => $"INVITE token={token} room={Uri.EscapeDataString(room)} max_uses={maxUses} uses={uses}"
            + (expiresMs is null ? "" : $" expires_ms={expiresMs}")
            + (revoked ? " revoked=true" : "");
+
+    /// <summary>Channel listing + broadcast rows (channel-lifecycle_
+    /// 20260929). One shape for CHANNEL_ROW and CHANNEL: topic/category
+    /// omitted when uncategorized; catpos always carried (broadcast upserts
+    /// need the category order); archived always 0|1.</summary>
+    public static string ChannelsReply(int count) => $"CHANNELS count={count}";
+
+    private static string ChannelArgs(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
+        => $"name={Uri.EscapeDataString(name)} kind={kind}"
+           + (topic is null ? "" : $" topic={Uri.EscapeDataString(topic)}")
+           + $" pos={position} catpos={categoryPosition}"
+           + (categoryName is null ? "" : $" category={Uri.EscapeDataString(categoryName)}")
+           + $" archived={(archived ? 1 : 0)}";
+
+    public static string ChannelRow(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
+        => $"CHANNEL_ROW {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, archived)}";
+
+    public static string ChannelEvent(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
+        => $"CHANNEL {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, archived)}";
 
     /// <summary>INVITE_LIST header; the count of INVITE lines that follow.</summary>
     public static string Invites(int count) => $"INVITES count={count}";

@@ -29,6 +29,7 @@ public static class SfuApp
         IRoomAccessStore? roomAccess = null,
         IEditStore? edits = null,
         IReactionStore? reactions = null,
+        IChannelStore? channels = null,
         FederationOptions? federation = null,
         Action<WebApplication>? configure = null)
     {
@@ -66,7 +67,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions, channels);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -123,6 +124,7 @@ public sealed class SfuHost : IAsyncDisposable
             Identity = family.Identity;
             RoomAccess = family.RoomAccess;
             Edits = family.Edits;
+            Channels = family.Channels;
             return;
         }
 
@@ -138,6 +140,7 @@ public sealed class SfuHost : IAsyncDisposable
         Identity = new IdentityStores(sqlite);
         RoomAccess = new SqliteRoomAccessStore(sqlite);
         Edits = new SqliteEditStore(sqlite);
+        Channels = new SqliteChannelStore(sqlite);
     }
 
     public IUserStore Users => Identity.Users;
@@ -168,6 +171,10 @@ public sealed class SfuHost : IAsyncDisposable
     /// (reactions_20260929).</summary>
     public IReactionStore Reactions { get; }
 
+    /// <summary>Channel registry store backing this host
+    /// (channel-lifecycle_20260929).</summary>
+    public IChannelStore Channels { get; }
+
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();
 
@@ -178,7 +185,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
         _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits,
-            Reactions, Federation);
+            Reactions, Channels, Federation);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

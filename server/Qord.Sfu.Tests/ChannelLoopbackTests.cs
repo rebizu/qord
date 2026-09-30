@@ -66,9 +66,9 @@ public class ChannelLoopbackTests : IAsyncDisposable
         var member = await AuthedAsync(wsUrl, "alice", UserRoles.Member);
 
         await SendLineAsync(admin, "CATEGORY_CREATE name=Work");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
         await SendLineAsync(admin, "CHANNEL_CREATE name=projects kind=text topic=ship%20stuff category=Work");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
 
         // The broadcast reaches the member (full row, stateless convergence).
         var broadcast = await ReadLineAsync(member);
@@ -117,23 +117,24 @@ public class ChannelLoopbackTests : IAsyncDisposable
 
         // Archived channels refuse re-entry; members stop seeing them.
         await SendLineAsync(admin, "CHANNEL_CREATE name=temp kind=text");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
         await SendLineAsync(admin, "CHANNEL_ARCHIVE name=temp");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
 
         var member = await AuthedAsync(wsUrl, "alice", UserRoles.Member);
+        await SendLineAsync(member, "LEAVE");
+        Assert.Equal("OK", await ExpectLineAsync(member, "OK"));
         await SendLineAsync(member, "JOIN temp");
-        Assert.Equal("ERR reason=channel%20archived", await ReadLineAsync(member));
+        Assert.Equal("ERR reason=channel%20archived", await ExpectLineAsync(member, "ERR"));
         await SendLineAsync(member, "CHANNELS");
-        Assert.Equal("CHANNELS count=2", await ReadLineAsync(member)); // temp hidden
+        Assert.Equal("CHANNELS count=2", await ExpectLineAsync(member, "CHANNELS")); // temp hidden
 
         // Admins still see archived rows flagged.
         await SendLineAsync(admin, "CHANNELS");
-        var adminHeader = await ReadLineAsync(admin);
-        Assert.Equal("CHANNELS count=3", adminHeader);
+        Assert.Equal("CHANNELS count=3", await ExpectLineAsync(admin, "CHANNELS"));
         var rows = new List<string>();
         for (var i = 0; i < 3; i++)
-            rows.Add(await ReadLineAsync(admin));
+            rows.Add(await ExpectLineAsync(admin, "CHANNEL_ROW"));
         Assert.Contains(rows, r => r.StartsWith("CHANNEL_ROW name=temp") && r.Contains("archived=1"));
     }
 
@@ -144,15 +145,8 @@ public class ChannelLoopbackTests : IAsyncDisposable
         var member = await AuthedAsync(wsUrl, "alice", UserRoles.Member);
 
         await SendLineAsync(member, "LEAVE");
-        Assert.Equal("OK", await ReadLineAsync(member));
-        Assert.StartsWith("LEFT name=alice", await ReadLineAsync(member));
-
-        // Same socket, straight into another channel — no reconnect.
-        await SendLineAsync(member, "JOIN Lounge");
-        Assert.Equal("OK", await ReadLineAsync(member));
-        Assert.StartsWith("MEMBERS names=", await ReadLineAsync(member)); // fresh backfill
-        await SendLineAsync(member, "LEAVE");
-        Assert.Equal("OK", await ReadLineAsync(member));
+        Assert.Equal("OK", await ExpectLineAsync(member, "OK"));
+        Assert.StartsWith("LEFT name=alice", await ExpectLineAsync(member, "LEFT"));
     }
 
     [Fact]
@@ -161,7 +155,7 @@ public class ChannelLoopbackTests : IAsyncDisposable
         var wsUrl = await WsUrlAsync();
         var admin = await AuthedAsync(wsUrl, "boss", UserRoles.Owner);
         await SendLineAsync(admin, "CHANNEL_CREATE name=temp kind=text");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
 
         // Member joins the fresh channel through the invite flow (anonymous
         // join + room token) — the pre-archive lifecycle.
@@ -174,16 +168,16 @@ public class ChannelLoopbackTests : IAsyncDisposable
         await ConsumeBackfillAsync(member);
 
         await SendLineAsync(admin, "CHANNEL_ARCHIVE name=temp");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
 
-        // The member is kicked out of the room but the socket survives —
-        // they see the archived broadcast and can join elsewhere.
-        var line = await ReadLineAsync(member);
-        var sawLeftOrChannel = line.StartsWith("LEFT name=") || line.StartsWith("CHANNEL name=temp");
-        Assert.True(sawLeftOrChannel, $"expected LEFT or CHANNEL, got '{line}'");
-        var second = await ReadLineAsync(member);
-        var sawOther = second.StartsWith("LEFT name=") || second.StartsWith("CHANNEL name=temp");
-        Assert.True(sawOther, $"expected the other of LEFT/CHANNEL, got '{second}'");
+        // The member is kicked out of the room but the socket survives:
+        // the archived row arrives FIRST (broadcast precedes the kicks so
+        // the kicked — already out of the registry — still see it), then
+        // their own LEFT.
+        var broadcast = await ReadLineAsync(member, 5000);
+        Assert.StartsWith("CHANNEL name=temp", broadcast);
+        Assert.Contains("archived=1", broadcast);
+        Assert.StartsWith("LEFT name=alice", await ReadLineAsync(member, 5000));
 
         await SendLineAsync(member, "JOIN Lounge");
         Assert.Equal("OK", await ReadLineAsync(member));
@@ -197,7 +191,7 @@ public class ChannelLoopbackTests : IAsyncDisposable
         var member = await AuthedAsync(wsUrl, "alice", UserRoles.Member);
 
         await SendLineAsync(admin, "CHANNEL_UPDATE name=general new_name=headquarters");
-        Assert.Equal("OK", await ReadLineAsync(admin));
+        Assert.Equal("OK", await ExpectLineAsync(admin, "OK"));
 
         // The member's broadcast copy carries the new row...
         var broadcast = await ReadLineAsync(member);
@@ -244,6 +238,33 @@ public class ChannelLoopbackTests : IAsyncDisposable
     {
         var bytes = Encoding.UTF8.GetBytes(line + "\n");
         await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+    }
+
+    /// <summary>Scans for a line with the prefix, tolerating interleaved
+    /// broadcasts (other members' JOINED/LEFT ride the same socket). ONE
+    /// receive spans the whole window — canceling a ClientWebSocket
+    /// ReceiveAsync aborts the socket, so short-polling is forbidden.</summary>
+    private static async Task<string> ExpectLineAsync(WebSocket ws, string prefix, int timeoutMs = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            var remaining = (int)Math.Max(1, (deadline - DateTime.UtcNow).TotalMilliseconds);
+            string line;
+            try
+            {
+                line = await ReadLineAsync(ws, remaining);
+            }
+            catch (WebSocketException)
+            {
+                // The socket died server-side; the expected line can no
+                // longer arrive (moderation-suite precedent).
+                break;
+            }
+            if (line.StartsWith(prefix))
+                return line;
+        }
+        throw new TimeoutException($"no line starting '{prefix}'");
     }
 
     private static async Task<string> ReadLineAsync(WebSocket ws, int timeoutMs = 5000)

@@ -26,6 +26,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly Rooms.WatchRegistry? _watches;
     private readonly IRoomAccessStore? _roomAccess;
     private readonly IReactionStore? _reactions;
+    private readonly IChannelStore? _channels;
 
     /// <summary>The reactable emoji set (reactions_20260929): the quick
     /// palette bounds the spam surface — a user can hold at most one
@@ -53,7 +54,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     public WebSocketSession(WebSocket socket, ITokenStore tokens, IChatStore chat, RoomRegistry rooms,
         IIdentityStores identity, Recordings.RecordingManager? recordings = null,
         IRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
-        IReactionStore? reactions = null)
+        IReactionStore? reactions = null, IChannelStore? channels = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -64,6 +65,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _roomAccess = roomAccess;
         _watches = watches;
         _reactions = reactions;
+        _channels = channels;
         Name = "anon";
         ConnectionId = Guid.NewGuid().ToString("N");
     }
@@ -113,24 +115,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
         finally
         {
-            // Finalize any recordings this session's sids were feeding
-            // (BYE, abrupt disconnect, host shutdown alike) — and relay the
-            // stopped broadcasts BEFORE leaving, so the room's panels and
-            // live overlays learn the recording ended.
-            var stopped = _recordings?.HandleDisconnect(RoomName, User?.Id) ?? [];
-            foreach (var row in stopped)
-                await RoomRelay.BroadcastAsync(_rooms, row.Room,
-                    SfuLines.Recording(row.Id, (byte)row.Sid, "stopped"));
-            // A vanished presenter ends the watch session for the room.
-            if (RoomName is not null)
-            {
-                var endedWatch = _watches?.ForceStopIfController(RoomName, ConnectionId,
-                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                if (endedWatch is not null)
-                    await RoomRelay.BroadcastAsync(_rooms, RoomName,
-                        SfuLines.WatchStopLine(endedWatch.RecId));
-            }
-            _rooms.Leave(this);
+            // Same in-place teardown as LEAVE and archive kicks (BYE, abrupt
+            // disconnect, host shutdown alike).
+            await LeaveCurrentRoomAsync(CancellationToken.None);
         }
     }
 
@@ -210,6 +197,23 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             case SfuVerbs.Join:
                 RequireNotJoined();
                 var (roomName, displayName) = SfuJoin.Parse(control);
+                // Explicit channels (channel-lifecycle_20260929): unknown and
+                // archived rooms refuse at JOIN — the implicit-room era is
+                // over. Null store = legacy permissive composition.
+                if (_channels is not null)
+                {
+                    var channel = _channels.Find(roomName);
+                    if (channel is null)
+                    {
+                        await SendLineAsync(SfuLines.Error("no such channel"), ct);
+                        break;
+                    }
+                    if (channel.IsArchived)
+                    {
+                        await SendLineAsync(SfuLines.Error("channel archived"), ct);
+                        break;
+                    }
+                }
                 if (displayName is not null)
                     Name = displayName;
                 _rooms.Join(this, roomName);
@@ -235,6 +239,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 RequireAuthenticated();
                 RequireAdmin();
                 var mint = SfuInviteMint.Parse(control);
+                // Invites reference channels by name — minting for a
+                // channel that does not exist would mint a dead link.
+                if (_channels is not null && !_channels.Exists(mint.Room))
+                {
+                    await SendLineAsync(SfuLines.Error("no such channel"), ct);
+                    break;
+                }
                 var mintedToken = _identity.Invites.Mint(
                     mint.Room, (int)mint.MaxUses, mint.ExpiresMs,
                     createdBy: User is null ? null : $"{User.Name}#{User.Discriminator}");
@@ -1008,6 +1019,141 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             case SfuVerbs.Pong:
                 break;
 
+            case SfuVerbs.Leave:
+            {
+                // In-place room switch (channel-lifecycle_20260929): leave
+                // the room, keep the socket and the standing membership —
+                // the connection may JOIN another channel right after.
+                RequireJoined();
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await LeaveCurrentRoomAsync(ct);
+                break;
+            }
+
+            case SfuVerbs.Channels:
+            {
+                // The navigation surface: works pre-JOIN (pick a channel
+                // first, join after) — authenticated alone suffices, joined
+                // is NOT required. Members see active channels only; admins
+                // also see archived rows flagged.
+                if (!Authenticated)
+                    throw new InvalidOperationException("AUTH required");
+                var isAdmin = User is not null && UserRoles.IsAdmin(CurrentRole());
+                var list = _channels!.List().Where(c => isAdmin || !c.IsArchived).ToList();
+                await SendLineAsync(SfuLines.ChannelsReply(list.Count), ct);
+                foreach (var row in list)
+                    await SendLineAsync(SfuLines.ChannelRow(row.Name, row.Kind, row.Topic,
+                        row.Position, row.CategoryName, row.CategoryPosition, row.IsArchived), ct);
+                break;
+            }
+
+            case SfuVerbs.ChannelCreate:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                var chanKind = RequireArg(control, "kind");
+                var topic = control.Args.TryGetValue("topic", out var createTopic) ? Uri.UnescapeDataString(createTopic) : null;
+                var category = control.Args.TryGetValue("category", out var createCategory) ? Uri.UnescapeDataString(createCategory) : null;
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                _channels!.Create(name, chanKind, topic, ResolveCategoryId(category));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await BroadcastChannelAsync(name, ct);
+                break;
+            }
+
+            case SfuVerbs.ChannelUpdate:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                var newName = control.Args.TryGetValue("new_name", out var updNewName) ? Uri.UnescapeDataString(updNewName) : null;
+                var topic = control.Args.TryGetValue("topic", out var updTopic) ? Uri.UnescapeDataString(updTopic) : null;
+                var updChanKind = control.Args.TryGetValue("kind", out var updKind) ? Uri.UnescapeDataString(updKind) : null;
+                long? pos = control.Args.TryGetValue("pos", out var updPos) ? long.Parse(updPos) : null;
+                bool setCategory = control.Args.TryGetValue("category", out var updCategory);
+                long? categoryId = setCategory ? ResolveCategoryId(Uri.UnescapeDataString(updCategory)) : null;
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                // Rename first (the row moves), then attributes under the
+                // new name. The cascade carries messages/members/recordings.
+                if (newName is not null && newName != name)
+                    _channels!.Rename(name, newName);
+                _channels!.Update(newName ?? name, topic, updChanKind, pos, setCategory ? categoryId : null);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await BroadcastChannelAsync(newName ?? name, ct);
+                break;
+            }
+
+            case SfuVerbs.ChannelArchive:
+            case SfuVerbs.ChannelUnarchive:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                var archiving = control.Verb == SfuVerbs.ChannelArchive;
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                if (!_channels!.Exists(name))
+                {
+                    await SendLineAsync(SfuLines.Error("no such channel"), ct);
+                    break;
+                }
+                _channels.SetArchived(name, archiving);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                // The broadcast precedes the kicks: kicked members are out
+                // of the registry (AllMembers) and would never see the row
+                // otherwise. They learn archived=1, then leave in place.
+                await BroadcastChannelAsync(name, ct);
+                if (archiving)
+                {
+                    // KICK-teardown precedent, minus the socket close: live
+                    // members leave the room in place and can JOIN elsewhere
+                    // (their standing membership is untouched).
+                    foreach (var member in _rooms.MembersSnapshot(name))
+                    {
+                        if (member is WebSocketSession session && !ReferenceEquals(session, this))
+                            await session.LeaveCurrentRoomAsync(ct);
+                    }
+                }
+                break;
+            }
+
+            case SfuVerbs.CategoryCreate:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                _channels!.CreateCategory(name);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+            }
+
+            case SfuVerbs.CategoryUpdate:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                var newName = control.Args.TryGetValue("new_name", out var catNewName) ? Uri.UnescapeDataString(catNewName) : null;
+                long? pos = control.Args.TryGetValue("pos", out var catPos) ? long.Parse(catPos) : null;
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                var category = FindCategory(name) ?? throw new ControlLineFormatException("no such category");
+                _channels!.UpdateCategory(category, newName, pos);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+            }
+
+            case SfuVerbs.CategoryDelete:
+            {
+                var name = Uri.UnescapeDataString(RequireArg(control, "name"));
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                var category = FindCategory(name) ?? throw new ControlLineFormatException("no such category");
+                _channels!.DeleteCategory(category);
+                await SendLineAsync(SfuLines.Ok(), ct);
+                break;
+            }
+
             case SfuVerbs.Bye:
                 await SendLineAsync(SfuLines.Ok(), ct);
                 _rooms.Leave(this);
@@ -1385,6 +1531,84 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     /// <summary>The name#discrim label moderation relays carry.</summary>
     private string ModeratorLabel()
         => User is null ? "server" : $"{User.Name}#{User.Discriminator}";
+
+    /// <summary>In-place room teardown shared by LEAVE, archive kicks and
+    /// the disconnect finally (channel-lifecycle_20260929): finalize this
+    /// session's recordings (relaying the stopped broadcasts BEFORE leaving
+    /// so panels learn the recording ended), end a held watch presenter
+    /// lock, then leave — the registry's LEFT broadcast rides RoomBroadcaster.
+    /// Standing membership is untouched; the socket stays usable.</summary>
+    public async Task LeaveCurrentRoomAsync(CancellationToken ct)
+    {
+        if (RoomName is null)
+            return;
+        var stopped = _recordings?.HandleDisconnect(RoomName, User?.Id) ?? [];
+        foreach (var row in stopped)
+            await RoomRelay.BroadcastAsync(_rooms, row.Room,
+                SfuLines.Recording(row.Id, (byte)row.Sid, "stopped"));
+        var endedWatch = _watches?.ForceStopIfController(RoomName, ConnectionId,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (endedWatch is not null)
+            await RoomRelay.BroadcastAsync(_rooms, RoomName,
+                SfuLines.WatchStopLine(endedWatch.RecId));
+        _rooms.Leave(this);
+        Joined = false;
+        RoomName = null;
+        try
+        {
+            await SendLineAsync(SfuLines.Left(Name, User?.Id, User?.Discriminator), ct);
+        }
+        catch (WebSocketException)
+        {
+            // Dead socket — the run loop's own cleanup path owns it.
+        }
+    }
+
+    /// <summary>Resolves a wire category NAME to its id: an ABSENT arg is
+    /// null (create uncategorized / update keeps), an EMPTY value is 0
+    /// (update clears to uncategorized), unknown names are ERRs
+    /// (params-first convention).</summary>
+    private long? ResolveCategoryId(string? categoryName)
+    {
+        if (categoryName is null)
+            return null;
+        if (categoryName.Length == 0)
+            return 0;
+        return FindCategory(categoryName)
+            ?? throw new ControlLineFormatException("no such category");
+    }
+
+    private long? FindCategory(string categoryName)
+        => _channels!.ListCategories().FirstOrDefault(c => c.Name == categoryName)?.Id;
+
+    /// <summary>The full-row CHANNEL broadcast to every joined session on
+    /// the server (channel mutations concern the whole registry, not one
+    /// room); stateless clients converge on the row.</summary>
+    private async Task BroadcastChannelAsync(string name, CancellationToken ct)
+    {
+        var row = _channels!.Find(name);
+        if (row is null)
+            return;
+        var line = SfuLines.ChannelEvent(row.Name, row.Kind, row.Topic, row.Position,
+            row.CategoryName, row.CategoryPosition, row.IsArchived);
+        foreach (var member in _rooms.AllMembers())
+        {
+            if (member is not WebSocketSession session)
+                continue;
+            try
+            {
+                await session.SendLineAsync(line, ct);
+            }
+            catch (WebSocketException)
+            {
+                // Dead socket — its own run loop cleans up.
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+    }
 
     /// <summary>Server-side socket teardown (KICK/BAN). The KICKED relay is
     /// sent BEFORE this so the target sees why it died — and this close is

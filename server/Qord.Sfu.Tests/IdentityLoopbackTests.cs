@@ -196,6 +196,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         var session = ParseValue(await ReadLineAsync(ws), "session");
 
         // Not a member of gaming: the session alone is refused...
+        _host.Channels.Create("gaming", "text"); // auth flow needs the channel to exist
         await SendLineAsync(ws, "JOIN gaming");
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {session}");
@@ -231,6 +232,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         var wsUrl = await WsUrlAsync();
         var ws = await OwnerAsync(wsUrl);
 
+        _host.Channels.Create("gaming", "text"); // INVITE_MINT requires the channel
         await SendLineAsync(ws, "INVITE_MINT room=gaming uses=2 expires_ms=9999999999999");
         var minted = await ReadLineAsync(ws);
         Assert.Matches("^INVITE token=inv_.+ room=gaming max_uses=2 uses=0 expires_ms=9999999999999$", minted);
@@ -336,6 +338,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         var session = ParseValue(await ReadLineAsync(claimSocket), "session");
 
         var ws = await ConnectAsync(wsUrl);
+        _host.Channels.Create("gaming", "text"); // auth flow needs the channel to exist
         var gamingInvite = _host.Invites.Mint("gaming", maxUses: 1);
         await SendLineAsync(ws, "JOIN gaming");
         Assert.Equal("OK", await ReadLineAsync(ws));

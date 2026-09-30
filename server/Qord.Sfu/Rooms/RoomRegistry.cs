@@ -67,6 +67,23 @@ public sealed class RoomRegistry
         }
     }
 
+    /// <summary>Every connected, joined session across all rooms — the
+    /// channel registry's broadcast fan-out (channel-lifecycle_20260929):
+    /// a CHANNEL mutation concerns the whole server, not one room.</summary>
+    public IReadOnlyList<ISfuSession> AllMembers()
+    {
+        lock (_gate)
+        {
+            var seen = new HashSet<ISfuSession>();
+            foreach (var room in _rooms.Values)
+            {
+                foreach (var member in room.Members)
+                    seen.Add(member);
+            }
+            return seen.ToList();
+        }
+    }
+
     public bool TryGetRoom(string roomName, out Room? room)
     {
         lock (_gate)

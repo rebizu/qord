@@ -448,4 +448,45 @@ public class GoldenTranscriptTests
         Assert.Equal(9999999999999, long.Parse(ban.Args["expires_ms"]));
         Assert.Equal("spam", Uri.UnescapeDataString(ban.Args["reason"]));
     }
+
+    [Fact]
+    public void ChannelLifecycleGrammarIsPinned()
+    {
+        var fixture = Fixture();
+        var serverLines = fixture.GetProperty("serverLines");
+        var lines = fixture.GetProperty("lines");
+
+        // Builders match the fixture strings exactly (both-sides rule).
+        Assert.Equal(serverLines.GetProperty("channels").GetString(),
+            SfuLines.ChannelsReply(3));
+        Assert.Equal(serverLines.GetProperty("channelRow").GetString(),
+            SfuLines.ChannelRow("projects", "text", "ship stuff", 2, "Work", 0, archived: false));
+        Assert.Equal(serverLines.GetProperty("channelRowArchived").GetString(),
+            SfuLines.ChannelRow("projects", "text", null, 2, null, -1, archived: true));
+        Assert.Equal(serverLines.GetProperty("channel").GetString(),
+            SfuLines.ChannelEvent("dev", "voice", null, 3, "Work", 1, archived: false));
+
+        // The fixture's client verbs parse with the expected args.
+        var create = ControlLine.Parse(lines.GetProperty("channelCreate").GetString()!);
+        Assert.Equal("CHANNEL_CREATE", create.Verb);
+        Assert.Equal("projects", Uri.UnescapeDataString(create.Args["name"]));
+        Assert.Equal("text", create.Args["kind"]);
+        Assert.Equal("ship stuff", Uri.UnescapeDataString(create.Args["topic"]));
+        Assert.Equal("Work", Uri.UnescapeDataString(create.Args["category"]));
+
+        var update = ControlLine.Parse(lines.GetProperty("channelUpdate").GetString()!);
+        Assert.Equal("CHANNEL_UPDATE", update.Verb);
+        Assert.Equal("dev", Uri.UnescapeDataString(update.Args["new_name"]));
+        Assert.Equal("", update.Args["topic"]); // empty value clears the topic
+
+        Assert.Equal("LEAVE", ControlLine.Parse(lines.GetProperty("leaveVerb").GetString()!).Verb);
+
+        // Row grammar: catpos always carried, archived 0|1.
+        var row = ControlLine.Parse(serverLines.GetProperty("channelRowArchived").GetString()!);
+        Assert.Equal("CHANNEL_ROW", row.Verb);
+        Assert.False(row.Args.ContainsKey("topic"));
+        Assert.False(row.Args.ContainsKey("category"));
+        Assert.Equal("-1", row.Args["catpos"]);
+        Assert.Equal("1", row.Args["archived"]);
+    }
 }

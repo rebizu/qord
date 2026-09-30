@@ -229,6 +229,31 @@ server-to-server protocol**.
 - `MSGDEL msg=` — author or moderator; tombstones the message (FTS delete
   trigger keeps search honest).
 
+
+## Channel lifecycle (channel-lifecycle_20260929)
+
+Channels are explicit registry rows keyed by **name** (the wire identity
+everywhere — messages, members, recordings, settings). `kind` is advisory
+`text|voice` (no enforcement). There is **no hard delete** — archive only.
+Fresh servers bootstrap `general` (text) + `Lounge` (voice); the storage
+migration backfills a channel per room that already has data.
+
+| Direction | Line | Meaning |
+|---|---|---|
+| C→S | `CHANNELS` | list channels. Authenticated (joined NOT required — the sidebar lists before joining). Members see active channels; admins also see `archived=1` rows. |
+| S→C | `CHANNELS count=N` + `CHANNEL_ROW name= kind= [topic=] pos= catpos= [category=] archived=0|1` | listing rows; `catpos` is the category position (-1 uncategorized) so clients can order groups; topic/category omitted when unset |
+| C→S | `CHANNEL_CREATE name= kind= [topic=] [category=]` | admin (account owner/admin; NOT room-admin; bots refused). category by NAME. |
+| C→S | `CHANNEL_UPDATE name= [new_name=] [topic=] [kind=] [pos=] [category=]` | admin. `new_name=` renames — the cascade moves every name-keyed table (messages, members, settings, roles, mod actions, recordings, clips, bots, edits, invites, tokens) plus the live room in one transaction. `topic=` (empty) clears; `category=` (empty) uncategorizes; omitted = keep. |
+| C→S | `CHANNEL_ARCHIVE name=` / `CHANNEL_UNARCHIVE name=` | admin. Archive kicks live members in place (socket + standing membership survive; LEFT relay); unarchive restores. |
+| C→S | `CATEGORY_CREATE name=` / `CATEGORY_UPDATE name= [new_name=] [pos=]` / `CATEGORY_DELETE name=` | admin. Deleting a category uncategorizes its channels. Clients re-run `CHANNELS` after category ops (no broadcast). |
+| S→C | `CHANNEL name= kind= [topic=] pos= catpos= [category=] archived=0|1` | full-row broadcast after every channel mutation, sent to ALL joined sessions server-wide (channel mutations concern the registry, not one room). Stateless clients upsert. |
+| C→S | `LEAVE` | leave the current room in place: OK, then the normal LEFT relay. Standing membership untouched; the connection may `JOIN` another channel without reconnecting. |
+
+Join discipline: `JOIN` of an unknown channel → `ERR "no such channel"`;
+archived → `ERR "channel archived"`. `INVITE_MINT room=` requires the
+channel to exist (`ERR "no such channel"` — invites reference channels by
+name and a mint for a missing channel is a dead link).
+
 ## Change discipline
 
 - Additive optional `k=v` fields are the safe change shape (`sess=` on

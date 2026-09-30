@@ -104,6 +104,7 @@ public class BotAuthLoopbackTests : IAsyncDisposable
         var (_, token) = _host.Bots.Mint("musicbot", "general");
 
         var ws = await ConnectAsync(wsUrl);
+        _host.Channels.Create("gaming", "text"); // auth flow needs the channel to exist
         await SendLineAsync(ws, "JOIN gaming");
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"AUTH {token}");

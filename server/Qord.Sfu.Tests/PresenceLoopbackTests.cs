@@ -169,6 +169,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         var voice = new ClientWebSocket();
         await voice.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
         _sockets.Add(voice);
+        _host.Channels.Create("vc:general", "voice"); // auth flow needs the channel to exist
         await SendLineAsync(voice, "JOIN vc:general name=alice");
         Assert.Equal("OK", await ReadLineAsync(voice));
         await SendLineAsync(voice, $"AUTH {token}");
