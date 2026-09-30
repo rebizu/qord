@@ -19,17 +19,18 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   no node id = single-node no-op) [81dce29]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: HOME emission — ownership lifecycle in the session loop
+## Phase 2: HOME emission — ownership lifecycle in the session loop [checkpoint: e8d9466]
 
-- [ ] Task: Write failing tests — loopback: unowned room → claim + OK;
+- [x] Task: Write failing tests — loopback: unowned room → claim + OK;
   foreign-owned room → `HOME room= node=<owner url>` and NO join; claim
   race loser HOMEs; last leave releases; heartbeat refreshes; expired
   claim re-homes. Node-id-less composition unchanged (no HOME ever)
-- [ ] Task: Implement the JOIN ownership gate + HOME emission + claim
+  [e8d9466]
+- [x] Task: Implement the JOIN ownership gate + HOME emission + claim
   release on leave/disconnect + heartbeat timer + expiry sweep
   (Program-scoped timers, never tests); SfuLines.Home + TS parser
   verification (already implemented client-side); golden + PROTOCOL.md
-  (un-reserve HOME) same commit
+  (un-reserve HOME) same commit [e8d9466]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Registry outbox sync — cross-node channel convergence
