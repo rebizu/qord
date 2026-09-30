@@ -260,6 +260,27 @@ public sealed class MyDb : IDbConnectionFactory
             INDEX idx_audit_actor (actor_user, created_ms),
             INDEX idx_audit_room (room, created_ms)
         ) DEFAULT CHARSET=utf8mb4;
+
+        -- Cluster coordination (clustering_20260930): server providers only.
+        -- A SQLite file cannot be shared, so single-node deployments never
+        -- see these tables.
+        CREATE TABLE IF NOT EXISTS cluster_nodes (
+            node_id        VARCHAR(100) PRIMARY KEY,
+            public_url     VARCHAR(255) NOT NULL,
+            last_heartbeat BIGINT NOT NULL
+        ) DEFAULT CHARSET=utf8mb4;
+        CREATE TABLE IF NOT EXISTS room_owners (
+            room           VARCHAR(100) PRIMARY KEY,
+            node_id        VARCHAR(100) NOT NULL,
+            claimed_ms     BIGINT NOT NULL,
+            last_heartbeat BIGINT NOT NULL,
+            INDEX idx_room_owners_node (node_id)
+        ) DEFAULT CHARSET=utf8mb4;
+        CREATE TABLE IF NOT EXISTS registry_events (
+            id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+            payload    TEXT NOT NULL,
+            created_ms BIGINT NOT NULL
+        ) DEFAULT CHARSET=utf8mb4;
         """;
 
     private static void Migrate(DbConnection connection)

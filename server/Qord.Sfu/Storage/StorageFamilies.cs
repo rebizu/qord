@@ -16,7 +16,11 @@ public sealed record StorageSet(
     IRecordingStore Recordings,
     IClipStore Clips,
     IChannelStore Channels,
-    IAuditStore Audit);
+    IAuditStore Audit,
+    /// <summary>Cluster coordination (clustering_20260930) — null for
+    /// SQLite (single-node by construction; a shared file is impossible).
+    /// Activation is still gated by ClusterConfig (QORD_NODE_ID).</summary>
+    IClusterStore? Cluster = null);
 
 /// <summary>Picks the store family for a connection factory
 /// (storage-providers_20260929). Program.cs and SfuHost compose once;
@@ -46,7 +50,8 @@ public static class StorageFamilies
             new PgRecordingStore(db),
             new PgClipStore(db),
             new PgChannelStore(db),
-            new PgAuditStore(db)),
+            new PgAuditStore(db),
+            Cluster: new PgClusterStore(db)),
         MyDb => new(db,
             new MyTokenStore(db),
             new MyChatStore(db),
@@ -57,7 +62,8 @@ public static class StorageFamilies
             new MyRecordingStore(db),
             new MyClipStore(db),
             new MyChannelStore(db),
-            new MyAuditStore(db)),
+            new MyAuditStore(db),
+            Cluster: new MyClusterStore(db)),
         _ => throw new InvalidOperationException(
             $"no storage family registered for {db.GetType().Name}"),
     };

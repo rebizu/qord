@@ -127,6 +127,7 @@ public sealed class SfuHost : IAsyncDisposable
             Edits = family.Edits;
             Channels = family.Channels;
             Audit = family.Audit;
+            Cluster = family.Cluster;
             return;
         }
 
@@ -181,6 +182,10 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>Audit trail store backing this host
     /// (moderation-completion_20260930).</summary>
     public IAuditStore Audit { get; }
+
+    /// <summary>Cluster coordination store backing this host — null for the
+    /// SQLite temp-database composition (clustering_20260930).</summary>
+    public IClusterStore? Cluster { get; }
 
     /// <summary>Issues the one-shot owner bootstrap token (fresh databases).</summary>
     public string? EnsureBootstrapToken() => Identity.Bootstrap.EnsureBootstrapToken();

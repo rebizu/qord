@@ -31,6 +31,20 @@ var db = dbProvider switch
     _ => UnknownProvider(dbProvider),
 };
 
+// Cluster mode (clustering_20260930): QORD_NODE_ID turns it on and it
+// requires a server provider — sqlite + node id is a startup ERR, never a
+// silently half-clustered node. No node id = single-node, byte-for-byte
+// today's behavior.
+var cluster = ClusterConfig.Resolve(dbProvider,
+    Environment.GetEnvironmentVariable("QORD_NODE_ID"),
+    Environment.GetEnvironmentVariable("QORD_PUBLIC_URL"),
+    Environment.GetEnvironmentVariable("QORD_URLS"), out var clusterError);
+if (clusterError is not null)
+{
+    Console.WriteLine($"  cluster : {clusterError}");
+    Environment.Exit(1);
+}
+
 // One-way first-boot import (storage-providers_20260929 Phase 5): point
 // QORD_IMPORT_DB at the old SQLite qord.db when switching providers. The
 // import refuses a non-empty target and never touches the source file.
@@ -145,6 +159,8 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.WriteLine("qord SFU listening");
     Console.WriteLine($"  ws url  : {string.Join(", ", app.Urls)}ws");
     Console.WriteLine($"  database: {DescribeDatabase(dbProvider, dbPath)}");
+    if (cluster is not null)
+        Console.WriteLine($"  cluster : node {cluster.NodeId}, clients reach me at {cluster.PublicUrl}");
     Console.WriteLine($"  token   : {inviteToken} (room: {defaultRoom})");
     if (bootstrapToken is not null)
         Console.WriteLine($"  bootstrap: {bootstrapToken} (one-shot; first CLAIM becomes the owner)");
