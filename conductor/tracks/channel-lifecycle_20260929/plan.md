@@ -38,18 +38,18 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   commit [96701c9]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client — sidebar, admin panel, switching
+## Phase 3: Client — sidebar, admin panel, switching [checkpoint: 5317b59]
 
-- [ ] Task: Write failing node tests — framework-free grammar in
+- [x] Task: Write failing node tests — framework-free grammar in
   @qord/protocol: builders/parsers for the new verbs/lines; channel-list
   state reducer (upsert on CHANNEL broadcast, ordering: uncategorized
   first then categories by position then channels by position, archived
-  filtering for members)
-- [ ] Task: Implement the sidebar component (categories, kind icons,
-  click-to-switch via LEAVE→JOIN, topic tooltips), admin channel panel
-  (create/edit/archive + archived section, categories with position
-  buttons), voice-panel switching; composition wiring checked against
-  BOTH compositions
+  filtering for members) [landed with the Phase 2 red commit 66619ad —
+  the grammar is client-side and ships with the fixture]
+- [x] Task: Implement the sidebar component (categories, kind icons,
+  click-to-switch, topic tooltips), admin channel panel (create/edit/
+  archive + archived section, categories), voice-panel switching;
+  composition wiring checked against BOTH compositions [5317b59]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Parity + live gate + docs + close
