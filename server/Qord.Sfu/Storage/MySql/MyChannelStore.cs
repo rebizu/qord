@@ -13,11 +13,12 @@ public sealed class MyChannelStore : IChannelStore
         SELECT c.name AS Name, c.kind AS Kind, c.topic AS Topic,
                c.position AS Position, c.category_id AS CategoryId,
                cat.name AS CategoryName, COALESCE(cat.position, -1) AS CategoryPosition,
+               c.allow_anonymous AS AllowAnonymous, c.discoverable AS Discoverable,
                CAST(c.archived AS SIGNED) AS Archived
         FROM channels c LEFT JOIN channel_categories cat ON cat.id = c.category_id
         """;
 
-    private sealed record Row(string Name, string Kind, string? Topic, long Position, long? CategoryId, string? CategoryName, long CategoryPosition, long Archived);
+    private sealed record Row(string Name, string Kind, string? Topic, long Position, long? CategoryId, string? CategoryName, long CategoryPosition, long AllowAnonymous, long Discoverable, long Archived);
 
     private readonly IDbConnectionFactory _db;
 
@@ -72,6 +73,8 @@ public sealed class MyChannelStore : IChannelStore
         CategoryId: r.CategoryId,
         CategoryName: r.CategoryName,
         CategoryPosition: r.CategoryPosition,
+        AllowAnonymous: r.AllowAnonymous,
+        Discoverable: r.Discoverable,
         Archived: r.Archived);
 
     public bool Exists(string name)
@@ -102,7 +105,8 @@ public sealed class MyChannelStore : IChannelStore
         }
     }
 
-    public void Update(string name, string? topic, string? kind, long? position, long? categoryId)
+    public void Update(string name, string? topic, string? kind, long? position, long? categoryId,
+        bool? anonymous = null, bool? discoverable = null)
     {
         if (kind is { Length: > 0 } k && k is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{k}'", nameof(kind));
@@ -115,10 +119,21 @@ public sealed class MyChannelStore : IChannelStore
                 position = COALESCE(@position, position),
                 category_id = CASE WHEN @categoryId = 0 THEN NULL
                                    WHEN @categoryId IS NULL THEN category_id
-                                   ELSE @categoryId END
+                                   ELSE @categoryId END,
+                allow_anonymous = COALESCE(@anonymous, allow_anonymous),
+                discoverable = COALESCE(@discoverable, discoverable)
             WHERE name = @name
             """,
-            new { name, topic, kind, position, categoryId });
+            new
+            {
+                name,
+                topic,
+                kind,
+                position,
+                categoryId,
+                anonymous = anonymous.HasValue ? (long?)Convert.ToInt64(anonymous.Value) : null,
+                discoverable = discoverable.HasValue ? (long?)Convert.ToInt64(discoverable.Value) : null,
+            });
     }
 
     public void SetArchived(string name, bool archived)

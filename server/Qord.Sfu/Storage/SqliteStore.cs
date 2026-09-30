@@ -263,12 +263,14 @@ public sealed class QordDb : IDbConnectionFactory
         -- kind is advisory (text|voice, no enforcement); archived hides a
         -- channel without touching its data (no hard delete exists).
         CREATE TABLE IF NOT EXISTS channels (
-            name        TEXT PRIMARY KEY,
-            kind        TEXT NOT NULL DEFAULT 'text',
-            topic       TEXT,
-            position    INTEGER NOT NULL DEFAULT 0,
-            category_id INTEGER,
-            archived    INTEGER NOT NULL DEFAULT 0
+            name            TEXT PRIMARY KEY,
+            kind            TEXT NOT NULL DEFAULT 'text',
+            topic           TEXT,
+            position        INTEGER NOT NULL DEFAULT 0,
+            category_id     INTEGER,
+            allow_anonymous INTEGER NOT NULL DEFAULT 1,
+            discoverable    INTEGER NOT NULL DEFAULT 0,
+            archived        INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_channels_category ON channels(category_id, position);
         CREATE TABLE IF NOT EXISTS channel_categories (
@@ -350,6 +352,12 @@ public sealed class QordDb : IDbConnectionFactory
         // moderation-completion_20260930: account-wide disable flag.
         new(7, "ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
             c => ColumnExists(c, "users", "disabled")),
+        // channel entry policy: allow_anonymous (default 1 = today) +
+        // discoverable (default 0).
+        new(8, "ALTER TABLE channels ADD COLUMN allow_anonymous INTEGER NOT NULL DEFAULT 1",
+            c => ColumnExists(c, "channels", "allow_anonymous")),
+        new(9, "ALTER TABLE channels ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "channels", "discoverable")),
     ];
 
     private static void Migrate(SqliteConnection connection)

@@ -209,18 +209,19 @@ public static class SfuLines
     /// need the category order); archived always 0|1.</summary>
     public static string ChannelsReply(int count) => $"CHANNELS count={count}";
 
-    private static string ChannelArgs(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
+    private static string ChannelArgs(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool anonymous, bool discoverable, bool archived)
         => $"name={Uri.EscapeDataString(name)} kind={kind}"
            + (topic is null ? "" : $" topic={Uri.EscapeDataString(topic)}")
            + $" pos={position} catpos={categoryPosition}"
            + (categoryName is null ? "" : $" category={Uri.EscapeDataString(categoryName)}")
+           + $" anon={(anonymous ? 1 : 0)} disc={(discoverable ? 1 : 0)}"
            + $" archived={(archived ? 1 : 0)}";
 
-    public static string ChannelRow(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
-        => $"CHANNEL_ROW {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, archived)}";
+    public static string ChannelRow(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool anonymous, bool discoverable, bool archived)
+        => $"CHANNEL_ROW {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, anonymous, discoverable, archived)}";
 
-    public static string ChannelEvent(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool archived)
-        => $"CHANNEL {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, archived)}";
+    public static string ChannelEvent(string name, string kind, string? topic, long position, string? categoryName, long categoryPosition, bool anonymous, bool discoverable, bool archived)
+        => $"CHANNEL {ChannelArgs(name, kind, topic, position, categoryName, categoryPosition, anonymous, discoverable, archived)}";
 
     /// <summary>Moderation-completion lines. AUDIT_ROW detail/room/target
     /// omitted when null; ok always 0|1.</summary>

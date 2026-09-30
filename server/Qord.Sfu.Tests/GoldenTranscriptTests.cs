@@ -460,11 +460,14 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("channels").GetString(),
             SfuLines.ChannelsReply(3));
         Assert.Equal(serverLines.GetProperty("channelRow").GetString(),
-            SfuLines.ChannelRow("projects", "text", "ship stuff", 2, "Work", 0, archived: false));
+            SfuLines.ChannelRow("projects", "text", "ship stuff", 2, "Work", 0,
+                anonymous: true, discoverable: true, archived: false));
         Assert.Equal(serverLines.GetProperty("channelRowArchived").GetString(),
-            SfuLines.ChannelRow("projects", "text", null, 2, null, -1, archived: true));
+            SfuLines.ChannelRow("projects", "text", null, 2, null, -1,
+                anonymous: true, discoverable: false, archived: true));
         Assert.Equal(serverLines.GetProperty("channel").GetString(),
-            SfuLines.ChannelEvent("dev", "voice", null, 3, "Work", 1, archived: false));
+            SfuLines.ChannelEvent("dev", "voice", null, 3, "Work", 1,
+                anonymous: false, discoverable: true, archived: false));
 
         // The fixture's client verbs parse with the expected args.
         var create = ControlLine.Parse(lines.GetProperty("channelCreate").GetString()!);

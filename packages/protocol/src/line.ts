@@ -53,8 +53,11 @@ function fmt(n: number): string {
 
 /** Client → server verb builders. Kept symmetrical with C# SfuLines. */
 export const Verbs = {
-  join(room: string, name?: string): string {
-    return name ? `JOIN ${room} name=${encodeURIComponent(name)}` : `JOIN ${room}`;
+  join(room: string, name?: string, token?: string): string {
+    let line = `JOIN ${room}`;
+    if (name) line += ` name=${encodeURIComponent(name)}`;
+    if (token) line += ` token=${token}`;
+    return line;
   },
   auth(token: string): string {
     return `AUTH ${token}`;

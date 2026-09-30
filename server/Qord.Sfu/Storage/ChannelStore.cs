@@ -17,9 +17,16 @@ public sealed record ChannelRow(
     long? CategoryId,
     string? CategoryName,
     long CategoryPosition,
+    long AllowAnonymous,
+    long Discoverable,
     long Archived)
 {
     public bool IsArchived => Archived != 0;
+    /// <summary>Entry policy (moderation-completion_20260930): false
+    /// refuses name-only (unauthenticated) JOINs; true lists the channel
+    /// to unauthenticated visitors.</summary>
+    public bool IsAnonymousAllowed => AllowAnonymous != 0;
+    public bool IsDiscoverable => Discoverable != 0;
 }
 
 /// <summary>One sidebar category, ordered by position.</summary>
@@ -51,8 +58,10 @@ public interface IChannelStore
 
     /// <summary>Partial attribute update; null keeps the stored value and
     /// categoryId 0 clears it (uncategorize). An empty topic string clears
-    /// the topic (wire: topic=).</summary>
-    void Update(string name, string? topic, string? kind, long? position, long? categoryId);
+    /// the topic (wire: topic=). anonymous/discoverable ride the same
+    /// COALESCE semantics (null = keep).</summary>
+    void Update(string name, string? topic, string? kind, long? position, long? categoryId,
+        bool? anonymous = null, bool? discoverable = null);
 
     void SetArchived(string name, bool archived);
 
@@ -85,6 +94,7 @@ public sealed class SqliteChannelStore : IChannelStore
         SELECT c.name AS Name, c.kind AS Kind, c.topic AS Topic,
                c.position AS Position, c.category_id AS CategoryId,
                cat.name AS CategoryName, COALESCE(cat.position, -1) AS CategoryPosition,
+               c.allow_anonymous AS AllowAnonymous, c.discoverable AS Discoverable,
                c.archived AS Archived
         FROM channels c LEFT JOIN channel_categories cat ON cat.id = c.category_id
         """;
@@ -161,7 +171,8 @@ public sealed class SqliteChannelStore : IChannelStore
         }
     }
 
-    public void Update(string name, string? topic, string? kind, long? position, long? categoryId)
+    public void Update(string name, string? topic, string? kind, long? position, long? categoryId,
+        bool? anonymous = null, bool? discoverable = null)
     {
         if (kind is { Length: > 0 } k && k is not ("text" or "voice"))
             throw new ArgumentException($"unknown channel kind '{k}'", nameof(kind));
@@ -174,10 +185,21 @@ public sealed class SqliteChannelStore : IChannelStore
                 position = COALESCE(@position, position),
                 category_id = CASE WHEN @categoryId = 0 THEN NULL
                                    WHEN @categoryId IS NULL THEN category_id
-                                   ELSE @categoryId END
+                                   ELSE @categoryId END,
+                allow_anonymous = COALESCE(@anonymous, allow_anonymous),
+                discoverable = COALESCE(@discoverable, discoverable)
             WHERE name = @name
             """,
-            new { name, topic, kind, position, categoryId });
+            new
+            {
+                name,
+                topic,
+                kind,
+                position,
+                categoryId,
+                anonymous = anonymous.HasValue ? (long?)Convert.ToInt64(anonymous.Value) : null,
+                discoverable = discoverable.HasValue ? (long?)Convert.ToInt64(discoverable.Value) : null,
+            });
     }
 
     public void SetArchived(string name, bool archived)

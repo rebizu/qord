@@ -34,7 +34,7 @@ public sealed class MyDb : IDbConnectionFactory
         return connection;
     }
 
-    private static readonly long[] KnownVersions = [1, 2, 3];
+    private static readonly long[] KnownVersions = [1, 2, 3, 4];
 
     private const string SchemaV1 = """
         CREATE TABLE IF NOT EXISTS messages (
@@ -229,12 +229,14 @@ public sealed class MyDb : IDbConnectionFactory
         -- Explicit channels (channel-lifecycle_20260929): name-keyed, kind
         -- advisory, archive-only (no hard delete).
         CREATE TABLE IF NOT EXISTS channels (
-            name        VARCHAR(100) PRIMARY KEY,
-            kind        VARCHAR(16) NOT NULL DEFAULT 'text',
-            topic       VARCHAR(255),
-            position    BIGINT NOT NULL DEFAULT 0,
-            category_id BIGINT,
-            archived    INTEGER NOT NULL DEFAULT 0,
+            name            VARCHAR(100) PRIMARY KEY,
+            kind            VARCHAR(16) NOT NULL DEFAULT 'text',
+            topic           VARCHAR(255),
+            position        BIGINT NOT NULL DEFAULT 0,
+            category_id     BIGINT,
+            allow_anonymous INTEGER NOT NULL DEFAULT 1,
+            discoverable    INTEGER NOT NULL DEFAULT 0,
+            archived        INTEGER NOT NULL DEFAULT 0,
             INDEX idx_channels_category (category_id, position)
         ) DEFAULT CHARSET=utf8mb4;
         CREATE TABLE IF NOT EXISTS channel_categories (
@@ -291,6 +293,20 @@ public sealed class MyDb : IDbConnectionFactory
                     SELECT 'Lounge', 'voice', (SELECT COALESCE(MAX(position), -1) + 1 FROM channels)
                     WHERE NOT EXISTS (SELECT 1 FROM channels WHERE name = 'Lounge');
                     """);
+            }
+            if (version == 4)
+            {
+                // moderation-completion_20260930: channel entry-policy flags
+                // (MySQL has no ADD COLUMN IF NOT EXISTS — versioned).
+                try
+                {
+                    connection.Execute("ALTER TABLE channels ADD COLUMN allow_anonymous INTEGER NOT NULL DEFAULT 1");
+                    connection.Execute("ALTER TABLE channels ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0");
+                }
+                catch (MySqlException e) when (e.Number == 1060)
+                {
+                    // duplicate column: pre-flags database — done.
+                }
             }
             if (version == 3)
             {

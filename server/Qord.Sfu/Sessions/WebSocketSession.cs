@@ -272,6 +272,27 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         await SendLineAsync(SfuLines.Error("channel archived"), ct);
                         break;
                     }
+                    // Entry policy (moderation-completion_20260930): locked
+                    // channels (allow_anonymous=0) refuse name-only JOINs —
+                    // NOTHING is authenticated at JOIN time (AUTH rides
+                    // post-JOIN), so a claimed member presents their session
+                    // token inline: `JOIN room name=x token=ses_…`. The token
+                    // must resolve to a standing member of the channel.
+                    if (!channel.IsAnonymousAllowed)
+                    {
+                        var joinToken = control.Args.TryGetValue("token", out var joinTokenArg)
+                            ? joinTokenArg
+                            : null;
+                        var joinUserId = joinToken is null ? null : _identity.Sessions.Resolve(joinToken);
+                        var joinAllowed = joinUserId is not null
+                                          && _identity.Users.IsMember(joinUserId.Value, roomName)
+                                          && !_identity.Users.IsDisabled(joinUserId.Value);
+                        if (!joinAllowed)
+                        {
+                            await SendLineAsync(SfuLines.Error("sign in to join this channel"), ct);
+                            break;
+                        }
+                    }
                 }
                 if (displayName is not null)
                     Name = displayName;
@@ -1091,18 +1112,21 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
 
             case SfuVerbs.Channels:
             {
-                // The navigation surface: works pre-JOIN (pick a channel
-                // first, join after) — authenticated alone suffices, joined
-                // is NOT required. Members see active channels only; admins
-                // also see archived rows flagged.
-                if (!Authenticated)
-                    throw new InvalidOperationException("AUTH required");
-                var isAdmin = User is not null && UserRoles.IsAdmin(CurrentRole());
-                var list = _channels!.List().Where(c => isAdmin || !c.IsArchived).ToList();
+                // The navigation surface (channel-lifecycle_20260929).
+                // Unauthenticated connections get the DISCOVERABLE browse
+                // list (moderation-completion_20260930): active discoverable
+                // channels only. Authenticated members see active channels;
+                // admins also see archived rows flagged.
+                var isAdmin = Authenticated && User is not null && UserRoles.IsAdmin(CurrentRole());
+                var list = _channels!.List()
+                    .Where(c => !c.IsArchived || isAdmin)
+                    .Where(c => Authenticated || c.IsDiscoverable)
+                    .ToList();
                 await SendLineAsync(SfuLines.ChannelsReply(list.Count), ct);
                 foreach (var row in list)
                     await SendLineAsync(SfuLines.ChannelRow(row.Name, row.Kind, row.Topic,
-                        row.Position, row.CategoryName, row.CategoryPosition, row.IsArchived), ct);
+                        row.Position, row.CategoryName, row.CategoryPosition,
+                        row.IsAnonymousAllowed, row.IsDiscoverable, row.IsArchived), ct);
                 break;
             }
 
@@ -1130,6 +1154,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 long? pos = control.Args.TryGetValue("pos", out var updPos) ? long.Parse(updPos) : null;
                 bool setCategory = control.Args.TryGetValue("category", out var updCategory);
                 long? categoryId = setCategory ? ResolveCategoryId(Uri.UnescapeDataString(updCategory)) : null;
+                bool? anonymous = control.Args.TryGetValue("anonymous", out var updAnon) ? updAnon != "0" : null;
+                bool? discoverable = control.Args.TryGetValue("discoverable", out var updDisc) ? updDisc != "0" : null;
                 RequireAuthenticated();
                 RequireNotBot();
                 RequireAdmin();
@@ -1137,7 +1163,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // new name. The cascade carries messages/members/recordings.
                 if (newName is not null && newName != name)
                     _channels!.Rename(name, newName);
-                _channels!.Update(newName ?? name, topic, updChanKind, pos, setCategory ? categoryId : null);
+                _channels!.Update(newName ?? name, topic, updChanKind, pos, setCategory ? categoryId : null, anonymous, discoverable);
                 await SendLineAsync(SfuLines.Ok(), ct);
                 await BroadcastChannelAsync(newName ?? name, ct);
                 break;
@@ -1749,7 +1775,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         if (row is null)
             return;
         var line = SfuLines.ChannelEvent(row.Name, row.Kind, row.Topic, row.Position,
-            row.CategoryName, row.CategoryPosition, row.IsArchived);
+            row.CategoryName, row.CategoryPosition, row.IsAnonymousAllowed, row.IsDiscoverable, row.IsArchived);
         foreach (var member in _rooms.AllMembers())
         {
             if (member is not WebSocketSession session)
