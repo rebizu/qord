@@ -117,6 +117,21 @@ public sealed class PgUserStore : IUserStore
                 new { role, userId }) == 0)
             throw new InvalidOperationException("no such user");
     }
+
+    public void SetDisabled(long userId, bool disabled)
+    {
+        using var connection = _db.Open();
+        if (connection.Execute("UPDATE users SET disabled = @disabled WHERE id = @userId",
+                new { userId, disabled = disabled ? 1L : 0L }) == 0)
+            throw new InvalidOperationException("no such user");
+    }
+
+    public bool IsDisabled(long userId)
+    {
+        using var connection = _db.Open();
+        return connection.ExecuteScalar<long>(
+            "SELECT disabled FROM users WHERE id = @userId", new { userId }) != 0;
+    }
 }
 
 /// <summary>Postgres-backed session store (SHA-256 at rest, like SQLite).</summary>
@@ -159,6 +174,14 @@ public sealed class PgSessionStore : ISessionStore
         return connection.Execute(
             "UPDATE sessions SET revoked = 1 WHERE token_hash = @hash AND revoked = 0",
             new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+
+    public long RevokeAllFor(long userId)
+    {
+        using var connection = _db.Open();
+        return connection.Execute(
+            "UPDATE sessions SET revoked = 1 WHERE user_id = @userId AND revoked = 0",
+            new { userId });
     }
 }
 

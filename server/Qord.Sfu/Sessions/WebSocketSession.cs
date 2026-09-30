@@ -234,7 +234,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                         control.Verb,
                         control.Args.TryGetValue("room", out var roomArg) ? Uri.UnescapeDataString(roomArg) : null,
                         control.Args.TryGetValue("user", out var userArg) ? Uri.UnescapeDataString(userArg) : null,
-                        capture.Count > 0 ? first : "no reply",
+                        // The verb's own reason rides when given (BAN/PURGE/
+                        // ACCOUNT_DISABLE); otherwise the reply is the record.
+                        control.Args.TryGetValue("reason", out var reasonArg)
+                            ? Uri.UnescapeDataString(reasonArg)
+                            : capture.Count > 0 ? first : "no reply",
                         ok);
                 }
                 catch
@@ -1245,6 +1249,46 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 break;
             }
 
+            case SfuVerbs.AccountDisable:
+            case SfuVerbs.AccountEnable:
+            {
+                var targetArg = RequireArg(control, "user");
+                if (!long.TryParse(targetArg, out var targetId))
+                    throw new ControlLineFormatException("valid user required");
+                var reason = control.Args.TryGetValue("reason", out var disableReason)
+                    ? Uri.UnescapeDataString(disableReason)
+                    : null;
+                var disabling = control.Verb == SfuVerbs.AccountDisable;
+                RequireAuthenticated();
+                RequireNotBot();
+                RequireAdmin();
+                var targetAccount = _identity.Users.Find(targetId)
+                    ?? throw new ControlLineFormatException("no such user");
+                // Strictly-above-target (ROLE_SET/KICK precedent): rank beats
+                // rank; the bootstrap owner is untouchable; never self.
+                RequireActorAboveTargetRole(targetAccount.Role, disabling ? "disable" : "enable");
+
+                _identity.Users.SetDisabled(targetId, disabling);
+                _identity.Sessions.RevokeAllFor(targetId);
+                await SendLineAsync(SfuLines.Account(targetId, disabling), ct);
+                if (disabling)
+                {
+                    // Live revocation: every joined socket of the account —
+                    // media torn down first (UNPUBLISHED relays), then the
+                    // bounded-graceful kick (KICK precedent). ENABLE touches
+                    // stored state only; revoked sessions stay revoked.
+                    foreach (var victim in _rooms.AllMembers()
+                                 .OfType<WebSocketSession>()
+                                 .Where(m => m.User?.Id == targetId)
+                                 .ToList())
+                    {
+                        await victim.UnpublishAllMediaAsync();
+                        await victim.CloseByModerationAsync();
+                    }
+                }
+                break;
+            }
+
             case SfuVerbs.Bye:
                 await SendLineAsync(SfuLines.Ok(), ct);
                 _rooms.Leave(this);
@@ -1286,6 +1330,16 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             Name = user.Name;
             AnnounceIdentityCorrection(user, previousUser, previousName);
 
+            // Disable seam (moderation-completion_20260930): AFTER the
+            // identity attaches (the ban-seam shape) — the refused account
+            // stays attached, so the follow-up invite AUTH hits the
+            // invite-path disable seam and the invite is not burned.
+            if (_identity.Users.IsDisabled(user.Id))
+            {
+                await SendLineAsync(SfuLines.Error("account disabled"), ct);
+                return false;
+            }
+
             // Ban seam (moderation-core_20260929): a banned account is
             // refused with a distinct reason, membership notwithstanding.
             if (IsBanned(RoomName!, user.Id))
@@ -1324,6 +1378,12 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             Name = bot.Name;
             AnnounceIdentityCorrection(bot, botPreviousUser, botPreviousName);
 
+            if (_identity.Users.IsDisabled(bot.Id))
+            {
+                await SendLineAsync(SfuLines.Error("account disabled"), ct);
+                return false;
+            }
+
             if (IsBanned(RoomName!, bot.Id))
             {
                 await SendLineAsync(SfuLines.Error("banned from this room"), ct);
@@ -1350,6 +1410,14 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         if (User is { } candidate && IsBanned(RoomName!, candidate.Id))
         {
             await SendLineAsync(SfuLines.Error("banned from this room"), ct);
+            return false;
+        }
+        // Disable seam BEFORE consuming (the ban-seam shape): the invite
+        // must survive a refused AUTH (disabled account), unusable by the
+        // disabled account but intact for everyone else.
+        if (User is { } disabledCandidate && _identity.Users.IsDisabled(disabledCandidate.Id))
+        {
+            await SendLineAsync(SfuLines.Error("account disabled"), ct);
             return false;
         }
         var granted = _identity.Invites.TryConsume(token, RoomName!, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())

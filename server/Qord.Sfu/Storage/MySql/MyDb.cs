@@ -34,7 +34,7 @@ public sealed class MyDb : IDbConnectionFactory
         return connection;
     }
 
-    private static readonly long[] KnownVersions = [1, 2];
+    private static readonly long[] KnownVersions = [1, 2, 3];
 
     private const string SchemaV1 = """
         CREATE TABLE IF NOT EXISTS messages (
@@ -68,6 +68,7 @@ public sealed class MyDb : IDbConnectionFactory
             role       VARCHAR(16) NOT NULL,
             email      VARCHAR(255),
             created_ms BIGINT NOT NULL,
+            disabled   INTEGER NOT NULL DEFAULT 0,
             UNIQUE (name, discrim)
         ) DEFAULT CHARSET=utf8mb4;
 
@@ -290,6 +291,19 @@ public sealed class MyDb : IDbConnectionFactory
                     SELECT 'Lounge', 'voice', (SELECT COALESCE(MAX(position), -1) + 1 FROM channels)
                     WHERE NOT EXISTS (SELECT 1 FROM channels WHERE name = 'Lounge');
                     """);
+            }
+            if (version == 3)
+            {
+                // moderation-completion_20260930: account-wide disable flag
+                // (MySQL has no ADD COLUMN IF NOT EXISTS — versioned).
+                try
+                {
+                    connection.Execute("ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0");
+                }
+                catch (MySqlException e) when (e.Number == 1060)
+                {
+                    // 1060 duplicate column: pre-flags database — done.
+                }
             }
             InsertMarker(connection, version);
         }

@@ -65,6 +65,12 @@ public static class SfuVerbs
     // bulk hard delete; AUDIT reads the admin-action trail.
     public const string Purge = "PURGE";
     public const string Audit = "AUDIT";
+
+    // Account disable (moderation-completion_20260930). ACCOUNT is the
+    // direct reply (ROLE precedent).
+    public const string AccountDisable = "ACCOUNT_DISABLE";
+    public const string AccountEnable = "ACCOUNT_ENABLE";
+    public const string AccountReply = "ACCOUNT";
     public const string Msg = "MSG";
     public const string Token = "TOKEN";
     public const string Members = "MEMBERS";
@@ -222,6 +228,9 @@ public static class SfuLines
         => $"PURGED room={Uri.EscapeDataString(room)} count={count} by={Uri.EscapeDataString(actor)}";
 
     public static string AuditReply(int count) => $"AUDIT count={count}";
+
+    public static string Account(long userId, bool disabled)
+        => $"ACCOUNT user={userId} disabled={(disabled ? 1 : 0)}";
 
     public static string AuditRow(long id, string? actorName, string action, string? room, string? target, string? detail, bool ok, long createdMs)
         => $"AUDIT_ROW id={id}"

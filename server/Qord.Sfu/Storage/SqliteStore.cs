@@ -347,6 +347,9 @@ public sealed class QordDb : IDbConnectionFactory
             SELECT 'Lounge', 'voice', (SELECT COALESCE(MAX(position), -1) + 1 FROM channels)
             WHERE NOT EXISTS (SELECT 1 FROM channels WHERE name = 'Lounge');
             """),
+        // moderation-completion_20260930: account-wide disable flag.
+        new(7, "ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "users", "disabled")),
     ];
 
     private static void Migrate(SqliteConnection connection)

@@ -82,6 +82,14 @@ public interface IUserStore
     /// <summary>Replaces an account's role. Callers own the permission +
     /// self-change checks; unknown ids throw.</summary>
     void SetRole(long userId, string role);
+
+    /// <summary>Sets the account-wide disable flag
+    /// (moderation-completion_20260930): all entry seams read it fresh.
+    /// History/messages are untouched.</summary>
+    void SetDisabled(long userId, bool disabled);
+
+    /// <summary>The account-wide disable flag, read fresh per seam.</summary>
+    bool IsDisabled(long userId);
 }
 
 /// <summary>Dapper-backed account store.</summary>
@@ -212,6 +220,21 @@ public sealed class SqliteUserStore : IUserStore
                 new { role, userId }) == 0)
             throw new InvalidOperationException("no such user");
     }
+
+    public void SetDisabled(long userId, bool disabled)
+    {
+        using var connection = _db.Open();
+        if (connection.Execute("UPDATE users SET disabled = @disabled WHERE id = @userId",
+                new { userId, disabled = disabled ? 1L : 0L }) == 0)
+            throw new InvalidOperationException("no such user");
+    }
+
+    public bool IsDisabled(long userId)
+    {
+        using var connection = _db.Open();
+        return connection.ExecuteScalar<long>(
+            "SELECT disabled FROM users WHERE id = @userId", new { userId }) != 0;
+    }
 }
 
 /// <summary>Session token persistence: raw tokens live only client-side,
@@ -228,6 +251,10 @@ public interface ISessionStore
 
     /// <summary>Revokes one session; true when the token existed and was live.</summary>
     bool Revoke(string token);
+
+    /// <summary>Revokes EVERY session of one account (account disable,
+    /// moderation-completion_20260930); returns the count.</summary>
+    long RevokeAllFor(long userId);
 }
 
 /// <summary>Dapper-backed session store. A user holds one session per device;
@@ -282,6 +309,14 @@ public sealed class SqliteSessionStore : ISessionStore
         return connection.Execute(
             "UPDATE sessions SET revoked = 1 WHERE token_hash = @hash AND revoked = 0",
             new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+
+    public long RevokeAllFor(long userId)
+    {
+        using var connection = _db.Open();
+        return connection.Execute(
+            "UPDATE sessions SET revoked = 1 WHERE user_id = @userId AND revoked = 0",
+            new { userId });
     }
 }
 
