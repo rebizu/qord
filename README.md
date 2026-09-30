@@ -79,6 +79,16 @@ members and recordings with it; archiving hides a channel without
 touching its data (there is no hard delete). Fresh servers start with
 `general` and a `Lounge` voice channel.
 
+## Moderation extras
+
+Beyond kick/ban/mute: owners and admins get an **audit trail** panel
+(every admin action and refusal, filterable), **bulk purge**
+(delete a member's recent messages in a channel, or the channel's last N),
+and **account disable** — server-wide, kicks the account everywhere and
+refuses every way back in until re-enabled. Channels can be locked against
+anonymous (name-only) joins and marked **discoverable**, which lists them
+on the sign-in screen so visitors can browse and join the public ones.
+
 ## Linking two servers
 
 Two qord deployments are "linked" at invite granularity: **the admin forms

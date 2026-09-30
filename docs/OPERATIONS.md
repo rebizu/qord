@@ -143,6 +143,31 @@ categories, ordering). Notes for operators:
 - **Invites reference channels by name**: minting an invite for a channel
   that does not exist is refused.
 
+
+## Moderation completion (moderation-completion_20260930)
+
+- **Audit trail**: every admin verb's outcome (success AND refusal) lands
+  in `audit_log` — actor, room, target, detail (the verb's `reason=` when
+  given), timestamp. Owners/admins query it from the audit panel
+  (`AUDIT action=… room=… actor=…`, newest first, capped at 200). Kept
+  forever; the table is append-only.
+- **Bulk purge** (`PURGE room= [user=] [last=N]`, moderator+): HARD-deletes
+  the newest N messages (default 50, cap 500), optionally one user's. The
+  FTS index and reactions cascade via triggers. There is no undo; live
+  clients keep rendering until reload (documented limitation).
+- **Account disable** (`ACCOUNT_DISABLE user= [reason=]`, owner/admin,
+  strictly-above-target — the bootstrap owner is untouchable): revokes all
+  sessions, kicks every live socket server-wide, refuses all entry seams
+  (session/bot AUTH, invite burn, JOIN). History/messages/recordings stay
+  visible; `ACCOUNT_ENABLE` restores entry (via fresh invite — revoked
+  sessions stay revoked). A name-only anonymous flow is unattributable and
+  re-enterable (documented evasion limit, same as bans).
+- **Channel entry policy**: `CHANNEL_UPDATE anonymous=0` locks a channel
+  against name-only JOINs (claimed members present their session token
+  inline at JOIN); `discoverable=1` lists a channel to UNAUTHENTICATED
+  visitors (the login screen's channel browser). Defaults preserve today's
+  behavior (anonymous allowed, not discoverable).
+
 ## Backup & restore
 
 1. (Cleanest) stop the container: `docker compose stop` — SQLite in

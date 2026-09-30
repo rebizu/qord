@@ -798,3 +798,42 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   because its kick tests expect socket death.
 - Gate: `pnpm --filter @qord/gate channels` (honors the provider env
   passthrough — run it against Postgres/MySQL with a FRESH database).
+
+## Moderation-completion notes (added after moderation-completion_20260930)
+
+- **Audit seam**: `AuditedVerbs` (23 admin verbs) + a capture list in
+  `HandleControlAsync` — the FIRST reply line an admin verb produces is its
+  outcome (ERR prefix = refusal). Written AFTER the reply flushes (never
+  delays it); audit failures are swallowed. The verb's `reason=` arg wins
+  as `detail`, else the reply text. AUDIT listing is admin-only,
+  newest-first, cap 200.
+- **PURGE is a HARD delete** (rows gone; FTS-delete + reaction-cascade
+  triggers clean the index/aggregates — no tombstones). Live clients keep
+  rendering purged messages until reload (ids aren't client-known).
+- **ACCOUNT_DISABLE order matters**: SetDisabled → RevokeAllFor → ACCOUNT
+  reply → THEN the per-socket teardown (UnpublishAllMediaAsync +
+  CloseByModerationAsync per joined socket). Sessions die WITH the disable,
+  so a re-AUTH is 'invalid token' (not 'account disabled'); the
+  attached-identity invite seam covers any socket that still carries
+  identity. Strictly-above-target via RequireActorAboveTargetRole (owner
+  untouchable, never self). A name-only anonymous flow is unattributable
+  and re-enterable with an invite — the documented evasion limit (same as
+  bans).
+- **Channel entry policy**: allow_anonymous (DEFAULT 1) + discoverable
+  (DEFAULT 0). Locked channels refuse name-only JOINs at the JOIN — nothing
+  is authenticated at JOIN (AUTH rides post-JOIN), so a claimed member
+  presents their session token INLINE (`JOIN room name=x token=ses_…`,
+  checked against standing membership + disable flag); TS Verbs.join grew
+  the optional token. Discoverable channels are the ONLY ones an
+  unauthenticated connection sees in CHANNELS (browse before sign-in).
+- Gates: `pnpm --filter @qord/gate moderation2` (purge count + relay,
+  member refusal, disable reply + live close + dead-session reconnect +
+  history-visible, AUDIT with reason detail, anon/disc broadcast +
+  unauthenticated browse + anonymous join + locked refusal; honors the
+  provider env passthrough). Parity batteries extended to 14/14 on
+  Postgres + MySQL.
+- One herding flake observed ONCE (AuthenticatedListingUnchangedByDiscovery
+  count assertion under full-suite parallel load), gone across 8+ straight
+  green runs — same family as the earlier kick-teardown flake. If it
+  resurfaces, suspect broadcast/listing interleaving on a fresh socket, not
+  the policy.
