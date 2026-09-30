@@ -5,16 +5,16 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Ordered after
 `channel-lifecycle_20260929` (channels + audit targets).
 
-## Phase 1: Audit log + bulk purge (server)
+## Phase 1: Audit log + bulk purge (server) [checkpoint: 7998364]
 
-- [ ] Task: Write failing store tests — `IAuditStore` append +
+- [x] Task: Write failing store tests — `IAuditStore` append +
   list-with-filters (actor/room/action, newest-first, cap 200);
   `PurgeAsync(room, user?, last)` hard-deletes, returns the count, FTS
-  index cleaned and reactions cascaded (existing triggers)
-- [ ] Task: Implement `audit_log` schema (sqlite user_version 7 / server
+  index cleaned and reactions cascaded (existing triggers) [7998364]
+- [x] Task: Implement `audit_log` schema (sqlite user_version 7 / server
   schema_migrations 3) + store family ×3; `AUDIT`/`AUDIT_ROW` +
   `PURGE`/`PURGED` verbs; audit writes at every admin verb's outcome
-  (best-effort, never blocking the reply)
+  (best-effort, never blocking the reply) [7998364]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Account disable (server)
