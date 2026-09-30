@@ -45,8 +45,8 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 - [ ] Task: Client — Audit panel (BanList precedent: filters + rows),
   purge action in the mod UI, disable/enable in MemberActions
-- [ ] Task: Live gate (`tools/gate` moderation extension or `moderation2`):
+- [x] Task: Live gate (`tools/gate` moderation extension or `moderation2`):
   purge/disable/audit round trip; parity suites extended (audit + purge +
   disable on Postgres/MySQL); docs — OPERATIONS.md/README/AGENTS.md; gate
-  verification — criteria 1–6 from spec.md; stop for review
+  verification — criteria 1–6 from spec.md; stop for review [68a2961]
 - [ ] Task: Phase Verification & Checkpoint — moderation-completion gate
