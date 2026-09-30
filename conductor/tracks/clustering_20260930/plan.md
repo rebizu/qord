@@ -45,16 +45,16 @@ checkpoints, git notes). All paths repo-relative. Ordered after
   every channel/category mutation [5840bd7]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Cluster gate + deploy + docs + close
+## Phase 4: Cluster gate + deploy + docs + close [checkpoint: bd82031]
 
-- [ ] Task: Live gate `tools/gate cluster` — TWO real SFU processes on
+- [x] Task: Live gate `tools/gate cluster` — TWO real SFU processes on
   ONE shared Postgres: join on A → HOME → relocate to B; chat + presence
   live on B; channel create via A visible on B within ~2s; rename on A
   moves B's live room; audit visible from both; kill/restart B's node
-  loses nothing shared
-- [ ] Task: Deploy + docs — compose example with two nodes + QORD_NODE_ID/
+  loses nothing shared [bd82031]
+- [x] Task: Deploy + docs — compose example with two nodes + QORD_NODE_ID/
   QORD_PUBLIC_URL wiring; OPERATIONS.md cluster section (failure model,
   recordings shared-mount guidance, single-node vs cluster decision
   table); README pointer; AGENTS.md track notes; gate verification —
-  criteria 1–6 from spec.md; stop for review
+  criteria 1–6 from spec.md; stop for review [3a5bb03]
 - [ ] Task: Phase Verification & Checkpoint — clustering gate
