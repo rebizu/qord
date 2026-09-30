@@ -7,15 +7,16 @@ checkpoints, git notes). All paths repo-relative. Ordered after
 
 ## Phase 1: Cluster state — nodes, ownership, outbox (store layer)
 
-- [ ] Task: Write failing store tests — `IClusterStore` family:
+- [x] Task: Write failing store tests — `IClusterStore` family:
   node heartbeat (upsert), claim arbitration (INSERT unique-room race →
   loser reads winner), heartbeat refresh, expiry + re-claim, release on
   last leave; `registry_events` outbox append + fetch-since-cursor.
   SQLite skips (single-node) — parity on Postgres + MySQL
-- [ ] Task: Implement `cluster_nodes` + `room_owners` + `registry_events`
+  [81dce29]
+- [x] Task: Implement `cluster_nodes` + `room_owners` + `registry_events`
   schema (server providers only) + `IClusterStore` family;
   `QORD_NODE_ID` config activation rules (sqlite + node id = startup ERR;
-  no node id = single-node no-op)
+  no node id = single-node no-op) [81dce29]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: HOME emission — ownership lifecycle in the session loop
