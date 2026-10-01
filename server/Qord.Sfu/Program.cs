@@ -48,8 +48,11 @@ if (clusterError is not null)
 // One-way first-boot import (storage-providers_20260929 Phase 5): point
 // QORD_IMPORT_DB at the old SQLite qord.db when switching providers. The
 // import refuses a non-empty target and never touches the source file.
+// EMPTY counts as unset — compose defaults `${VAR:-}` set the variable to
+// "", which crashed every stock `docker compose up` at boot (caught by
+// the release-cut v0.8.0 container boot check).
 var importFrom = Environment.GetEnvironmentVariable("QORD_IMPORT_DB");
-if (importFrom is not null)
+if (!string.IsNullOrWhiteSpace(importFrom))
 {
     var imported = SqliteImporter.Import(db, importFrom);
     Console.WriteLine($"  imported : {imported} row(s) from {Path.GetFullPath(importFrom)}");
