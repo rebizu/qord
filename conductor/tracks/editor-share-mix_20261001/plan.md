@@ -21,7 +21,9 @@ checkpoints, git notes). All paths repo-relative.
       composes through StorageFamilies.Compose → Build; live boot probe
       green: 13 checks incl. idempotent mint, identity-free resolve,
       bogus-token 403, delete-kills-share)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `cd14bae`
+      (note attached: 380/380 battery, parity 7/7 × 2 on live containers,
+      live-boot probe 13/13; owner-confirmed 2026-10-01)
 
 ## Phase 2: /e/<share> player page + editor share button
 
