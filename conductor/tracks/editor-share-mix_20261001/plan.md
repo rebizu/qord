@@ -64,17 +64,27 @@ checkpoints, git notes). All paths repo-relative.
       (node-only phase: 8/8 editor suites + tsc clean are the battery;
       browser wiring verified in Phase 4's pass)
 
-## Phase 4: Preview + export mixing (browser wiring)
+## Phase 4: Preview + export mixing (browser wiring) [checkpoint: 4da0e28]
 
-- [ ] Task: Preview graph: per-segment GainNode → StereoPannerNode in the
+- [x] Task: Preview graph: per-segment GainNode → StereoPannerNode in the
       existing WebAudio mix (pre-decoded buffer path) reading
       segmentAudioParams; panel gain/pan controls on the selected
-      segment; undo/redo covers both
-- [ ] Task: Export mixdown: OfflineAudioContext mirrors the graph via
+      segment; undo/redo covers both `4da0e28`
+      (chain = static mirror of segmentAudioParams: envelope=fade half,
+      nodes=base half; chain getter + director.active (red-tested);
+      inspector gain/pan — and the fade inputs finally exist in the
+      shell; undo reverts v4 fields)
+- [x] Task: Export mixdown: OfflineAudioContext mirrors the graph via
       segmentAudioParams; export spot check (RMS scales with gain,
       channel balance follows pan) in the existing export-test style
-- [ ] Task: CDP audio-param + visual pass with screenshots (owner-run
+      `4da0e28` (DEVIATION: mixdown is scalar mono — pan is
+      preview-only in v1, stereo export documented as follow-up; RMS
+      spot check ran live: 0.25-gain export measured 0.24998× unity;
+      buildExport/runExport split + exportBytes hook)
+- [x] Task: CDP audio-param + visual pass with screenshots (owner-run
       listening pass flagged); full battery (`pnpm -r build`, all
       package tests, `npm run selftest`, `dotnet test`); AGENTS.md +
-      README notes; commit
+      README notes; commit `4da0e28`
+      (browser pass on a real QOA audio recording: chain gain 0.25 and
+      pan 0.5 read live; battery 29/29 TS suites + selftest + 380/380)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
