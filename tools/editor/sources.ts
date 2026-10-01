@@ -6,7 +6,7 @@
  */
 import { HttpRangeDataSource } from '@qord/protocol';
 import { QovStreamingDecoder, QoaDecoder } from '@qord/qov';
-import { classifyMedia, type EditSourceRef, type MediaKind } from '@qord/editor';
+import { chunkIndexAt, classifyMedia, probeSpanUs, probeT0Us, type EditSourceRef, type MediaKind, type ProbeChunk } from '@qord/editor';
 
 export const CHUNK_AUDIO = 0x10;
 export const CHUNK_FLAG_OPUS = 0x01;
@@ -101,6 +101,9 @@ export class SourceMedia {
   private readonly url: string;
   mediaKind: MediaKind = 'video';
   durationUs = 0;
+  /** The first media chunk's absolute timestamp — trim positions are
+   * content time and must be rebased by this when seeking/decoding. */
+  t0Us = 0;
   audio: AudioTrack | null = null;
 
   private constructor(decoder: QovStreamingDecoder, source: HttpRangeDataSource, url: string) {
@@ -119,7 +122,11 @@ export class SourceMedia {
     const media = new SourceMedia(decoder, source, url);
     const header = decoder.getHeader();
     const stats = decoder.getFileStats();
-    media.durationUs = Math.round(stats?.duration ?? 0);
+    // Honest durations (editor-qol_20261001): span, not last stamp — a
+    // bot's stream-uptime file reports its real length, a zero-based file
+    // is unchanged. t0 rides along for t0-relative decode mapping.
+    media.t0Us = probeT0Us((stats?.chunks ?? []) as ProbeChunk[]);
+    media.durationUs = probeSpanUs((stats?.chunks ?? []) as ProbeChunk[]);
     // Lane discriminator (mixed-recordings_20260925): the header alone lies
     // — video publishers declare audio channels in their header even for
     // video-only streams (the encoder always initializes audio params).
@@ -199,23 +206,16 @@ export function sourceKeyOf(source: EditSourceRef): string {
 }
 
 /** Binary-searches the chunk index whose timestamp is the newest ≤ us. */
+/** Newest chunk whose t0-relative timestamp ≤ us (editor-qol_20261001):
+ * delegates to @qord/editor's chunkIndexAt — `us` is CONTENT time, so
+ * publishers that stamp from their own clock (bot stream-uptime) map
+ * honestly. Pass the source's t0Us; 0 keeps the old absolute behavior. */
 export function frameIndexAt(
-  stats: { chunks: Array<{ timestamp: number }> },
+  stats: { chunks: ProbeChunk[] },
   us: number,
+  t0Us = 0,
 ): number {
-  let lo = 0;
-  let hi = stats.chunks.length - 1;
-  let best = 0;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (stats.chunks[mid]!.timestamp <= us) {
-      best = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return best;
+  return chunkIndexAt(stats.chunks, us, t0Us);
 }
 
 export function waitUntil(cond: () => boolean, ms: number): Promise<void> {

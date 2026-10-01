@@ -1577,6 +1577,41 @@
       return us >= seg.startUs && us < endUs;
     });
   }
+  function probeSpanUs(chunks) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const c of chunks ?? []) {
+      if (c.type === 255) continue;
+      if (c.timestamp < min) min = c.timestamp;
+      if (c.timestamp > max) max = c.timestamp;
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return 0;
+    return Math.max(0, max - min);
+  }
+  function probeT0Us(chunks) {
+    let min = Infinity;
+    for (const c of chunks ?? []) {
+      if (c.type === 255) continue;
+      if (c.timestamp < min) min = c.timestamp;
+    }
+    return Number.isFinite(min) ? min : 0;
+  }
+  function chunkIndexAt(chunks, us, t0Us = 0) {
+    let hi = chunks.length - 1;
+    if (hi >= 0 && chunks[hi].type === 255) hi--;
+    let lo = 0;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = lo + hi >> 1;
+      if (chunks[mid].timestamp - t0Us <= us) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
 
   // tools/editor/state.ts
   var ZOOMS = [1, 2, 4, 8, 16];
@@ -5305,6 +5340,9 @@
     constructor(decoder, source, url) {
       this.mediaKind = "video";
       this.durationUs = 0;
+      /** The first media chunk's absolute timestamp — trim positions are
+       * content time and must be rebased by this when seeking/decoding. */
+      this.t0Us = 0;
       this.audio = null;
       this.decoder = decoder;
       this.source = source;
@@ -5320,7 +5358,8 @@
       const media = new _SourceMedia(decoder, source, url);
       const header = decoder.getHeader();
       const stats = decoder.getFileStats();
-      media.durationUs = Math.round(stats?.duration ?? 0);
+      media.t0Us = probeT0Us(stats?.chunks ?? []);
+      media.durationUs = probeSpanUs(stats?.chunks ?? []);
       const types = stats ? stats.chunks.map((c) => c.type) : [];
       if (types.length > 0) {
         const kind = classifyMedia(types);
@@ -5372,20 +5411,8 @@
   function sourceKeyOf(source) {
     return source.kind === "recording" ? `recording:${source.id}` : `clip:${source.shareId}`;
   }
-  function frameIndexAt(stats, us) {
-    let lo = 0;
-    let hi = stats.chunks.length - 1;
-    let best = 0;
-    while (lo <= hi) {
-      const mid = lo + hi >> 1;
-      if (stats.chunks[mid].timestamp <= us) {
-        best = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return best;
+  function frameIndexAt(stats, us, t0Us = 0) {
+    return chunkIndexAt(stats.chunks, us, t0Us);
   }
   function waitUntil(cond, ms) {
     return new Promise((resolve, reject) => {
@@ -5423,7 +5450,7 @@
       this.decoding = true;
       try {
         const stats = this.media.decoder.getFileStats();
-        const target = stats ? frameIndexAt(stats, us) : 0;
+        const target = stats ? frameIndexAt(stats, us, this.media.t0Us) : 0;
         const frame = await this.media.decoder.decodeFrame(target);
         if (frame) {
           const w = this.offscreen.width;
@@ -5648,7 +5675,7 @@
       }
       if (hit) continue;
       cachePut(key, { canvas: null });
-      const target = frameIndexAt(stats, sourceUs);
+      const target = frameIndexAt(stats, sourceUs, media.t0Us);
       const job = (async () => {
         const prev = pending.get(sourceKey2) ?? Promise.resolve();
         await prev;

@@ -37,7 +37,7 @@ export class SegmentVideoPlayer implements SegmentPlayer {
     this.decoding = true;
     try {
       const stats = this.media.decoder.getFileStats();
-      const target = stats ? frameIndexAt(stats, us) : 0;
+      const target = stats ? frameIndexAt(stats, us, this.media.t0Us) : 0;
       const frame = await this.media.decoder.decodeFrame(target);
       if (frame) {
         const w = this.offscreen.width;

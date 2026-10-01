@@ -255,3 +255,66 @@ export function segmentAt(edl: EditDecisions, lane: EditLaneRef, us: number): Ed
 export function clampSegmentToSource(seg: EditSegment, sourceDurationUs: number): EditSegment {
   return { ...seg, toUs: Math.min(seg.toUs, sourceDurationUs) };
 }
+
+// --- Honest probe math (editor-qol_20261001 phase 1). Publishers stamp
+// chunk timestamps from their own clock (bot stream-uptime,
+// performance.now()), so a file's ABSOLUTE stamps are not timeline time.
+// Everything here takes structural chunks — @qord/editor stays
+// format-blind — and the QOV END marker (type 0xFF, stamped 0) never
+// participates, or it would zero an uptime file's t0.
+
+/** Structural chunk the probe math reads. */
+export interface ProbeChunk {
+  timestamp: number;
+  type: number;
+}
+
+/** Honest media span in µs: max − min over MEDIA chunks (END excluded).
+ * Zero-based indexes are unchanged (max − min == max when min === 0); a
+ * stream-uptime file reports its real span instead of uptime + span. */
+export function probeSpanUs(chunks: ReadonlyArray<ProbeChunk> | null | undefined): number {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const c of chunks ?? []) {
+    if (c.type === 0xff) continue;
+    if (c.timestamp < min) min = c.timestamp;
+    if (c.timestamp > max) max = c.timestamp;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 0;
+  return Math.max(0, max - min);
+}
+
+/** The first media chunk's timestamp (t0) in µs — the offset every trim
+ * position must be rebased by. END (stamped 0) never counts, or an uptime
+ * file's t0 would collapse to 0. Empty/absent → 0. */
+export function probeT0Us(chunks: ReadonlyArray<ProbeChunk> | null | undefined): number {
+  let min = Infinity;
+  for (const c of chunks ?? []) {
+    if (c.type === 0xff) continue;
+    if (c.timestamp < min) min = c.timestamp;
+  }
+  return Number.isFinite(min) ? min : 0;
+}
+
+/** Newest chunk whose t0-relative timestamp ≤ `us` (binary search) — the
+ * t0-aware frameIndexAt. `us` is CONTENT time (0 = first media chunk).
+ * The END chunk (type 0xFF, stamped 0) is a TERMINATOR — always last in a
+ * finalized file — and is excluded from the search domain: keeping it in
+ * would break the timestamps' monotonic order (its 0 stamp sorts below an
+ * uptime file's media stamps). */
+export function chunkIndexAt(chunks: ReadonlyArray<ProbeChunk>, us: number, t0Us = 0): number {
+  let hi = chunks.length - 1;
+  if (hi >= 0 && chunks[hi]!.type === 0xff) hi--;
+  let lo = 0;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (chunks[mid]!.timestamp - t0Us <= us) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}

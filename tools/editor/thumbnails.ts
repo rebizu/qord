@@ -59,7 +59,7 @@ export function attachThumbnails(block: HTMLElement, seg: EditSegment, media: So
     }
     if (hit) continue; // decoding — this canvas repaints when it lands
     cachePut(key, { canvas: null });
-    const target = frameIndexAt(stats, sourceUs);
+    const target = frameIndexAt(stats, sourceUs, media.t0Us);
     const job = (async () => {
       const prev = pending.get(sourceKey) ?? Promise.resolve();
       await prev;
