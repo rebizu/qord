@@ -78,15 +78,19 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 5: Auto-wrap + font picker + final battery
 
-- [ ] Task: Write failing tests (@qord/editor): greedy word-wrap
+- [x] Task: Write failing tests (@qord/editor): greedy word-wrap
       (measurer-injected; `\n` hard breaks; maxWidth fraction bounds;
       composes with align/rotation/multi-line bounds), font palette
       validation (sans/serif/mono, default sans), v5 compat re-verified
-- [ ] Task: Implement wrap + font in the ONE shared draw path (preview
+      `5d6a6e0` (15 checks; red = missing export)
+- [x] Task: Implement wrap + font in the ONE shared draw path (preview
       and export ride it unchanged); panel controls (wrap toggle +
-      width, font select); tests green; commit
-- [ ] Task: Full battery + visual matrix: `pnpm -r build`, all package
+      width, font select); tests green; commit `5d6a6e0`
+- [x] Task: Full battery + visual matrix: `pnpm -r build`, all package
       tests, `npm run selftest`, `dotnet test`; CDP pass covering wrap
       at several widths, fonts, and overlay+wrap+rotation composition;
-      screenshots reviewed; AGENTS.md notes; commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      screenshots reviewed; AGENTS.md notes; commit `5d6a6e0` (pangram
+      wrap → 2 lines within the 0.5 bound; three distinct deterministic
+      font hashes; 35 TS suites + selftest + 380/380)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `5d6a6e0`
+      (owner confirmation PENDING — unattended run, see git note)
