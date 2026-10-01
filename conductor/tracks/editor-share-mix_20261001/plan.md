@@ -46,7 +46,9 @@ checkpoints, git notes). All paths repo-relative.
       14399/14400 sampled pixels, clock end-stops; outsider/anonymous/
       gone gates + server 404 for bad grammar; battery: 28 TS suites +
       selftest + 380/380)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `8529492`
+      (note attached: battery 28 TS suites + 380/380; live browser pass
+      green incl. frame-paint pixel sample; owner-confirmed 2026-10-01)
 
 ## Phase 3: EDL v4 gain/pan core (TDD, node-first)
 
