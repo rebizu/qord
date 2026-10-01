@@ -29,14 +29,17 @@ checkpoints, git notes). All paths repo-relative.
       logic (extend the thumbnails pipeline tests where they live)
       `26c384f` (13 checks; no thumbnails node tests existed — the core
       lives in @qord/editor/scrub.ts, the DOM shell stays in tools)
-- [ ] Task: Implement tools/editor/segment-scrub.ts: tooltip canvas,
+- [x] Task: Implement tools/editor/segment-scrub.ts: tooltip canvas,
       pointermove → source-time math, throttle, hide on leave/drag;
       pipeline extension for arbitrary-timestamp decode (serialize,
-      never in the paint path); page.ts untouched
-- [ ] Task: CDP pass: hover shows frames matching the pointer time
+      never in the paint path); page.ts untouched `1b098f4`
+- [x] Task: CDP pass: hover shows frames matching the pointer time
       (assert against known keyframes), hides on leave/drag; screenshot
-      reviewed; battery; commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      reviewed; battery; commit `1b098f4` (30% → 0.11 s, 80% → 0.29 s
+      with a distinct frame; leave + drag hide verified; 32 TS suites +
+      selftest + 380/380)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `1b098f4`
+      (owner confirmation PENDING — unattended run, see git note)
 
 ## Phase 3: Overlay z-order + opacity (EDL v5 additive core)
 
