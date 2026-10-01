@@ -10,6 +10,12 @@
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.35" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
+    <!-- Pinned above Microsoft.Data.Sqlite's transitive 2.1.10: the bundled
+         e_sqlite3 in <= 2.1.11 carries CVE-2025-6965 (memory corruption,
+         NU1903) — under concurrent write load it kills the whole process
+         with "Internal CLR error" (0x80131506). 2.1.12 bundles SQLite
+         >= 3.50.2 (fixed). -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
     <PackageReference Include="Npgsql" Version="9.0.3" />
     <PackageReference Include="MySqlConnector" Version="2.4.0" />
   </ItemGroup>
