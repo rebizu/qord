@@ -19,20 +19,27 @@ evidence. Ordered after `clustering_20260930`.
       slipped past) [de71f65]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Full gate battery + storage parity + triage
+## Phase 2: Full gate battery + storage parity + triage [checkpoint: f4c8b9c]
 
-- [ ] Task: Dev-tree gates at HEAD for everything since v0.7.0:
+- [x] Task: Dev-tree gates at HEAD for everything since v0.7.0:
       `channels`, `reactions`, `moderation2`, `cluster`; standing set:
       `federation`, `moderation`, `mixed-record`, `mixed-browser`,
       `editor-handles`, `m4_record` (vod_live), `sessions_live`,
       `m4_crash` heal, bot envelope gate; search/perms probe pair
-- [ ] Task: Storage parity: `dotnet test` with `QORD_TEST_PG` +
+      [f4c8b9c]
+- [x] Task: Storage parity: `dotnet test` with `QORD_TEST_PG` +
       `QORD_TEST_MY` (all suites incl. cluster contract + provider
       parity batteries); at least one passthrough-capable gate
       (`channels` or `moderation2`) against a container Postgres or
-      MySQL with a fresh database
-- [ ] Task: Triage + fix anything exposed (one conventional commit per
-      fix with red/green evidence); re-run to green
+      MySQL with a fresh database [f4c8b9c]
+- [x] Task: Triage + fix anything exposed (one conventional commit per
+      fix with red/green evidence); re-run to green — FOUR fixes: empty
+      QORD_IMPORT_DB crash-looped stock compose boots (de71f65);
+      vc:* voice rooms refused at JOIN — voice dead on fresh deployments
+      since channel-lifecycle (89380db); mixed-browser minted voice
+      invites via INVITE_MINT (ca8d047 — TOKEN is the product path);
+      relative QORD_RECORDINGS 500'd every recording fetch (f4c8b9c —
+      Results.File CWD trap, clip precedent)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Full doc re-audit
@@ -62,4 +69,20 @@ evidence. Ordered after `clustering_20260930`.
 
 ## Battery evidence log
 
-(filled per cycle during Phase 2/4 — gate, cycle, result, commit)
+| Gate | Cycle | Result |
+|---|---|---|
+| channels | fresh | CHANNELS GATE GREEN (+ rerun on Postgres passthrough, fresh db) |
+| reactions | fresh | REACTIONS GATE GREEN |
+| moderation2 | fresh | MODERATION2 GATE GREEN |
+| cluster | fresh | CLUSTER GATE GREEN (17 checks, two real SFUs + docker postgres) |
+| federation | fresh | FEDERATION GATE GREEN |
+| moderation | fresh | MODERATION GATE GREEN |
+| editor-handles | fresh (QORD_WS + boot) | EDITOR HANDLES GATE GREEN |
+| mixed-browser | fresh (QORD_WS + boot) | MIXED BROWSER GATE GREEN (after the vc/TOKEN fixes) |
+| sessions | fresh (Recording__MaxConcurrent=3) | SESSIONS GATE GREEN (18 checks) |
+| m4_crash | crash → SIGKILL → restart | CRASH-RECOVERY VERIFY GREEN (self-heal, END chunk, 60 frames) |
+| search | fresh | exit 0 (round trip) |
+| perms | fresh | DONE (promotion round trip) |
+| bot envelope | fresh | BOT GATE GREEN (39 envelopes, role=bot) |
+| provider parity | QORD_TEST_PG + QORD_TEST_MY | 377/377 |
+| container | deploy image at HEAD | boot check + static parity + browser boot (Phase 1) |
