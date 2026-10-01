@@ -262,7 +262,13 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 // Explicit channels (channel-lifecycle_20260929): unknown and
                 // archived rooms refuse at JOIN — the implicit-room era is
                 // over. Null store = legacy permissive composition.
-                if (_channels is not null)
+                // EXCEPTION: vc:<room> rooms are client-derived VOICE
+                // infrastructure (voiceSession joins vc:<chatRoom> on
+                // demand), not sidebar content — they join without a
+                // registry row (release-cut v0.8.0 battery catch: voice
+                // was dead on fresh deployments). TOKEN grants their
+                // membership; INVITE_MINT still refuses them.
+                if (_channels is not null && !roomName.StartsWith("vc:", StringComparison.Ordinal))
                 {
                     var channel = _channels.Find(roomName);
                     if (channel is null)

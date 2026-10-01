@@ -139,6 +139,35 @@ public class ChannelLoopbackTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task VoiceRoomsJoinOnAFreshRegistry()
+    {
+        var wsUrl = await WsUrlAsync();
+
+        // vc:<room> rooms are client-derived VOICE infrastructure (the web
+        // client's voiceSession joins vc:<chatRoom> on demand), not user
+        // content: they join without a registry row on a fresh database —
+        // the registry gate is for the sidebar's explicit channels. Found
+        // broken by the release-cut v0.8.0 battery: voice was dead on any
+        // deployment younger than its first voice room.
+        var ws = await ConnectAsync(wsUrl);
+        await SendLineAsync(ws, "JOIN vc:general name=voiceguy");
+        Assert.Equal("OK", await ReadLineAsync(ws));
+
+        // Anonymous voice guests still work (pre-lifecycle semantics).
+        var anon = await ConnectAsync(wsUrl);
+        await SendLineAsync(anon, "JOIN vc:general name=guest");
+        Assert.Equal("OK", await ReadLineAsync(anon));
+
+        // ...and they are NOT registry channels: not listed, and invites
+        // cannot be minted for them (TOKEN is the voice-room path).
+        var admin = await AuthedAsync(wsUrl, "boss", UserRoles.Owner);
+        await SendLineAsync(admin, "CHANNELS");
+        Assert.Equal("CHANNELS count=2", await ExpectLineAsync(admin, "CHANNELS"));
+        await SendLineAsync(admin, "INVITE_MINT room=vc:general uses=1");
+        Assert.Equal("ERR reason=no%20such%20channel", await ExpectLineAsync(admin, "ERR"));
+    }
+
+    [Fact]
     public async Task LeaveThenJoinSwitchesInPlace()
     {
         var wsUrl = await WsUrlAsync();
