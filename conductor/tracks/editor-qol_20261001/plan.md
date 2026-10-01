@@ -1,0 +1,73 @@
+# Plan: Editor QoL — honest durations, hover-scrubbing, overlay finishing
+
+Track: editor-qol_20261001 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Duration normalization (TDD, node-first)
+
+- [ ] Task: Write failing tests (@qord/editor): probe duration + trim
+      mapping t0-relative on a synthetic index with a large first chunk
+      timestamp (bot stream-uptime shape); µs units asserted at every
+      boundary; zero-based indexes unchanged
+- [ ] Task: Implement normalization in the probe/trim source math; wire
+      editor page duration displays/labels through it; tests green;
+      CDP probe check vs a synthetic (or real bot, if running)
+      recording; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Filmstrip hover-scrubbing
+
+- [ ] Task: Write failing tests for the node-testable halves: decode
+      request for an arbitrary timestamp + throttle/skip-while-in-flight
+      logic (extend the thumbnails pipeline tests where they live)
+- [ ] Task: Implement tools/editor/segment-scrub.ts: tooltip canvas,
+      pointermove → source-time math, throttle, hide on leave/drag;
+      pipeline extension for arbitrary-timestamp decode (serialize,
+      never in the paint path); page.ts untouched
+- [ ] Task: CDP pass: hover shows frames matching the pointer time
+      (assert against known keyframes), hides on leave/drag; screenshot
+      reviewed; battery; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Overlay z-order + opacity (EDL v5 additive core)
+
+- [ ] Task: Write failing tests (@qord/editor): v5 validation (opacity
+      0–1 default 1; v4/v3/v2 EDLs untouched; additive version bump),
+      reorder helper (bring forward/back, clamped), shared draw path
+      applies globalAlpha (stub-context pixel check)
+- [ ] Task: Implement validation + shared draw path in @qord/editor;
+      panel ▲/▼ reorder + opacity slider; history integration; tests
+      green; commit
+- [ ] Task: CDP pass: reorder changes render z at the playhead, opacity
+      changes the composite, undo/redo covers both; screenshots; battery
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Snapping/alignment guides
+
+- [ ] Task: Write failing tests (@qord/editor): snapOverlay math —
+      threshold behavior, candidate kinds (canvas center-x/y, edges,
+      peer overlay bounds edges/centers at the playhead), active-guide
+      reporting, clamping
+- [ ] Task: Implement tools/editor/overlay-snap.ts wired into the drag
+      handles (candidates computed at drag start; commit through the
+      existing history on release); guide lines render in the preview
+      loop while snapping; tests green; commit
+- [ ] Task: CDP drag pass: snap engages near candidates with visible
+      guides and disengages beyond threshold; screenshot; battery
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 5: Auto-wrap + font picker + final battery
+
+- [ ] Task: Write failing tests (@qord/editor): greedy word-wrap
+      (measurer-injected; `\n` hard breaks; maxWidth fraction bounds;
+      composes with align/rotation/multi-line bounds), font palette
+      validation (sans/serif/mono, default sans), v5 compat re-verified
+- [ ] Task: Implement wrap + font in the ONE shared draw path (preview
+      and export ride it unchanged); panel controls (wrap toggle +
+      width, font select); tests green; commit
+- [ ] Task: Full battery + visual matrix: `pnpm -r build`, all package
+      tests, `npm run selftest`, `dotnet test`; CDP pass covering wrap
+      at several widths, fonts, and overlay+wrap+rotation composition;
+      screenshots reviewed; AGENTS.md notes; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)

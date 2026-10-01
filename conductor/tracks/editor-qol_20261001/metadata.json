@@ -1,0 +1,12 @@
+{
+  "id": "editor-qol_20261001",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-01",
+  "depends_on": [
+    "editor-share-mix_20261001",
+    "editor-followups_20260928",
+    "editor-polish_20260925"
+  ],
+  "description": "Editor QoL: honest durations (t0 normalization for stream-uptime stamps), filmstrip hover-scrubbing, overlay finishing (z-order UI, opacity, snapping guides, auto-wrap, font picker; EDL v5 additive)"
+}
