@@ -6,7 +6,7 @@ paths repo-relative. Verification track: the "tests" are the existing gate
 harness; defects land as their own conventional commits with red/green
 evidence. Ordered after `clustering_20260930`.
 
-## Phase 1: Image rebuild + container re-up + boot check
+## Phase 1: Image rebuild + container re-up + boot check [checkpoint: de71f65]
 
 - [x] Task: Clean-context `docker compose build` at HEAD; rebuild + re-up
       the running `deploy-qord-1` (fresh `./data` for battery cycles);
