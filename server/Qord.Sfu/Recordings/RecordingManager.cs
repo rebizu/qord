@@ -80,9 +80,14 @@ public sealed class RecordingManager
     public RecordingManager(IRecordingStore store, string directory, RecordingCaps caps)
     {
         _store = store;
-        _directory = directory;
+        // Absolutize ONCE at the source (clip-share precedent): the stored
+        // row path is served with Results.File, which cannot resolve
+        // CWD-relative paths — a relative QORD_RECORDINGS made every fetch
+        // 500 as soon as the serving context's CWD differed from the
+        // recorder's (release-cut v0.8.0 battery catch).
+        _directory = Path.GetFullPath(directory);
         _caps = caps;
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(_directory);
     }
 
     /// <summary>Remembers the latest CONFIG file header for a sid (publisher
