@@ -55,6 +55,11 @@ var QOV_END_MARKER = new Uint8Array([
 function isFiniteNonNegative(n) {
   return typeof n === "number" && Number.isFinite(n) && n >= 0;
 }
+var OVERLAY_FONT_STACKS = {
+  sans: "sans-serif",
+  serif: "Georgia, serif",
+  mono: "monospace"
+};
 var OVERLAY_DEFAULTS = {
   x: 0.5,
   y: 0.9,
@@ -106,6 +111,12 @@ function validateOverlays(value) {
     if (ov.opacity !== void 0 && !(typeof ov.opacity === "number" && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
       problems.push("overlay opacity must be a fraction in [0,1]");
     }
+    if (ov.maxWidth !== void 0 && !(typeof ov.maxWidth === "number" && Number.isFinite(ov.maxWidth) && ov.maxWidth >= 0.05 && ov.maxWidth <= 1)) {
+      problems.push("overlay maxWidth must be a fraction in [0.05,1]");
+    }
+    if (ov.font !== void 0 && !(ov.font in OVERLAY_FONT_STACKS)) {
+      problems.push(`overlay font must be one of ${Object.keys(OVERLAY_FONT_STACKS).join("/")}`);
+    }
   }
   return problems;
 }
@@ -124,7 +135,9 @@ function overlayLayout(overlay, width, height, us) {
     color: overlay.color ?? OVERLAY_DEFAULTS.color,
     align: overlay.align ?? OVERLAY_DEFAULTS.align,
     rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
-    fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
+    // EDL v5: the palette key resolves to a fixed stack; a direct
+    // fontFamily (legacy/direct) wins when both are present.
+    fontFamily: overlay.fontFamily ?? (overlay.font !== void 0 ? OVERLAY_FONT_STACKS[overlay.font] : void 0) ?? OVERLAY_DEFAULTS.fontFamily
   };
 }
 function truncateLabel(label, maxChars) {

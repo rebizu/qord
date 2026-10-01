@@ -15,6 +15,11 @@ var QOV_END_MARKER = new Uint8Array([
 ]);
 
 // src/overlays.ts
+var OVERLAY_FONT_STACKS = {
+  sans: "sans-serif",
+  serif: "Georgia, serif",
+  mono: "monospace"
+};
 var OVERLAY_DEFAULTS = {
   x: 0.5,
   y: 0.9,
@@ -24,6 +29,24 @@ var OVERLAY_DEFAULTS = {
   rotation: 0,
   fontFamily: "sans-serif"
 };
+function wrapOverlayText(text, maxWidthPx, fontPx, fontFamily, measure2) {
+  const out = [];
+  for (const segment of text.split("\n")) {
+    const words = segment.split(" ");
+    let line = "";
+    for (const word of words) {
+      const candidate = line === "" ? word : `${line} ${word}`;
+      if (measure2(candidate, fontPx, fontFamily) <= maxWidthPx || line === "") {
+        line = candidate;
+      } else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
 var REF_HEIGHT = 360;
 var OVERLAY_LINE_HEIGHT = 1.2;
 function overlayLines(text) {
@@ -40,13 +63,15 @@ function overlayLayout(overlay, width, height, us) {
     color: overlay.color ?? OVERLAY_DEFAULTS.color,
     align: overlay.align ?? OVERLAY_DEFAULTS.align,
     rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
-    fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily
+    // EDL v5: the palette key resolves to a fixed stack; a direct
+    // fontFamily (legacy/direct) wins when both are present.
+    fontFamily: overlay.fontFamily ?? (overlay.font !== void 0 ? OVERLAY_FONT_STACKS[overlay.font] : void 0) ?? OVERLAY_DEFAULTS.fontFamily
   };
 }
 function overlayBounds(overlay, width, height, us, measure2) {
   const lay = overlayLayout(overlay, width, height, us);
   if (lay === null) return null;
-  const lines = overlayLines(lay.text);
+  const lines = overlay.maxWidth !== void 0 ? wrapOverlayText(lay.text, overlay.maxWidth * width, lay.fontPx, lay.fontFamily, measure2) : overlayLines(lay.text);
   const lineHeightPx = lay.fontPx * OVERLAY_LINE_HEIGHT;
   const blockHeight = lines.length * lineHeightPx;
   const laid = lines.map((text, i) => ({

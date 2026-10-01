@@ -18,6 +18,11 @@ var QOV_END_MARKER = new Uint8Array([
 function isFiniteNonNegative(n) {
   return typeof n === "number" && Number.isFinite(n) && n >= 0;
 }
+var OVERLAY_FONT_STACKS = {
+  sans: "sans-serif",
+  serif: "Georgia, serif",
+  mono: "monospace"
+};
 var ALIGNS = ["left", "center", "right"];
 function validateOverlays(value) {
   const problems = [];
@@ -59,6 +64,12 @@ function validateOverlays(value) {
     }
     if (ov.opacity !== void 0 && !(typeof ov.opacity === "number" && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
       problems.push("overlay opacity must be a fraction in [0,1]");
+    }
+    if (ov.maxWidth !== void 0 && !(typeof ov.maxWidth === "number" && Number.isFinite(ov.maxWidth) && ov.maxWidth >= 0.05 && ov.maxWidth <= 1)) {
+      problems.push("overlay maxWidth must be a fraction in [0.05,1]");
+    }
+    if (ov.font !== void 0 && !(ov.font in OVERLAY_FONT_STACKS)) {
+      problems.push(`overlay font must be one of ${Object.keys(OVERLAY_FONT_STACKS).join("/")}`);
     }
   }
   return problems;
