@@ -4,19 +4,23 @@ Track: editor-share-mix_20261001 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Share backend (TDD, xUnit-first)
+## Phase 1: Share backend (TDD, xUnit-first) [checkpoint: cd14bae]
 
-- [ ] Task: Write failing xUnit tests: share-column migration (fresh DB +
+- [x] Task: Write failing xUnit tests: share-column migration (fresh DB +
       pre-share DB opens in place), POST /edits/{id}/share mint
       idempotency + gate matrix (owner, account admin, non-owner member
       403, missing params 400-first), GET /edits/share/{share}
-      404/403/200 payload shape (room/name/edl, no identities)
-- [ ] Task: Implement: edits share column (SQLite schema blob + user_version
+      404/403/200 payload shape (room/name/edl, no identities) `cd14bae`
+- [x] Task: Implement: edits share column (SQLite schema blob + user_version
       guard; PG/MySQL reconcile DDL + schema_migrations), Crockford
-      mint-retry on the edits store, both endpoints; tests green
-- [ ] Task: Composition + live check: BOTH compositions (SfuHost +
+      mint-retry on the edits store, both endpoints; tests green `cd14bae`
+- [x] Task: Composition + live check: BOTH compositions (SfuHost +
       Program.cs) serve the new endpoints; live boot, curl mint →
-      resolve as member and non-member; commit
+      resolve as member and non-member; commit `cd14bae`
+      (SfuApp.Build is the single MapEdits call site — Program.cs
+      composes through StorageFamilies.Compose → Build; live boot probe
+      green: 13 checks incl. idempotent mint, identity-free resolve,
+      bogus-token 403, delete-kills-share)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: /e/<share> player page + editor share button
