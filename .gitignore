@@ -61,3 +61,6 @@ packages/protocol/test/watch.test.cjs
 # (AGENTS.md: a stale bundle embeds an old protocol parser)
 tools/gate/*.cjs
 tools/bots/*.cjs
+
+# operator data archives (release-cut battery cycles)
+deploy/data.*
