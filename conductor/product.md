@@ -92,6 +92,12 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   live decode verified). **v0.4 complete.** Original stage B text:
   client-side render of the timeline to a single shareable .qov (canvas
   composite + OfflineAudioContext mix → QovEncoder/QoaEncoder).
+- **v0.4 post-sprint (2026-10-01)** — edit sharing + per-segment audio
+  mixing (`editor-share-mix_20261001`, **shipped** — mintable share ids
+  on /edits, member-gated `/e/<share>` replay pages over the existing
+  playback engine, editor share button; EDL v4 per-segment gain/pan with
+  one shared param derivation for preview and export; pan is
+  monitor-only in v1 — exported audio stays mono QOA).
 
 ## Non-goals for v1
 
