@@ -1,0 +1,8 @@
+{
+  "id": "release-cut_20260930",
+  "type": "chore",
+  "status": "new",
+  "title": "Release-Cut v0.8.0 — Container Re-verification + Self-Host Refresh",
+  "created": "2026-09-30",
+  "depends_on": ["channel-lifecycle_20260929", "moderation-completion_20260930", "clustering_20260930"]
+}
