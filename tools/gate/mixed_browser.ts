@@ -339,11 +339,14 @@ async function main(): Promise<number> {
   check(invite.startsWith('inv_'), 'invite minted for the browser user');
   // Publications live in the VOICE room vc:general (one room per socket),
   // so the owner opens a dedicated control connection for it: mint the
-  // invite on the general socket, consume it on the vc socket (granting the
-  // account standing membership), then AUTH the session there.
-  conn.send('INVITE_MINT room=vc:general uses=1');
-  const vcInvite = / token=(\S+)/.exec(await conn.expect(/^INVITE /))?.[1] ?? '';
-  check(vcInvite.startsWith('inv_'), 'vc:general invite minted');
+  // room token on the general socket, consume it on the vc socket
+  // (granting standing membership), then AUTH the session there.
+  // TOKEN, not INVITE_MINT: voice rooms are ephemeral, NOT registry
+  // channels — INVITE_MINT refuses them since channel-lifecycle shipped
+  // (release-cut v0.8.0 battery catch; TOKEN is the product's own path).
+  conn.send('TOKEN room=vc:general');
+  const vcInvite = / token=(\S+)/.exec(await conn.expect(/^TOKEN /))?.[1] ?? '';
+  check(vcInvite.startsWith('tok_'), 'vc:general room token minted (TOKEN verb)');
   const vc = await RawControl.open();
   vc.start();
   vc.send('JOIN vc:general name=opa');
@@ -443,7 +446,7 @@ async function main(): Promise<number> {
 
     // Decode: picture AND sound in one file.
     const res = await fetch(`${HTTP_BASE}/recordings/${recId}?token=${owner.session}`);
-    check(res.status === 200, `member token fetches recording ${recId}`);
+    check(res.status === 200, `member token fetches recording ${recId} (status=${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     // The browser mic is OPUS passthrough (flags 0x01) — the pure-TS QOA
     // extractor in checkMixedDecodes correctly skips it, so the audio half
