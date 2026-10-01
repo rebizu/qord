@@ -1,0 +1,63 @@
+# Plan: Edit sharing + per-segment audio mixing
+
+Track: editor-share-mix_20261001 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Share backend (TDD, xUnit-first)
+
+- [ ] Task: Write failing xUnit tests: share-column migration (fresh DB +
+      pre-share DB opens in place), POST /edits/{id}/share mint
+      idempotency + gate matrix (owner, account admin, non-owner member
+      403, missing params 400-first), GET /edits/share/{share}
+      404/403/200 payload shape (room/name/edl, no identities)
+- [ ] Task: Implement: edits share column (SQLite schema blob + user_version
+      guard; PG/MySQL reconcile DDL + schema_migrations), Crockford
+      mint-retry on the edits store, both endpoints; tests green
+- [ ] Task: Composition + live check: BOTH compositions (SfuHost +
+      Program.cs) serve the new endpoints; live boot, curl mint →
+      resolve as member and non-member; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: /e/<share> player page + editor share button
+
+- [ ] Task: Write failing node tests (@qord/protocol, injected
+      fetch/store — fetchAuthMethods precedent): parseEditShareLink,
+      EditShareClient resolve collector (payload → EDL + room; 403/404
+      surfaces)
+- [ ] Task: Implement tools/editor/edit-share: /e/<share> shell +
+      /edit-share.js iife at dist root (npm script beside
+      build:clips-player), playback via EditPlaybackClock/Director +
+      HttpRangeDataSource (session token for recording sources), 404
+      state; editor page "share" button (mint → copyable link); tests
+      green
+- [ ] Task: CDP live pass: mint as owner → open /e link in a fresh member
+      context (frames advance, playback wired) → non-member context sees
+      the 403 surface → unknown share sees 404; screenshots reviewed
+      before presenting; full battery; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: EDL v4 gain/pan core (TDD, node-first)
+
+- [ ] Task: Write failing tests (@qord/editor): v4 validation (gain 0–2
+      default 1, pan −1–1 default 0, 0 = mute legal), v2/v3 EDLs
+      validate untouched, EDL version additive bump, segmentAudioParams
+      derivation incl. fade composition (multiplicative)
+- [ ] Task: Implement validation + segmentAudioParams in @qord/editor
+      (framework-free); tests green; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Preview + export mixing (browser wiring)
+
+- [ ] Task: Preview graph: per-segment GainNode → StereoPannerNode in the
+      existing WebAudio mix (pre-decoded buffer path) reading
+      segmentAudioParams; panel gain/pan controls on the selected
+      segment; undo/redo covers both
+- [ ] Task: Export mixdown: OfflineAudioContext mirrors the graph via
+      segmentAudioParams; export spot check (RMS scales with gain,
+      channel balance follows pan) in the existing export-test style
+- [ ] Task: CDP audio-param + visual pass with screenshots (owner-run
+      listening pass flagged); full battery (`pnpm -r build`, all
+      package tests, `npm run selftest`, `dotnet test`); AGENTS.md +
+      README notes; commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)

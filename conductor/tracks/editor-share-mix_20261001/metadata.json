@@ -1,0 +1,12 @@
+{
+  "id": "editor-share-mix_20261001",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-01",
+  "depends_on": [
+    "editor-followups_20260928",
+    "clip-editor_20260924",
+    "editor-export_20260924"
+  ],
+  "description": "Edit sharing (/e/<share> member-gated replay pages, mintable share ids on /edits) + per-segment audio mixing (EDL v4 gain/pan, one shared param path for preview WebAudio and export mixdown)"
+}
