@@ -32,8 +32,11 @@ function fmt(n) {
   return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
 }
 var Verbs = {
-  join(room, name) {
-    return name ? `JOIN ${room} name=${encodeURIComponent(name)}` : `JOIN ${room}`;
+  join(room, name, token) {
+    let line = `JOIN ${room}`;
+    if (name) line += ` name=${encodeURIComponent(name)}`;
+    if (token) line += ` token=${token}`;
+    return line;
   },
   auth(token) {
     return `AUTH ${token}`;
@@ -60,6 +63,80 @@ var Verbs = {
   /** Revokes a session server-side (token possession authorizes it). */
   sessionRevoke(token) {
     return `SESSION_REVOKE token=${token}`;
+  },
+  /** Channel registry (channel-lifecycle_20260929). kind is advisory
+   * text|voice; category references use the category NAME; topic= (empty)
+   * clears the topic and category= (empty) uncategorizes. */
+  channels() {
+    return "CHANNELS";
+  },
+  channelCreate(name, kind, opts) {
+    let line = `CHANNEL_CREATE name=${encodeURIComponent(name)} kind=${kind}`;
+    if (opts?.topic !== void 0) line += ` topic=${encodeURIComponent(opts.topic)}`;
+    if (opts?.category !== void 0) line += ` category=${encodeURIComponent(opts.category)}`;
+    return line;
+  },
+  channelUpdate(name, opts) {
+    let line = `CHANNEL_UPDATE name=${encodeURIComponent(name)}`;
+    if (opts?.newName !== void 0) line += ` new_name=${encodeURIComponent(opts.newName)}`;
+    if (opts?.topic !== void 0) line += ` topic=${encodeURIComponent(opts.topic)}`;
+    if (opts?.kind !== void 0) line += ` kind=${opts.kind}`;
+    if (opts?.pos !== void 0) line += ` pos=${opts.pos}`;
+    if (opts?.category !== void 0) line += ` category=${encodeURIComponent(opts.category)}`;
+    if (opts?.anonymous !== void 0) line += ` anonymous=${opts.anonymous ? 1 : 0}`;
+    if (opts?.discoverable !== void 0) line += ` discoverable=${opts.discoverable ? 1 : 0}`;
+    return line;
+  },
+  channelArchive(name) {
+    return `CHANNEL_ARCHIVE name=${encodeURIComponent(name)}`;
+  },
+  channelUnarchive(name) {
+    return `CHANNEL_UNARCHIVE name=${encodeURIComponent(name)}`;
+  },
+  categoryCreate(name) {
+    return `CATEGORY_CREATE name=${encodeURIComponent(name)}`;
+  },
+  categoryUpdate(name, opts) {
+    let line = `CATEGORY_UPDATE name=${encodeURIComponent(name)}`;
+    if (opts?.newName !== void 0) line += ` new_name=${encodeURIComponent(opts.newName)}`;
+    if (opts?.pos !== void 0) line += ` pos=${opts.pos}`;
+    return line;
+  },
+  categoryDelete(name) {
+    return `CATEGORY_DELETE name=${encodeURIComponent(name)}`;
+  },
+  /** Leaves the current room in place (standing membership is unchanged);
+   * the connection may JOIN another channel without reconnecting. */
+  leave() {
+    return "LEAVE";
+  },
+  /** Admin: the moderation audit trail (moderation-completion_20260930),
+   * filtered and newest-first; AUDIT count + AUDIT_ROW entries. */
+  audit(opts) {
+    let line = "AUDIT";
+    if (opts?.actor !== void 0) line += ` actor=${opts.actor}`;
+    if (opts?.room !== void 0) line += ` room=${encodeURIComponent(opts.room)}`;
+    if (opts?.action !== void 0) line += ` action=${encodeURIComponent(opts.action)}`;
+    if (opts?.limit !== void 0) line += ` limit=${opts.limit}`;
+    return line;
+  },
+  /** Moderator+: bulk hard-delete the channel's newest messages
+   * (optionally one user's); PURGED carries the count. */
+  purge(room, opts) {
+    let line = `PURGE room=${encodeURIComponent(room)}`;
+    if (opts?.user !== void 0) line += ` user=${opts.user}`;
+    if (opts?.last !== void 0) line += ` last=${opts.last}`;
+    return line;
+  },
+  /** Owner/admin: disable an account server-wide (sessions revoked, live
+   * sockets kicked). Strictly-above-target; owner untouchable. */
+  accountDisable(userId, reason) {
+    let line = `ACCOUNT_DISABLE user=${userId}`;
+    if (reason !== void 0) line += ` reason=${encodeURIComponent(reason)}`;
+    return line;
+  },
+  accountEnable(userId) {
+    return `ACCOUNT_ENABLE user=${userId}`;
   },
   /** Admin: mint a bot account (bot-api_20260924); the BOT reply carries
    * the bot_ token exactly once. */
@@ -202,6 +279,12 @@ var Verbs = {
   msg(text) {
     return `MSG text=${encodeURIComponent(text)}`;
   },
+  react(room, msg, emoji) {
+    return `REACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
+  },
+  unreact(room, msg, emoji) {
+    return `UNREACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
+  },
   presence(muted, deafened) {
     return `PRESENCE muted=${muted} deafened=${deafened}`;
   },
@@ -294,6 +377,51 @@ function parseServerLine(line) {
       const names = raw.length === 0 ? [] : raw.split(",").map(decodeArg);
       return { kind: "members", names };
     }
+    case "CHANNELS":
+      return { kind: "channels", count: Number(parsed.args["count"] ?? "0") };
+    case "CHANNEL_ROW":
+    case "CHANNEL": {
+      const ev = {
+        kind: parsed.verb === "CHANNEL" ? "channel" : "channelRow",
+        name: decodeArg(parsed.args["name"] ?? ""),
+        chanKind: parsed.args["kind"] ?? "text",
+        topic: parsed.args["topic"] !== void 0 ? decodeArg(parsed.args["topic"]) : null,
+        pos: Number(parsed.args["pos"] ?? "0"),
+        category: parsed.args["category"] !== void 0 ? decodeArg(parsed.args["category"]) : null,
+        catPos: Number(parsed.args["catpos"] ?? "-1"),
+        anon: parsed.args["anon"] !== "0",
+        disc: parsed.args["disc"] === "1",
+        archived: parsed.args["archived"] === "1"
+      };
+      return parsed.verb === "CHANNEL" ? { ...ev, kind: "channel" } : { ...ev, kind: "channelRow" };
+    }
+    case "AUDIT":
+      return { kind: "audit", count: Number(parsed.args["count"] ?? "0") };
+    case "ACCOUNT":
+      return {
+        kind: "account",
+        user: Number(parsed.args["user"] ?? "0"),
+        disabled: parsed.args["disabled"] === "1"
+      };
+    case "AUDIT_ROW":
+      return {
+        kind: "auditRow",
+        id: Number(parsed.args["id"] ?? "0"),
+        actor: parsed.args["actor"] !== void 0 ? decodeArg(parsed.args["actor"]) : null,
+        action: decodeArg(parsed.args["action"] ?? ""),
+        room: parsed.args["room"] !== void 0 ? decodeArg(parsed.args["room"]) : null,
+        target: parsed.args["target"] !== void 0 ? decodeArg(parsed.args["target"]) : null,
+        detail: parsed.args["detail"] !== void 0 ? decodeArg(parsed.args["detail"]) : null,
+        ok: parsed.args["ok"] !== "0",
+        tsMs: Number(parsed.args["ts"] ?? "0")
+      };
+    case "PURGED":
+      return {
+        kind: "purged",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        count: Number(parsed.args["count"] ?? "0"),
+        by: decodeArg(parsed.args["by"] ?? "")
+      };
     case "PUBS": {
       const raw = parsed.args["entries"] ?? "";
       const entries = raw.length === 0 ? [] : raw.split(",").map((entry) => {
@@ -492,6 +620,35 @@ function parseServerLine(line) {
     }
     case "MSGDEL":
       return { kind: "msgdel", msg: Number(parsed.args["msg"] ?? "0") };
+    case "REACTED":
+      return {
+        kind: "reacted",
+        msg: Number(parsed.args["msg"] ?? "0"),
+        user: Number(parsed.args["user"] ?? "0"),
+        name: decodeArg(parsed.args["name"] ?? ""),
+        emoji: decodeArg(parsed.args["emoji"] ?? ""),
+        count: Number(parsed.args["count"] ?? "0")
+      };
+    case "UNREACTED":
+      return {
+        kind: "unreacted",
+        msg: Number(parsed.args["msg"] ?? "0"),
+        user: Number(parsed.args["user"] ?? "0"),
+        name: decodeArg(parsed.args["name"] ?? ""),
+        emoji: decodeArg(parsed.args["emoji"] ?? ""),
+        count: Number(parsed.args["count"] ?? "0")
+      };
+    case "REACTIONS": {
+      const rawNames = parsed.args["names"] ?? "";
+      const names = rawNames.length === 0 ? [] : rawNames.split(",").map(decodeArg);
+      return {
+        kind: "reactions",
+        msg: Number(parsed.args["msg"] ?? "0"),
+        emoji: decodeArg(parsed.args["emoji"] ?? ""),
+        count: Number(parsed.args["count"] ?? "0"),
+        names
+      };
+    }
     case "ROLE":
       return {
         kind: "role",
@@ -532,6 +689,9 @@ var SfuConnection = class _SfuConnection {
   pendingLines = [];
   lineWaiters = [];
   relocating = false;
+  /** In-flight relocation, if a HOME arrived mid-handshake (clustering).
+   * An interrupted connect() awaits this instead of racing the reconnect. */
+  relocation = Promise.resolve();
   /** Direct replies only — handshake waits never match room broadcasts. */
   static REPLY_KINDS = /* @__PURE__ */ new Set(["ok", "err", "ident", "claimed"]);
   events = new SfuEvent();
@@ -562,6 +722,10 @@ var SfuConnection = class _SfuConnection {
     socket.onclose = () => this.status.emit("closed");
     this.send(Verbs.join(this.options.room, this.options.name));
     const joinReply = await this.waitForLine();
+    if (joinReply.kind === "home") {
+      await this.relocation;
+      return;
+    }
     if (joinReply.kind !== "ok") throw new Error(`JOIN refused: ${describe(joinReply)}`);
     const tokens = this.options.authTokens ?? [this.options.token];
     let authed = false;
@@ -615,7 +779,11 @@ var SfuConnection = class _SfuConnection {
   onLine(ev) {
     this.events.emit(ev);
     if (ev.kind === "home") {
-      void this.relocate(ev.node);
+      for (const w of this.lineWaiters.splice(0)) {
+        clearTimeout(w.timer);
+        w.resolve(ev);
+      }
+      this.relocation = this.relocation.then(() => this.relocate(ev.node));
       return;
     }
     if (!_SfuConnection.REPLY_KINDS.has(ev.kind)) return;

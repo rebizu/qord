@@ -171,6 +171,15 @@ function validateEdl(value, sourceDurationsUs) {
         problems.push("fadeIn + fadeOut exceed the segment span");
       }
     }
+    for (const [field, value2, lo, hi] of [
+      ["gain", seg.gain, 0, 2],
+      ["pan", seg.pan, -1, 1]
+    ]) {
+      if (value2 === void 0) continue;
+      if (typeof value2 !== "number" || !Number.isFinite(value2) || value2 < lo || value2 > hi) {
+        problems.push(`${field} must be a finite number in [${lo}, ${hi}]`);
+      }
+    }
     const duration = sourceDurationsUs[sourceKey(seg.source)];
     if (duration !== void 0 && seg.toUs > duration) {
       problems.push(`trim beyond source duration (${seg.source.kind})`);

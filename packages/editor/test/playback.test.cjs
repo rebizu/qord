@@ -104,34 +104,39 @@ var EditPlaybackDirector = class {
     this.edl = edl2;
     this.factory = factory;
   }
-  active = /* @__PURE__ */ new Map();
+  live = /* @__PURE__ */ new Map();
   /** Players to paint/schedule at `us`, after activating/deactivating. */
   tick(us) {
     const wanted = segmentsActiveAt(this.edl, us);
     const wantedKeys = new Set(wanted.map((seg) => keyOf(seg)));
-    for (const [key, player] of this.active) {
+    for (const [key, player] of this.live) {
       if (!wantedKeys.has(key)) {
         player.dispose();
-        this.active.delete(key);
+        this.live.delete(key);
       }
     }
     for (const seg of wanted) {
       const key = keyOf(seg);
-      if (this.active.has(key)) continue;
+      if (this.live.has(key)) continue;
       const player = this.factory(seg);
       if (player === null) continue;
       player.seek(us - seg.startUs + seg.fromUs);
-      this.active.set(key, player);
+      this.live.set(key, player);
     }
-    return [...this.active.values()];
+    return [...this.live.values()];
   }
   /** Disposes everything (pause/teardown). */
   dispose() {
-    for (const player of this.active.values()) player.dispose();
-    this.active.clear();
+    for (const player of this.live.values()) player.dispose();
+    this.live.clear();
   }
   get activeCount() {
-    return this.active.size;
+    return this.live.size;
+  }
+  /** The live players in tick order (editor-share-mix_20261001 phase 4):
+   * the browser audio-chain assertions and debug hooks read them. */
+  get active() {
+    return [...this.live.values()];
   }
 };
 function keyOf(seg) {
@@ -244,6 +249,10 @@ function main() {
   check(director.activeCount === 3, "t=1.4s all three segments alive (PiP lane joined)");
   players = director.tick(25e5);
   check(director.activeCount === 1, "t=2.5s only the audio tail survives");
+  check(
+    director.active.length === 1 && director.active[0] === players[0],
+    "active exposes the live players in tick order"
+  );
   check(created.filter((p) => p.disposed).length === 2, "the two ended video players were disposed");
   director.dispose();
   check(director.activeCount === 0 && created.every((p) => p.disposed), "dispose tears everything down");
