@@ -8,7 +8,7 @@ evidence. Ordered after `clustering_20260930`.
 
 ## Phase 1: Image rebuild + container re-up + boot check
 
-- [ ] Task: Clean-context `docker compose build` at HEAD; rebuild + re-up
+- [x] Task: Clean-context `docker compose build` at HEAD; rebuild + re-up
       the running `deploy-qord-1` (fresh `./data` for battery cycles);
       boot check (tokens printed once, healthcheck green); static parity
       (`/`, `/editor.html`, `/clips-player.js`, `/auth/oidc/complete.html`)
@@ -16,7 +16,7 @@ evidence. Ordered after `clustering_20260930`.
       CORS headers); NEW: the served web client BOOTS in a real headless
       Chrome — login screen renders, claimed session reaches the chat
       view with zero console errors (the gate the dead-boot client
-      slipped past)
+      slipped past) [de71f65]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Full gate battery + storage parity + triage
