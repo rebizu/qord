@@ -25,22 +25,27 @@ checkpoints, git notes). All paths repo-relative.
       (note attached: 380/380 battery, parity 7/7 × 2 on live containers,
       live-boot probe 13/13; owner-confirmed 2026-10-01)
 
-## Phase 2: /e/<share> player page + editor share button
+## Phase 2: /e/<share> player page + editor share button [checkpoint: 8529492]
 
-- [ ] Task: Write failing node tests (@qord/protocol, injected
+- [x] Task: Write failing node tests (@qord/protocol, injected
       fetch/store — fetchAuthMethods precedent): parseEditShareLink,
       EditShareClient resolve collector (payload → EDL + room; 403/404
-      surfaces)
-- [ ] Task: Implement tools/editor/edit-share: /e/<share> shell +
+      surfaces) `fecb223` (17 checks; protocol suite 12/12 GREEN)
+- [x] Task: Implement tools/editor/edit-share: /e/<share> shell +
       /edit-share.js iife at dist root (npm script beside
       build:clips-player), playback via EditPlaybackClock/Director +
       HttpRangeDataSource (session token for recording sources), 404
       state; editor page "share" button (mint → copyable link); tests
-      green
-- [ ] Task: CDP live pass: mint as owner → open /e link in a fresh member
+      green `8529492` (overlays/meters grew optional state so the share
+      page rides the ONE draw path; /e route serves the shell)
+- [x] Task: CDP live pass: mint as owner → open /e link in a fresh member
       context (frames advance, playback wired) → non-member context sees
       the 403 surface → unknown share sees 404; screenshots reviewed
-      before presenting; full battery; commit
+      before presenting; full battery; commit `8529492`
+      (browser pass: mint idempotent across processes, frames painted —
+      14399/14400 sampled pixels, clock end-stops; outsider/anonymous/
+      gone gates + server 404 for bad grammar; battery: 28 TS suites +
+      selftest + 380/380)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: EDL v4 gain/pan core (TDD, node-first)
