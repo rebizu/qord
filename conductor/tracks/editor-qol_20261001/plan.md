@@ -61,17 +61,20 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Snapping/alignment guides
 
-- [ ] Task: Write failing tests (@qord/editor): snapOverlay math —
+- [x] Task: Write failing tests (@qord/editor): snapOverlay math —
       threshold behavior, candidate kinds (canvas center-x/y, edges,
       peer overlay bounds edges/centers at the playhead), active-guide
-      reporting, clamping
-- [ ] Task: Implement tools/editor/overlay-snap.ts wired into the drag
+      reporting, clamping `d0f0602` (14 checks; red = missing export)
+- [x] Task: Implement tools/editor/overlay-snap.ts wired into the drag
       handles (candidates computed at drag start; commit through the
       existing history on release); guide lines render in the preview
-      loop while snapping; tests green; commit
-- [ ] Task: CDP drag pass: snap engages near candidates with visible
-      guides and disengages beyond threshold; screenshot; battery
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      loop while snapping; tests green; commit `ad3122a`
+- [x] Task: CDP drag pass: snap engages near candidates with visible
+      guides and disengages beyond threshold; screenshot; battery `ad3122a`
+      (release Δ3.4px → exact alignment, guide rendered; 34 TS suites +
+      selftest + 380/380)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `ad3122a`
+      (owner confirmation PENDING — unattended run, see git note)
 
 ## Phase 5: Auto-wrap + font picker + final battery
 

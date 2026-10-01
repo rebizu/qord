@@ -103,6 +103,9 @@ function validateOverlays(value) {
     if (ov.fontFamily !== void 0 && typeof ov.fontFamily !== "string") {
       problems.push("overlay fontFamily must be a string");
     }
+    if (ov.opacity !== void 0 && !(typeof ov.opacity === "number" && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
+      problems.push("overlay opacity must be a fraction in [0,1]");
+    }
   }
   return problems;
 }
