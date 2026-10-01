@@ -87,4 +87,7 @@ checkpoints, git notes). All paths repo-relative.
       README notes; commit `4da0e28`
       (browser pass on a real QOA audio recording: chain gain 0.25 and
       pan 0.5 read live; battery 29/29 TS suites + selftest + 380/380)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `4da0e28`
+      (note attached: battery 29 TS suites + selftest + 380/380; live
+      pass chain reads + export RMS 0.24998; pan monitor-only deviation
+      owner-accepted 2026-10-01 — TRACK COMPLETE)
