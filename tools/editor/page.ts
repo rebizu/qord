@@ -20,6 +20,7 @@ import {
   EditPlaybackClock,
   EditPlaybackDirector,
   HistoryStack,
+  overlayBounds,
   validateEdl,
   type EditDecisions,
 } from '@qord/editor';
@@ -33,6 +34,7 @@ import { wireOverlayUI } from './overlays';
 import { wireOverlayHandles, selectedOverlayHandles } from './overlay-handles';
 import { wireMeters } from './meters';
 import { lastLink, wireShareButton } from './share';
+import { measureText } from './overlays';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -411,6 +413,10 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
       .map((p) => (p as unknown as { chain: { gain: number; pan: number } }).chain);
   },
   commit() { editor.commit(); },
+  overlayBoundsOf(ov: EditDecisions['overlays'] extends (infer O)[] | undefined ? O : never) {
+    if (!editor.ctx) return null;
+    return overlayBounds(ov, editor.ctx.canvas.width, editor.ctx.canvas.height, editor.clock?.position ?? 0, measureText);
+  },
   exportBytes() { return buildExport((text) => status(text)); },
   select(seg: EditDecisions['segments'][number] | null): void {
     editor.selected = seg;

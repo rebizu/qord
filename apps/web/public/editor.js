@@ -1166,6 +1166,42 @@
   function snapThresholdUs(pixels, pxPerUs) {
     return pxPerUs > 0 ? Math.round(pixels / pxPerUs) : 0;
   }
+  function bestTarget(ref, targets, threshold) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const t of targets) {
+      const dist = Math.abs(ref - t);
+      if (dist <= threshold && dist < bestDist) {
+        best = { shift: t - ref, guide: t };
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+  function snapOverlayPosition(anchor, box, others, width, height, threshold) {
+    const xTargets = [0, width / 2, width];
+    const yTargets = [0, height / 2, height];
+    for (const o of others) {
+      xTargets.push(o.x, o.x + o.w / 2, o.x + o.w);
+      yTargets.push(o.y, o.y + o.h / 2, o.y + o.h);
+    }
+    const refsX = [box.x, box.x + box.w / 2, box.x + box.w];
+    const refsY = [box.y, box.y + box.h / 2, box.y + box.h];
+    let xShift = 0;
+    let yShift = 0;
+    const guides2 = { x: [], y: [] };
+    const bestX = refsX.map((ref) => bestTarget(ref, xTargets, threshold)).filter((b) => b !== null).sort((a, b) => Math.abs(a.shift) - Math.abs(b.shift))[0];
+    if (bestX) {
+      xShift = bestX.shift;
+      guides2.x.push(bestX.guide);
+    }
+    const bestY = refsY.map((ref) => bestTarget(ref, yTargets, threshold)).filter((b) => b !== null).sort((a, b) => Math.abs(a.shift) - Math.abs(b.shift))[0];
+    if (bestY) {
+      yShift = bestY.shift;
+      guides2.y.push(bestY.guide);
+    }
+    return { x: anchor.x + xShift, y: anchor.y + yShift, guides: guides2 };
+  }
 
   // packages/editor/src/history.ts
   var HistoryStack = class {
@@ -6314,6 +6350,69 @@
     return "#ffffff";
   }
 
+  // tools/editor/overlay-snap.ts
+  var SNAP_THRESHOLD_PX = 8;
+  var guides = { x: [], y: [] };
+  function boundsAt(ov, width, height, us) {
+    const b = overlayBounds(ov, width, height, us, measureText);
+    if (b === null) return null;
+    return { x: b.left, y: b.top, w: b.width, h: b.height };
+  }
+  function beginOverlaySnap(width, height, us) {
+    guides = { x: [], y: [] };
+    const sel = editor.selectedOverlay;
+    if (!sel || !editor.edl) return;
+    void width;
+    void height;
+    void us;
+  }
+  function applyOverlaySnap(sel, proposedX, proposedY, width, height, us) {
+    guides = { x: [], y: [] };
+    if (!editor.edl) return { x: proposedX, y: proposedY };
+    const hypothetical = { ...sel, x: proposedX, y: proposedY };
+    const box = boundsAt(hypothetical, width, height, us);
+    if (!box) return { x: proposedX, y: proposedY };
+    const others = [];
+    for (const ov of editor.edl.overlays ?? []) {
+      if (ov === sel) continue;
+      if (us < ov.startUs || us >= ov.endUs) continue;
+      const peer = boundsAt(ov, width, height, us);
+      if (peer) others.push(peer);
+    }
+    const snapped = snapOverlayPosition(
+      { x: proposedX * width, y: proposedY * height },
+      box,
+      others,
+      width,
+      height,
+      SNAP_THRESHOLD_PX
+    );
+    guides = snapped.guides;
+    return { x: snapped.x / width, y: snapped.y / height };
+  }
+  function clearOverlaySnap() {
+    guides = { x: [], y: [] };
+  }
+  function drawSnapGuides(ctx, height, width) {
+    if (guides.x.length === 0 && guides.y.length === 0) return;
+    ctx.save();
+    ctx.strokeStyle = "#ff6b5e";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (const x of guides.x) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, height);
+    }
+    for (const y of guides.y) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(width, y + 0.5);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // tools/editor/overlay-handles.ts
   var $3 = (id) => {
     const el = document.getElementById(id);
@@ -6413,6 +6512,7 @@
       } else if (editor.selectedOverlay) {
         deselectOverlay();
       }
+      if (mode === "move") beginOverlaySnap(canvas.width, canvas.height, currentUs());
     });
     canvas.addEventListener("pointermove", (ev) => {
       if (mode === null) return;
@@ -6420,8 +6520,13 @@
       if (!sel) return;
       const pt = canvasPoint(ev, canvas);
       if (mode === "move") {
-        sel.x = clamp013(start.x + (pt.x - start.px) / canvas.width);
-        sel.y = clamp013(start.y + (pt.y - start.py) / canvas.height);
+        const proposed = {
+          x: clamp013(start.x + (pt.x - start.px) / canvas.width),
+          y: clamp013(start.y + (pt.y - start.py) / canvas.height)
+        };
+        const snapped = applyOverlaySnap(sel, proposed.x, proposed.y, canvas.width, canvas.height, currentUs());
+        sel.x = clamp013(snapped.x);
+        sel.y = clamp013(snapped.y);
       } else if (mode === "rotate") {
         const b = overlayBounds(sel, canvas.width, canvas.height, currentUs(), measureText);
         if (!b) return;
@@ -6440,6 +6545,7 @@
     const endDrag = () => {
       if (mode !== null) {
         mode = null;
+        clearOverlaySnap();
         commitHistory();
         window.dispatchEvent(new CustomEvent("editor-overlay-selected"));
       }
@@ -6492,6 +6598,7 @@
     ctx.fillRect(size.x - b.anchorX - 4, size.y - b.anchorY - 4, 8, 8);
     ctx.strokeRect(size.x - b.anchorX - 4, size.y - b.anchorY - 4, 8, 8);
     ctx.restore();
+    drawSnapGuides(ctx, height, width);
   }
   function currentUs() {
     return editor.clock ? editor.clock.position : 0;
@@ -7171,6 +7278,10 @@
     },
     commit() {
       editor.commit();
+    },
+    overlayBoundsOf(ov) {
+      if (!editor.ctx) return null;
+      return overlayBounds(ov, editor.ctx.canvas.width, editor.ctx.canvas.height, editor.clock?.position ?? 0, measureText);
     },
     exportBytes() {
       return buildExport((text) => status2(text));

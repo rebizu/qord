@@ -10,6 +10,7 @@
 import { overlayBounds, overlayHitTest, type TextOverlay } from '@qord/editor';
 import { editor, commitHistory } from './state';
 import { measureText } from './overlays';
+import { applyOverlaySnap, beginOverlaySnap, clearOverlaySnap, drawSnapGuides } from './overlay-snap';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -126,6 +127,7 @@ export function wireOverlayHandles(): void {
     } else if (editor.selectedOverlay) {
       deselectOverlay();
     }
+    if (mode === 'move') beginOverlaySnap(canvas.width, canvas.height, currentUs());
   });
 
   canvas.addEventListener('pointermove', (ev) => {
@@ -134,8 +136,15 @@ export function wireOverlayHandles(): void {
     if (!sel) return;
     const pt = canvasPoint(ev, canvas);
     if (mode === 'move') {
-      sel.x = clamp01(start.x + (pt.x - start.px) / canvas.width);
-      sel.y = clamp01(start.y + (pt.y - start.py) / canvas.height);
+      const proposed = {
+        x: clamp01(start.x + (pt.x - start.px) / canvas.width),
+        y: clamp01(start.y + (pt.y - start.py) / canvas.height),
+      };
+      // editor-qol_20261001 phase 4: snap the proposed anchor to canvas/
+      // peer lines before committing it to the overlay.
+      const snapped = applyOverlaySnap(sel, proposed.x, proposed.y, canvas.width, canvas.height, currentUs());
+      sel.x = clamp01(snapped.x);
+      sel.y = clamp01(snapped.y);
     } else if (mode === 'rotate') {
       const b = overlayBounds(sel, canvas.width, canvas.height, currentUs(), measureText);
       if (!b) return;
@@ -156,6 +165,7 @@ export function wireOverlayHandles(): void {
   const endDrag = (): void => {
     if (mode !== null) {
       mode = null;
+      clearOverlaySnap();
       commitHistory();
       // The panel's number fields show stale x/y/size after a canvas drag —
       // the same notification the panel already re-renders on.
@@ -226,6 +236,8 @@ export function drawOverlayHandles(
   ctx.strokeRect(size.x - b.anchorX - 4, size.y - b.anchorY - 4, 8, 8);
   // Line-height hint marker (bottom edge = where the next line would sit).
   ctx.restore();
+  // Drag-snap guides (editor-qol_20261001 phase 4): paint over everything.
+  drawSnapGuides(ctx, height, width);
 }
 
 /** The playhead position — NEVER clock.tick(), which advances playback. */
