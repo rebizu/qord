@@ -98,6 +98,11 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   playback engine, editor share button; EDL v4 per-segment gain/pan with
   one shared param derivation for preview and export; pan is
   monitor-only in v1 — exported audio stays mono QOA).
+- **v0.4 post-sprint 2 (2026-10-01)** — editor QoL
+  (`editor-qol_20261001`, **shipped** — honest durations for
+  stream-uptime recordings (bot files show their real length),
+  filmstrip hover-scrubbing, overlay z-order + opacity + snapping
+  guides + auto-wrap + font palette; EDL v5 additive).
 
 ## Non-goals for v1
 
