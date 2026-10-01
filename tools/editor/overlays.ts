@@ -4,7 +4,7 @@
  * drawOverlays → overlayLayout for identical output) plus the form UI to
  * add/edit/remove overlays.
  */
-import { overlayBounds, overlayLayout, OVERLAY_LINE_HEIGHT, type TextMeasurer } from '@qord/editor';
+import { overlayBounds, overlayLayout, OVERLAY_LINE_HEIGHT, type TextMeasurer, type TextOverlay } from '@qord/editor';
 import { editor, commitHistory } from './state';
 
 const $ = (id: string): HTMLElement => {
@@ -25,17 +25,18 @@ export const measureText: TextMeasurer = (line, fontPx, fontFamily) => {
 let measureCtx: OffscreenCanvasRenderingContext2D | null = null;
 
 /** Draws every active overlay at `us` over the composite. Shared by the
- * preview frame loop and the export renderer — one path, identical output.
- * Multi-line (editor-followups_20260928): lines stack at OVERLAY_LINE_HEIGHT
- * around the anchor via overlayBounds' per-line layout — the same math the
- * hit-test and handles consume. */
+ * preview frame loop, the export renderer AND the /e/<share> replay page
+ * (editor-share-mix_20261001, which passes its own EDL's overlays) — one
+ * path, identical output. Multi-line (editor-followups_20260928): lines
+ * stack at OVERLAY_LINE_HEIGHT around the anchor via overlayBounds'
+ * per-line layout — the same math the hit-test and handles consume. */
 export function drawOverlays(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   width: number,
   height: number,
   us: number,
+  overlays: readonly TextOverlay[] = editor.edl?.overlays ?? [],
 ): void {
-  const overlays = editor.edl?.overlays ?? [];
   for (const ov of overlays) {
     const lay = overlayLayout(ov, width, height, us);
     if (lay === null) continue;

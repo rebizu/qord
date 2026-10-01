@@ -32,6 +32,7 @@ import { runExport } from './export';
 import { wireOverlayUI } from './overlays';
 import { wireOverlayHandles, selectedOverlayHandles } from './overlay-handles';
 import { wireMeters } from './meters';
+import { lastLink, wireShareButton } from './share';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -130,6 +131,7 @@ async function main(): Promise<void> {
   wireOverlayHandles();
   wireMeters();
   wireSave(edl, token, editId);
+  wireShareButton(editId, token);
 
   status('probing sources…');
   for (const row of recordings.rows()) {
@@ -370,6 +372,7 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
   get snapEnabled() { return editor.snapEnabled; },
   get selected() { return editor.selected; },
   get selectedOverlay() { return editor.selectedOverlay; },
+  get shareLink() { return lastLink(); },
   overlayHandles() { return selectedOverlayHandles(); },
   rebuild(redrawOnly?: boolean) { editor.rebuild(redrawOnly); },
   select(seg: EditDecisions['segments'][number] | null): void {

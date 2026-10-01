@@ -146,6 +146,24 @@ public static class EditEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             return Results.Json(new { room = row.Room, name = row.Title, edl = row.Edl });
         });
+
+        // Share page shell (editor-share-mix_20261001): same HTML for every
+        // share — the server cannot membership-check without the viewer's
+        // token, so the page resolves through the gated API and renders the
+        // 403/404 states itself (unknown and deleted shares die in the
+        // page, clip-page precedent). Non-share-shaped paths fall through
+        // to the static 404; bundles stay at dist root, never under /e/*.
+        app.MapGet("/e/{share}", (string share) =>
+        {
+            if (share.Length != 8 || !share.All(char.IsAsciiLetterOrDigit))
+                return Results.NotFound();
+            var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")
+                ?? Path.Combine(AppContext.BaseDirectory, "webdist");
+            var page = Path.Combine(webDist, "edit-share.html");
+            return File.Exists(page)
+                ? Results.File(page, "text/html")
+                : Results.NotFound();
+        });
         // Editor page shell (clip-editor_20260924): same HTML for every
         // edit; data arrives via the gated /edits API from the page's JS.
         // An unknown edit id 404s so a deleted edit kills its link.

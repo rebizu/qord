@@ -4,8 +4,8 @@
  * (rmsWindow) — not from the audio graph, so they work with the
  * pre-scheduled buffer players.
  */
-import { rmsWindow, segmentsActiveAt } from '@qord/editor';
-import { sameSource } from './sources';
+import { rmsWindow, segmentsActiveAt, type EditDecisions } from '@qord/editor';
+import { sameSource, type CatalogSource } from './sources';
 import { editor } from './state';
 
 let meterCanvas: HTMLCanvasElement | null = null;
@@ -24,10 +24,15 @@ export function wireMeters(): void {
   meterCanvas = canvas;
 }
 
-/** Draws one RMS bar per audio lane (0 = -inf dB, right = loud). */
-export function drawMeters(us: number): void {
+/** Draws one RMS bar per audio lane (0 = -inf dB, right = loud). Shared by
+ * the editor frame loop and the /e/<share> replay page (editor-share-mix
+ * _20261001, which passes its own EDL + catalog) — one implementation. */
+export function drawMeters(
+  us: number,
+  state: { edl: EditDecisions | null; catalog: CatalogSource[] } = editor,
+): void {
   const canvas = meterCanvas;
-  const edl = editor.edl;
+  const edl = state.edl;
   if (!canvas || !edl) return;
   const ctx = canvas.getContext('2d')!;
   const laneCount = Math.max(1, edl.lanes.audio);
@@ -37,7 +42,7 @@ export function drawMeters(us: number): void {
     let rms = 0;
     for (const seg of segmentsActiveAt(edl, us)) {
       if (seg.lane.kind !== 'audio' || seg.lane.index !== lane) continue;
-      const entry = editor.catalog.find((c) => sameSource(c.source, seg.source));
+      const entry = state.catalog.find((c) => sameSource(c.source, seg.source));
       const track = entry?.media.audio;
       if (!track) continue;
       const usInSeg = us - seg.startUs + seg.fromUs;

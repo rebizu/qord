@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>qord edit</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0e14;
+      --panel: #10151f;
+      --panel-2: #141b28;
+      --line: #1e2836;
+      --line-2: #2a3847;
+      --text: #e8eef7;
+      --muted: #9fb2c9;
+      --faint: #859cb6;
+      --accent: #4da3ff;
+      --playhead: #ff6b5e;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 14px/1.45 ui-monospace, 'JetBrains Mono', 'Fira Code', monospace;
+      display: flex; flex-direction: column;
+    }
+    ::selection { background: #2b5178; color: #f2f7ff; }
+    button {
+      font: inherit; color: var(--text); cursor: pointer;
+      background: var(--panel-2); border: 1px solid var(--line-2);
+      border-radius: 8px; padding: 6px 14px;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    button:hover { background: #1b2534; border-color: #39485c; }
+    button:active { transform: translateY(1px); }
+    header {
+      display: flex; align-items: center; gap: 14px;
+      padding: 0 14px; height: 52px; flex: none;
+      background: var(--panel); border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .brand strong { font-size: 15px; letter-spacing: 0.02em; }
+    .brand span {
+      font-size: 12px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .brand a { color: var(--accent); text-decoration: none; font-size: 12px; }
+    .spacer { flex: 1; }
+    main {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; min-height: 0; padding: 24px;
+    }
+    .stage {
+      width: min(960px, 100%); flex: 1; display: flex;
+      align-items: center; justify-content: center;
+      min-height: 0; border-radius: 10px; background: #070a10;
+      border: 1px solid var(--line);
+    }
+    canvas#stage {
+      max-width: 100%; max-height: 100%;
+      border-radius: 8px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+    .transport {
+      width: min(960px, 100%);
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 4px 4px; flex: none;
+    }
+    #btn-play { min-width: 92px; justify-content: center; }
+    #btn-play:hover { border-color: var(--accent); }
+    .pos {
+      color: var(--muted); font-size: 13px;
+      font-variant-numeric: tabular-nums; letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    #seekbar {
+      flex: 1; height: 10px; border-radius: 5px; cursor: pointer;
+      background: var(--panel-2); border: 1px solid var(--line);
+      position: relative; overflow: hidden;
+    }
+    #bar-fill {
+      position: absolute; inset: 0 auto 0 0; width: 0%;
+      background: var(--accent); opacity: 0.75;
+    }
+    #level-meters { vertical-align: middle; }
+    .status-line {
+      width: min(960px, 100%);
+      padding: 8px 4px 18px; font-size: 11px; color: var(--muted); flex: none;
+    }
+    .gate {
+      max-width: 560px; text-align: center;
+      padding: 28px 32px; border-radius: 12px;
+      background: var(--panel); border: 1px solid var(--line);
+      color: var(--muted); font-size: 14px;
+    }
+    .gate.gone { border-color: #4a2a28; }
+    .gate.forbidden { border-color: #4a3d28; }
+    .error { padding: 24px; color: #ff8d84; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><strong>qord edit</strong><span id="edit-title">loading…</span></div>
+    <span class="spacer"></span>
+    <a href="/">open qord</a>
+  </header>
+  <main>
+    <div class="gate" id="gate" hidden></div>
+    <section id="transport" style="display:contents">
+      <div class="stage"><canvas id="stage" width="640" height="360"></canvas></div>
+      <div class="transport">
+        <button id="btn-play">play</button>
+        <button id="btn-stop">stop</button>
+        <div id="seekbar"><div id="bar-fill"></div></div>
+        <span class="pos" id="pos">0.0 / 0.0 s</span>
+      </div>
+    </section>
+  </main>
+  <div class="status-line" id="status"></div>
+  <script src="/edit-share.js"></script>
+</body>
+</html>
