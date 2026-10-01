@@ -30,6 +30,7 @@
     connection,
     identity,
     room,
+    onSwitchRoom,
     onLeave,
   }: {
     connection: SfuConnection;

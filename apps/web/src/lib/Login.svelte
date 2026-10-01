@@ -14,6 +14,7 @@
     type ServerList,
   } from '@qord/protocol';
   import { wsUrlFor } from './servers';
+  import ChannelBrowser from './ChannelBrowser.svelte';
   import ForeignJoin from './ForeignJoin.svelte';
   import ServerSwitcher from './ServerSwitcher.svelte';
 
