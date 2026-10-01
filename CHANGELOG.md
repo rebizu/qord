@@ -173,7 +173,7 @@ The M0–M4 foundation plus accounts:
 - **OIDC sign-in**: opt-in "Sign in with Google" (generic discovery-based
   provider, off unless valid, identity only — rooms still need invites).
 
-> Note: only `v0.5.0` exists as a git tag; earlier versions shipped
-> before tagging started. Create the historical tags with
-> `git tag v0.x.y <commit>` on each era's last commit if compare links
-> are wanted.
+> Note: git tags exist for `v0.5.0` and newer (`v0.6.0`, `v0.7.0`,
+> `v0.8.0`, …). Versions 0.1.0–0.4.0 shipped before tagging started —
+> create historical tags with `git tag v0.x.y <commit>` on each era's
+> last commit if compare links are wanted.
