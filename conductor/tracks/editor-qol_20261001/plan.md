@@ -4,17 +4,22 @@ Track: editor-qol_20261001 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Duration normalization (TDD, node-first)
+## Phase 1: Duration normalization (TDD, node-first) [checkpoint: 93ca5b6]
 
-- [ ] Task: Write failing tests (@qord/editor): probe duration + trim
+- [x] Task: Write failing tests (@qord/editor): probe duration + trim
       mapping t0-relative on a synthetic index with a large first chunk
       timestamp (bot stream-uptime shape); µs units asserted at every
-      boundary; zero-based indexes unchanged
-- [ ] Task: Implement normalization in the probe/trim source math; wire
+      boundary; zero-based indexes unchanged `93ca5b6` (18 checks;
+      red = missing exports)
+- [x] Task: Implement normalization in the probe/trim source math; wire
       editor page duration displays/labels through it; tests green;
       CDP probe check vs a synthetic (or real bot, if running)
-      recording; commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      recording; commit `93ca5b6` (probeSpanUs/probeT0Us/chunkIndexAt;
+      SourceMedia.t0Us; players+thumbnails rebase; live uptime
+      recording: span 366,667 vs old 300,366,667, editor shows 0.4 s,
+      frames paint)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `93ca5b6`
+      (node-only phase: 9/9 editor suites + tsc clean + live probe GREEN)
 
 ## Phase 2: Filmstrip hover-scrubbing
 
