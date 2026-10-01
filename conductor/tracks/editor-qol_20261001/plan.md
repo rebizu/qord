@@ -43,16 +43,21 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Overlay z-order + opacity (EDL v5 additive core)
 
-- [ ] Task: Write failing tests (@qord/editor): v5 validation (opacity
+- [x] Task: Write failing tests (@qord/editor): v5 validation (opacity
       0–1 default 1; v4/v3/v2 EDLs untouched; additive version bump),
       reorder helper (bring forward/back, clamped), shared draw path
-      applies globalAlpha (stub-context pixel check)
-- [ ] Task: Implement validation + shared draw path in @qord/editor;
+      applies globalAlpha (stub-context pixel check) `73632bb` (13
+      checks; red = missing export)
+- [x] Task: Implement validation + shared draw path in @qord/editor;
       panel ▲/▼ reorder + opacity slider; history integration; tests
-      green; commit
-- [ ] Task: CDP pass: reorder changes render z at the playhead, opacity
+      green; commit `73632bb`
+- [x] Task: CDP pass: reorder changes render z at the playhead, opacity
       changes the composite, undo/redo covers both; screenshots; battery
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      `73632bb` (black-canvas deterministic: [red,green] → green only
+      1118px; green alpha 0 → red 1104px; undo → 1118px; panel ▼ flip
+      669px; 33 TS suites + selftest + 380/380)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `73632bb`
+      (owner confirmation PENDING — unattended run, see git note)
 
 ## Phase 4: Snapping/alignment guides
 
