@@ -44,6 +44,23 @@ export interface EditSegment {
   /** Crossfade with the PREVIOUS segment on the same lane: the incoming
    * segment overlaps the outgoing by exactly this much and blends in. */
   transition?: { kind: 'crossfade'; us: number };
+  /** EDL v4 (editor-share-mix_20261001): per-segment loudness, 0–2 with
+   * default 1 (0 = mute). Audio semantics — the video composite ignores
+   * it. Fades compose multiplicatively (segmentAudioParams). */
+  gain?: number;
+  /** EDL v4: stereo pan, −1 (left) … 1 (right), default 0 (center);
+   * position-independent. */
+  pan?: number;
+}
+
+/** The ONE audio-param derivation (editor-share-mix_20261001): consumed by
+ * BOTH the preview WebAudio graph and the export OfflineAudioContext
+ * mixdown, so loudness/pan cannot drift between what you hear and what
+ * renders. Fades compose multiplicatively into gain (a fade never lets a
+ * muted segment through; a half-faded segment is base × fraction); pan is
+ * position-independent. */
+export function segmentAudioParams(seg: EditSegment, us: number): { gain: number; pan: number } {
+  return { gain: (seg.gain ?? 1) * fadeAlpha(seg, us), pan: seg.pan ?? 0 };
 }
 
 /** Blend fraction for an incoming crossfade segment at timeline position
@@ -152,6 +169,16 @@ export function validateEdl(
       } else if (seg.fadeInUs !== undefined && seg.fadeOutUs !== undefined
         && seg.fadeInUs + seg.fadeOutUs > span) {
         problems.push('fadeIn + fadeOut exceed the segment span');
+      }
+    }
+    // EDL v4 (editor-share-mix_20261001): per-segment loudness/pan bounds.
+    for (const [field, value, lo, hi] of [
+      ['gain', seg.gain, 0, 2],
+      ['pan', seg.pan, -1, 1],
+    ] as const) {
+      if (value === undefined) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < lo || value > hi) {
+        problems.push(`${field} must be a finite number in [${lo}, ${hi}]`);
       }
     }
     const duration = sourceDurationsUs[sourceKey(seg.source)];
