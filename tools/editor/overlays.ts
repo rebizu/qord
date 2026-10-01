@@ -4,7 +4,7 @@
  * drawOverlays → overlayLayout for identical output) plus the form UI to
  * add/edit/remove overlays.
  */
-import { overlayBounds, overlayLayout, OVERLAY_LINE_HEIGHT, type TextMeasurer, type TextOverlay } from '@qord/editor';
+import { moveOverlay, overlayBounds, overlayLayout, OVERLAY_LINE_HEIGHT, type TextMeasurer, type TextOverlay } from '@qord/editor';
 import { editor, commitHistory } from './state';
 
 const $ = (id: string): HTMLElement => {
@@ -42,7 +42,7 @@ export function drawOverlays(
     if (lay === null) continue;
     const b = overlayBounds(ov, width, height, us, measureText);
     if (b === null) continue;
-    drawOne(ctx, lay, b);
+    drawOne(ctx, lay, b, ov.opacity ?? 1);
   }
 }
 
@@ -50,8 +50,12 @@ function drawOne(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   lay: NonNullable<ReturnType<typeof overlayLayout>>,
   b: NonNullable<ReturnType<typeof overlayBounds>>,
+  opacity: number,
 ): void {
   ctx.save();
+  // EDL v5 (editor-qol_20261001): per-overlay opacity — inside save/
+  // restore, so the composite's own alpha is untouched.
+  ctx.globalAlpha = opacity;
   ctx.translate(lay.x, lay.y);
   if (lay.rotation !== 0) ctx.rotate((lay.rotation * Math.PI) / 180);
   ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
@@ -180,7 +184,22 @@ function renderPanel(): void {
       editor.commit();
       renderPanel();
     };
-    row.append(label, remove);
+    // Z-order (editor-qol_20261001 phase 3): array order IS z — bring
+    // forward = +1, send backward = −1, through moveOverlay (clamped,
+    // non-mutating) + history.
+    const zBtn = (label: string, title: string, delta: number): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.textContent = label;
+      btn.title = title;
+      btn.onclick = () => {
+        if (!editor.edl?.overlays) return;
+        editor.edl.overlays = moveOverlay(editor.edl.overlays, i, delta);
+        editor.commit();
+        renderPanel();
+      };
+      return btn;
+    };
+    row.append(label, zBtn('▲', 'bring forward (draw on top)', 1), zBtn('▼', 'send backward', -1), remove);
     panel.appendChild(row);
 
     const grid = document.createElement('div');
@@ -207,6 +226,7 @@ function renderPanel(): void {
     num('y', ov.y ?? 0.9, '0.05', (v) => { ov.y = clamp01(v); });
     num('size', ov.fontSize ?? 24, '1', (v) => { ov.fontSize = Math.max(1, v); });
     num('rot', ov.rotation ?? 0, '1', (v) => { ov.rotation = v; });
+    num('alpha', ov.opacity ?? 1, '0.05', (v) => { ov.opacity = clamp01(v); });
 
     const color = document.createElement('input');
     color.type = 'color';

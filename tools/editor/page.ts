@@ -410,6 +410,7 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
       .filter((p) => 'chain' in p)
       .map((p) => (p as unknown as { chain: { gain: number; pan: number } }).chain);
   },
+  commit() { editor.commit(); },
   exportBytes() { return buildExport((text) => status(text)); },
   select(seg: EditDecisions['segments'][number] | null): void {
     editor.selected = seg;

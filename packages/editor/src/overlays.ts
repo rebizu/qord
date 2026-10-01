@@ -32,6 +32,9 @@ export interface TextOverlay {
   /** Degrees clockwise around the anchor (default 0). */
   rotation?: number;
   fontFamily?: string;
+  /** EDL v5 (editor-qol_20261001): draw opacity, 0–1, default 1.
+   * Multiplied into the shared draw path's globalAlpha. */
+  opacity?: number;
 }
 
 export const OVERLAY_DEFAULTS = {
@@ -86,8 +89,28 @@ export function validateOverlays(value: unknown): string[] {
     if (ov.fontFamily !== undefined && typeof ov.fontFamily !== 'string') {
       problems.push('overlay fontFamily must be a string');
     }
+    if (ov.opacity !== undefined
+      && !(typeof ov.opacity === 'number' && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
+      problems.push('overlay opacity must be a fraction in [0,1]');
+    }
   }
   return problems;
+}
+
+/** Reorders an overlays array WITHOUT mutating it (editor-qol_20261001):
+ * array order is z-order (v3 rule, last drawn on top), so bring-forward is
+ * +1 and send-backward is −1, both clamped to the array bounds. Returns a
+ * new array — the editor's history snapshots stringify the live EDL, and
+ * the panel assigns the result before committing. */
+export function moveOverlay<T>(overlays: T[], index: number, delta: number): T[] {
+  const next = [...overlays];
+  const target = index + delta;
+  if (index < 0 || index >= next.length || target < 0 || target >= next.length || delta === 0) {
+    return next;
+  }
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved!);
+  return next;
 }
 
 /** All overlays whose time range covers `us`, in EDL array order (= z-order,

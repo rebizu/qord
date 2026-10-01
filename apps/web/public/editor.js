@@ -1314,8 +1314,21 @@
       if (ov.fontFamily !== void 0 && typeof ov.fontFamily !== "string") {
         problems.push("overlay fontFamily must be a string");
       }
+      if (ov.opacity !== void 0 && !(typeof ov.opacity === "number" && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
+        problems.push("overlay opacity must be a fraction in [0,1]");
+      }
     }
     return problems;
+  }
+  function moveOverlay(overlays, index, delta) {
+    const next = [...overlays];
+    const target = index + delta;
+    if (index < 0 || index >= next.length || target < 0 || target >= next.length || delta === 0) {
+      return next;
+    }
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    return next;
   }
   function overlaysActiveAt(edl, us) {
     return (edl.overlays ?? []).filter((ov) => us >= ov.startUs && us < ov.endUs);
@@ -6109,11 +6122,12 @@
       if (lay === null) continue;
       const b = overlayBounds(ov, width, height, us, measureText);
       if (b === null) continue;
-      drawOne(ctx, lay, b);
+      drawOne(ctx, lay, b, ov.opacity ?? 1);
     }
   }
-  function drawOne(ctx, lay, b) {
+  function drawOne(ctx, lay, b, opacity) {
     ctx.save();
+    ctx.globalAlpha = opacity;
     ctx.translate(lay.x, lay.y);
     if (lay.rotation !== 0) ctx.rotate(lay.rotation * Math.PI / 180);
     ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
@@ -6212,7 +6226,19 @@
         editor.commit();
         renderPanel();
       };
-      row.append(label, remove);
+      const zBtn = (label2, title2, delta) => {
+        const btn = document.createElement("button");
+        btn.textContent = label2;
+        btn.title = title2;
+        btn.onclick = () => {
+          if (!editor.edl?.overlays) return;
+          editor.edl.overlays = moveOverlay(editor.edl.overlays, i, delta);
+          editor.commit();
+          renderPanel();
+        };
+        return btn;
+      };
+      row.append(label, zBtn("\u25B2", "bring forward (draw on top)", 1), zBtn("\u25BC", "send backward", -1), remove);
       panel.appendChild(row);
       const grid = document.createElement("div");
       grid.className = "overlay-grid";
@@ -6249,6 +6275,9 @@
       });
       num("rot", ov.rotation ?? 0, "1", (v) => {
         ov.rotation = v;
+      });
+      num("alpha", ov.opacity ?? 1, "0.05", (v) => {
+        ov.opacity = clamp012(v);
       });
       const color = document.createElement("input");
       color.type = "color";
@@ -7139,6 +7168,9 @@
     // rendering (no download) for the audio-param pass and gates.
     audioChain() {
       return (editor.director?.active ?? []).filter((p) => "chain" in p).map((p) => p.chain);
+    },
+    commit() {
+      editor.commit();
     },
     exportBytes() {
       return buildExport((text) => status2(text));

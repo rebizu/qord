@@ -179,6 +179,9 @@
       if (ov.fontFamily !== void 0 && typeof ov.fontFamily !== "string") {
         problems.push("overlay fontFamily must be a string");
       }
+      if (ov.opacity !== void 0 && !(typeof ov.opacity === "number" && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
+        problems.push("overlay opacity must be a fraction in [0,1]");
+      }
     }
     return problems;
   }
@@ -573,11 +576,12 @@
       if (lay === null) continue;
       const b = overlayBounds(ov, width, height, us, measureText);
       if (b === null) continue;
-      drawOne(ctx, lay, b);
+      drawOne(ctx, lay, b, ov.opacity ?? 1);
     }
   }
-  function drawOne(ctx, lay, b) {
+  function drawOne(ctx, lay, b, opacity) {
     ctx.save();
+    ctx.globalAlpha = opacity;
     ctx.translate(lay.x, lay.y);
     if (lay.rotation !== 0) ctx.rotate(lay.rotation * Math.PI / 180);
     ctx.font = `${lay.fontPx}px ${lay.fontFamily}`;
