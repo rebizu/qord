@@ -19,7 +19,8 @@ checkpoints, git notes). All paths repo-relative.
       recording: span 366,667 vs old 300,366,667, editor shows 0.4 s,
       frames paint)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `93ca5b6`
-      (node-only phase: 9/9 editor suites + tsc clean + live probe GREEN)
+      (node-only phase: 9/9 editor suites + tsc clean + live probe GREEN;
+      owner confirmation PENDING — unattended run, see git note)
 
 ## Phase 2: Filmstrip hover-scrubbing
 
