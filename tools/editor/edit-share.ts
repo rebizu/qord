@@ -14,8 +14,7 @@
 import { EditPlaybackClock, EditPlaybackDirector, crossfadeAlpha, fadeAlpha, paintRects, validateEdl, type EditDecisions } from '@qord/editor';
 import { parseEditShareLink, resolveEditShare } from '@qord/protocol';
 import { drawOverlays } from './overlays';
-import { drawMeters } from './meters';
-import { wireMeters } from './meters';
+import { drawMeters, wireMeters } from './meters';
 import { readSession, sameSource, SourceMedia, type CatalogSource } from './sources';
 import { SegmentAudioPlayer, SegmentVideoPlayer } from './players';
 

@@ -76,6 +76,7 @@ export class SegmentAudioPlayer implements SegmentPlayer {
   private readonly chainGain: GainNode;
   private readonly panner: StereoPannerNode;
   private source: AudioBufferSourceNode | null = null;
+  private envelope: GainNode | null = null;
   private startedAtCtxTime: number | null = null;
 
   constructor(segment: EditSegment, track: AudioTrack, ctx: AudioContext, destination: AudioNode) {
@@ -137,6 +138,7 @@ export class SegmentAudioPlayer implements SegmentPlayer {
     gain.connect(this.chainGain);
     source.start(t0, offsetSec);
     this.source = source;
+    this.envelope = gain;
     this.startedAtCtxTime = t0;
   }
 
@@ -148,9 +150,19 @@ export class SegmentAudioPlayer implements SegmentPlayer {
       this.source.disconnect();
       this.source = null;
     }
+    // The envelope is per-seek — disconnect it too, or scrubbing leaves one
+    // live GainNode behind per seek (connected nodes are never collected).
+    if (this.envelope) {
+      this.envelope.disconnect();
+      this.envelope = null;
+    }
   }
 
   dispose(): void {
     this.stopSource();
+    // The static chain is per-player: without this, every rebuild leaves
+    // chainGain + panner connected to the destination forever.
+    this.chainGain.disconnect();
+    this.panner.disconnect();
   }
 }

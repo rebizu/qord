@@ -5453,6 +5453,7 @@
   var SegmentAudioPlayer = class {
     constructor(segment, track, ctx, destination) {
       this.source = null;
+      this.envelope = null;
       this.startedAtCtxTime = null;
       this.segment = segment;
       this.track = track;
@@ -5506,6 +5507,7 @@
       gain.connect(this.chainGain);
       source.start(t0, offsetSec);
       this.source = source;
+      this.envelope = gain;
       this.startedAtCtxTime = t0;
     }
     paint() {
@@ -5519,9 +5521,15 @@
         this.source.disconnect();
         this.source = null;
       }
+      if (this.envelope) {
+        this.envelope.disconnect();
+        this.envelope = null;
+      }
     }
     dispose() {
       this.stopSource();
+      this.chainGain.disconnect();
+      this.panner.disconnect();
     }
   };
 
