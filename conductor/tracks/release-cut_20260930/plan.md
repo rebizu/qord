@@ -62,7 +62,7 @@ evidence. Ordered after `clustering_20260930`.
       clustering pass renumbered 27–31)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Final battery + tag v0.8.0
+## Phase 4: Final battery + tag v0.8.0 [checkpoint: b2def06]
 
 - [x] Task: Final clean-state battery: wipe `./data`, compose up fresh,
       battery re-run green; `npm run selftest`, `dotnet test
@@ -71,8 +71,8 @@ evidence. Ordered after `clustering_20260930`.
       view, zero console errors); selftest GREEN, pnpm -r build 0 errors,
       protocol 11x GREEN, dotnet 377/377 default AND parity; sessions/
       cluster/channels gates re-run GREEN at the tag candidate
-- [ ] Task: Cut annotated tag `v0.8.0` on the final green commit; push
-      main + tag
+- [x] Task: Cut annotated tag `v0.8.0` on the final green commit; push
+      main + tag [b2def06]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Battery evidence log
