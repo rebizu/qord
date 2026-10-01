@@ -245,8 +245,11 @@ the instance).
 with per-room FTS5 search; persistent accounts (`name#1234`) claimed via
 invite/bootstrap tokens, plus opt-in Google sign-in; **moderation** —
 account-level moderators and up kick/ban/mute/slowmode and delete messages
-(tombstones in place, search synced), with a moderators' ban panel; per-channel
-post/voice role gates; **link sharing** — invites copy as `https://<host>/join/…`
+(tombstones in place, search synced), with a moderators' ban panel; a full
+**admin audit trail** (`AUDIT`), bulk purge, account disable, and per-channel
+entry policy (lock a channel against anonymous joins, or make it
+**discoverable** on the login screen); **message reactions** (quick palette,
+aggregated chips); per-channel post/voice role gates; **link sharing** — invites copy as `https://<host>/join/…`
 deep links, sessions stay scoped to the issuing origin, and the login switcher
 holds one identity per server (see [Linking two servers](#linking-two-servers));
 N-way voice and 2-rung simulcast video with a survival-mode
@@ -258,6 +261,13 @@ rotate and resize by their handles (multi-line via newlines); synchronized
 **watch-together** playback;
 and admin-minted **bots** (`bot_` tokens, voice-only, file playback with
 native WAV + optional MP3 — see [`tools/bots/`](./tools/bots/)).
+
+**Going multi-node**: one community can span several SFU processes sharing a
+Postgres/MySQL database — every channel lives on one node, clients relocate
+automatically, and a dead node's rooms re-home within ~20s. Requires
+`QORD_DB_PROVIDER=postgres|mysql` + `QORD_NODE_ID` per node (SQLite stays
+single-node). See [`deploy/docker-compose.cluster.yml`](./docker-compose.cluster.yml)
+and [OPERATIONS.md §Clustering](./docs/OPERATIONS.md#clustering).
 
 **Mixed recordings** (one file, both media): turning the camera on publishes
 ONE sid carrying camera frames *and* the mic — recording a person yields a

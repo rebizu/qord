@@ -888,3 +888,37 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Timers (5s heartbeat/sweep, 1s registry poll) live in Program.cs ONLY
   (retention-sweep precedent); loopback tests drive `HeartbeatTick()` /
   `PollOnce()` directly with an injected clock.
+
+## Release-cut v0.8.0 notes (added after release-cut_20260930)
+
+- The battery caught FOUR deployment-facing regressions, none covered by
+  the standing suites: (1) compose defaults set EMPTY env values —
+  `${VAR:-}` means the variable IS set to "", so `QORD_IMPORT_DB`'s
+  `is not null` check crashed every stock `docker compose up`; treat
+  empty as unset for all optional env reads (QORD_PUBLIC_URL precedent).
+  (2) channel-lifecycle's JOIN registry gate had no `vc:*` exemption —
+  the client's voiceSession joins `vc:<chatRoom>` on demand, so VOICE
+  WAS DEAD on any deployment younger than its first voice room; the
+  registry gate now skips `vc:`-prefixed rooms (INVITE_MINT still
+  refuses them — TOKEN is the voice path). (3) mixed-browser/editor
+  gates minted voice invites via INVITE_MINT — switched to TOKEN (the
+  product's own path). (4) RecordingManager stored CWD-relative paths —
+  Results.File 500'd every fetch when the serving context's CWD
+  differed; absolutize at the source (clip-share precedent, twice now).
+- NEW release gate: the battery must BOOT THE SERVED CLIENT in a real
+  browser (headless Chrome → login → claimed session → chat view, zero
+  console errors) — the v0.7.x images shipped a client that died at
+  boot (missing ChannelBrowser import + missing onSwitchRoom destructure
+  in apps/web; Vite does not typecheck, third occurrence of the family).
+- Gate-herding for the v0.8.0 battery: editor-handles/mixed-browser/
+  sessions/search/perms/m4_crash are EXTERNAL-SFU probes — they take
+  `QORD_WS` + a boot/invite token and HOLD (vod/m4_crash expect the
+  operator to SIGKILL the server mid-hold); sessions needs
+  `Recording__MaxConcurrent>=3`; the bootstrap token is one-shot so each
+  boot-consuming gate gets its own fresh data cycle. Chrome leaks from
+  failed gate runs poison later runs (80 leaked processes → WebCodecs
+  undefined + blank pages under memory pressure): `pkill chrome` (no -f)
+  between batteries, and never pattern-kill with a string your own
+  command line contains.
+- Parity containers: run them WITHOUT `--rm` (both vanished twice mid
+  battery — externally removed; --restart unless-stopped survives).

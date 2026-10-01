@@ -3,6 +3,44 @@
 All notable changes to qord. Versions follow the milestone tiers in
 `conductor/product.md`; dates are ship dates (project started 2026-09-21).
 
+## [0.8.0] — 2026-09-30
+
+Container re-verification release after the biggest batch since v0.7.0
+(91 commits): reactions, pluggable storage, explicit channels, moderation
+completion, and multi-node clustering — plus release-battery fixes for
+deployment-blocking regressions the standing gates had never exercised.
+
+- **Message reactions** (`reactions_20260929`): quick palette on chat
+  messages, `REACT`/`UNREACT` with aggregated room broadcasts, count
+  chips with reactor names, MSGDEL cascade.
+- **Pluggable storage** (`storage-providers_20260929`): Postgres and
+  MySQL behind `QORD_DB_PROVIDER` (SQLite unchanged and default),
+  provider-neutral store seam, versioned migrations, one-way
+  `QORD_IMPORT_DB` first-boot import from SQLite.
+- **Channel lifecycle** (`channel-lifecycle_20260929`): explicit channel
+  registry — admin create/rename (full data cascade)/archive/categories,
+  sidebar, LEAVE-based in-place switching; voice rooms (`vc:*`) remain
+  client-derived and join without a registry row.
+- **Moderation completion** (`moderation-completion_20260930`): audit
+  trail of every admin action (`AUDIT`), bulk `PURGE`,
+  `ACCOUNT_DISABLE`/`ENABLE` with live revocation, per-channel entry
+  policy (`allow_anonymous`, `discoverable` — browse before sign-in).
+- **Clustering** (`clustering_20260930`): several SFU processes share one
+  Postgres/MySQL database; every room lives on one node, clients
+  relocate via the `HOME` line automatically; auto re-home on node
+  death; registry sync ~1s. Requires `QORD_NODE_ID` + a server provider
+  (SQLite stays single-node); see `deploy/docker-compose.cluster.yml`
+  and OPERATIONS.md §Clustering.
+- **Release-battery fixes**: empty `QORD_IMPORT_DB` crash-looped stock
+  compose boots; voice was dead on fresh deployments (the `vc:*` JOIN
+  regression above); relative `QORD_RECORDINGS` made recording fetches
+  500 (paths are absolutized now, clip-share precedent); the web client
+  served by v0.7.x images was dead at boot (missing component wiring —
+  the release gate now boots the served client in a real browser);
+  `QORD_CLIPS` joined the compose env so clip blobs survive container
+  recreation; SQLitePCLRaw pinned to 2.1.12 (CVE-2025-6965 memory
+  corruption crashed the process under concurrent write load).
+
 ## [0.7.0] — 2026-09-29
 
 Container re-verification release: the gate battery re-run green against
