@@ -970,3 +970,41 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   relay first (`sid is not published`). Live-pass fixture tool:
   `tools/gate/edit_share_setup.ts` (video + QOA audio recordings, two
   edits, owner/member/outsider sessions in one JSON line).
+
+## Editor QoL notes (added after editor-qol_20261001)
+
+- Honest durations: chunk timestamps are the PUBLISHER's clock (bot
+  stream-uptime, performance.now) — `getFileStats().duration` is
+  max(timestamp) and reports uptime+span. `probeSpanUs`/`probeT0Us`
+  (@qord/editor) normalize: span = max−min over MEDIA chunks; the END
+  chunk (type 0xFF, stamped 0) is a TERMINATOR — always last, excluded
+  from span/t0 AND from `chunkIndexAt`'s binary search (its 0 stamp
+  would zero an uptime t0 and break monotonicity). SourceMedia carries
+  `t0Us` — content-time seeks/decodes rebase through
+  `frameIndexAt(stats, us, media.t0Us)`. Watch for header/config chunks
+  sharing the first frame's stamp: newest-tie-break lands on the frame.
+- Hover-scrubbing: `segment-scrub.ts` (tooltip) rides
+  `thumbnails.decodeFrameCanvas` (arbitrary-timestamp decode, per-source
+  serialization + LRU shared with the filmstrip) gated by
+  `createScrubGate` (@qord/editor, timer-free — the pointermove stream
+  drives it; intervalMs paces the IDLE side only, a settle starts the
+  parked latest unconditionally).
+- EDL v5 (additive, no version constant — house style): overlay
+  `opacity` (0–1), `maxWidth` (0.05–1, greedy word-wrap via the
+  injected measurer, `\n` = hard break, oversized words get their own
+  line), `font` palette (sans/serif/mono → OVERLAY_FONT_STACKS; direct
+  `fontFamily` wins when both set); `moveOverlay` reorders
+  non-mutatingly (array order IS z). drawOne applies globalAlpha inside
+  save/restore — preview/export/share stay one path.
+- Overlay drag snapping: `snapOverlayPosition` (@qord/editor, px math)
+  + `tools/editor/overlay-snap.ts` (peers = overlays active at the
+  playhead; guides render from drawOverlayHandles while the drag is
+  held, cleared on release). Inspectors: z ▲▼, alpha, font select,
+  wrap toggle + width.
+- CDP-pass lessons: hidden IAB tabs INTENSIVE-throttle setInterval (the
+  33ms loop drops to ~1/min — use the visibility capability or ≥1.4s
+  settles before pixel sampling); the video noise's own green/red
+  pixels are a ~600-count floor — deterministic overlay checks need a
+  black canvas (playhead past the timeline) and identical glyphs;
+  driver mutations MUST `h.commit()` (undo restores the last snapshot;
+  uncommitted changes vanish — the hook now exposes commit()).

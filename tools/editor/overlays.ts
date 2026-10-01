@@ -244,6 +244,52 @@ function renderPanel(): void {
     align.value = ov.align ?? 'center';
     align.onchange = () => { ov.align = align.value as 'left' | 'center' | 'right'; editor.commit(); };
     grid.appendChild(align);
+
+    // EDL v5 (editor-qol_20261001 phase 5): font palette + auto-wrap.
+    const font = document.createElement('select');
+    for (const key of ['sans', 'serif', 'mono'] as const) {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = key;
+      font.appendChild(opt);
+    }
+    font.value = ov.font ?? 'sans';
+    font.title = 'font family';
+    font.onchange = () => {
+      ov.font = font.value as 'sans' | 'serif' | 'mono';
+      editor.rebuild(true);
+      editor.commit();
+    };
+    grid.appendChild(font);
+
+    const wrap = document.createElement('input');
+    wrap.type = 'checkbox';
+    wrap.checked = ov.maxWidth !== undefined;
+    wrap.title = 'wrap text at the width below (viewport fraction)';
+    wrap.onchange = () => {
+      ov.maxWidth = wrap.checked ? Math.max(0.05, Math.min(1, Number(widthInput?.value ?? 0.5) || 0.5)) : undefined;
+      editor.rebuild(true);
+      editor.commit();
+      renderPanel();
+    };
+    grid.appendChild(wrap);
+
+    let widthInput: HTMLInputElement | null = null;
+    widthInput = document.createElement('input');
+    widthInput.type = 'number';
+    widthInput.step = '0.05';
+    widthInput.value = String(ov.maxWidth ?? 0.5);
+    widthInput.title = 'wrap width (viewport fraction 0.05–1)';
+    widthInput.style.width = '56px';
+    widthInput.onchange = () => {
+      const v = Number(widthInput!.value);
+      if (Number.isFinite(v) && wrap.checked) {
+        ov.maxWidth = Math.max(0.05, Math.min(1, v));
+        editor.rebuild(true);
+        editor.commit();
+      }
+    };
+    grid.appendChild(widthInput);
     panel.appendChild(grid);
   });
 }

@@ -35,7 +35,23 @@ export interface TextOverlay {
   /** EDL v5 (editor-qol_20261001): draw opacity, 0–1, default 1.
    * Multiplied into the shared draw path's globalAlpha. */
   opacity?: number;
+  /** EDL v5: wrap width as a viewport-width fraction (0.05–1) — text
+   * greedy-wraps to it (explicit \n stays a hard break). Absent = no wrap. */
+  maxWidth?: number;
+  /** EDL v5: font palette key (sans | serif | mono). Direct fontFamily
+   * (above) wins when both are set. */
+  font?: OverlayFontKey;
 }
+
+export type OverlayFontKey = 'sans' | 'serif' | 'mono';
+
+/** The fixed palette → canvas font stacks (deterministic across preview,
+ * export and the share page). */
+export const OVERLAY_FONT_STACKS: Record<OverlayFontKey, string> = {
+  sans: 'sans-serif',
+  serif: 'Georgia, serif',
+  mono: 'monospace',
+};
 
 export const OVERLAY_DEFAULTS = {
   x: 0.5,
@@ -93,8 +109,43 @@ export function validateOverlays(value: unknown): string[] {
       && !(typeof ov.opacity === 'number' && Number.isFinite(ov.opacity) && ov.opacity >= 0 && ov.opacity <= 1)) {
       problems.push('overlay opacity must be a fraction in [0,1]');
     }
+    if (ov.maxWidth !== undefined
+      && !(typeof ov.maxWidth === 'number' && Number.isFinite(ov.maxWidth) && ov.maxWidth >= 0.05 && ov.maxWidth <= 1)) {
+      problems.push('overlay maxWidth must be a fraction in [0.05,1]');
+    }
+    if (ov.font !== undefined && !(ov.font in OVERLAY_FONT_STACKS)) {
+      problems.push(`overlay font must be one of ${Object.keys(OVERLAY_FONT_STACKS).join('/')}`);
+    }
   }
   return problems;
+}
+
+/** Greedy word-wrap at `maxWidthPx` (editor-qol_20261001): whole words
+ * pack by the injected measurer; a word wider than the line gets its own
+ * line; explicit `\n` stays a hard break. */
+export function wrapOverlayText(
+  text: string,
+  maxWidthPx: number,
+  fontPx: number,
+  fontFamily: string,
+  measure: TextMeasurer,
+): string[] {
+  const out: string[] = [];
+  for (const segment of text.split('\n')) {
+    const words = segment.split(' ');
+    let line = '';
+    for (const word of words) {
+      const candidate = line === '' ? word : `${line} ${word}`;
+      if (measure(candidate, fontPx, fontFamily) <= maxWidthPx || line === '') {
+        line = candidate;
+      } else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
 }
 
 /** Reorders an overlays array WITHOUT mutating it (editor-qol_20261001):
@@ -165,7 +216,11 @@ export function overlayLayout(
     color: overlay.color ?? OVERLAY_DEFAULTS.color,
     align: overlay.align ?? OVERLAY_DEFAULTS.align,
     rotation: overlay.rotation ?? OVERLAY_DEFAULTS.rotation,
-    fontFamily: overlay.fontFamily ?? OVERLAY_DEFAULTS.fontFamily,
+    // EDL v5: the palette key resolves to a fixed stack; a direct
+    // fontFamily (legacy/direct) wins when both are present.
+    fontFamily: overlay.fontFamily
+      ?? (overlay.font !== undefined ? OVERLAY_FONT_STACKS[overlay.font] : undefined)
+      ?? OVERLAY_DEFAULTS.fontFamily,
   };
 }
 
@@ -198,7 +253,11 @@ export function overlayBounds(
 ): OverlayBounds | null {
   const lay = overlayLayout(overlay, width, height, us);
   if (lay === null) return null;
-  const lines = overlayLines(lay.text);
+  // EDL v5: maxWidth (viewport-width fraction) greedy-wraps the text —
+  // explicit \n stays a hard break; absent maxWidth keeps plain \n split.
+  const lines = overlay.maxWidth !== undefined
+    ? wrapOverlayText(lay.text, overlay.maxWidth * width, lay.fontPx, lay.fontFamily, measure)
+    : overlayLines(lay.text);
   const lineHeightPx = lay.fontPx * OVERLAY_LINE_HEIGHT;
   const blockHeight = lines.length * lineHeightPx;
   // Line i's vertical center sits at (i + 0.5) × lineHeight from the block
