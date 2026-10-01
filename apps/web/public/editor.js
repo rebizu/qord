@@ -1053,34 +1053,39 @@
     }
     edl;
     factory;
-    active = /* @__PURE__ */ new Map();
+    live = /* @__PURE__ */ new Map();
     /** Players to paint/schedule at `us`, after activating/deactivating. */
     tick(us) {
       const wanted = segmentsActiveAt(this.edl, us);
       const wantedKeys = new Set(wanted.map((seg) => keyOf(seg)));
-      for (const [key, player] of this.active) {
+      for (const [key, player] of this.live) {
         if (!wantedKeys.has(key)) {
           player.dispose();
-          this.active.delete(key);
+          this.live.delete(key);
         }
       }
       for (const seg of wanted) {
         const key = keyOf(seg);
-        if (this.active.has(key)) continue;
+        if (this.live.has(key)) continue;
         const player = this.factory(seg);
         if (player === null) continue;
         player.seek(us - seg.startUs + seg.fromUs);
-        this.active.set(key, player);
+        this.live.set(key, player);
       }
-      return [...this.active.values()];
+      return [...this.live.values()];
     }
     /** Disposes everything (pause/teardown). */
     dispose() {
-      for (const player of this.active.values()) player.dispose();
-      this.active.clear();
+      for (const player of this.live.values()) player.dispose();
+      this.live.clear();
     }
     get activeCount() {
-      return this.active.size;
+      return this.live.size;
+    }
+    /** The live players in tick order (editor-share-mix_20261001 phase 4):
+     * the browser audio-chain assertions and debug hooks read them. */
+    get active() {
+      return [...this.live.values()];
     }
   };
   function keyOf(seg) {
@@ -1431,6 +1436,9 @@
   }
 
   // packages/editor/src/index.ts
+  function segmentAudioParams(seg, us) {
+    return { gain: (seg.gain ?? 1) * fadeAlpha(seg, us), pan: seg.pan ?? 0 };
+  }
   function crossfadeAlpha(seg, us) {
     if (!seg.transition || seg.transition.us <= 0) return 1;
     return clamp01((us - seg.startUs) / seg.transition.us);
@@ -1509,6 +1517,15 @@
           problems.push(`${field} must be within the segment span`);
         } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
           problems.push("fadeIn + fadeOut exceed the segment span");
+        }
+      }
+      for (const [field, value2, lo, hi] of [
+        ["gain", seg.gain, 0, 2],
+        ["pan", seg.pan, -1, 1]
+      ]) {
+        if (value2 === void 0) continue;
+        if (typeof value2 !== "number" || !Number.isFinite(value2) || value2 < lo || value2 > hi) {
+          problems.push(`${field} must be a finite number in [${lo}, ${hi}]`);
         }
       }
       const duration = sourceDurationsUs[sourceKey(seg.source)];
@@ -5440,7 +5457,16 @@
       this.segment = segment;
       this.track = track;
       this.ctx = ctx;
-      this.destination = destination;
+      this.chainGain = ctx.createGain();
+      this.chainGain.gain.value = segment.gain ?? 1;
+      this.panner = ctx.createStereoPanner();
+      this.panner.pan.value = segment.pan ?? 0;
+      this.chainGain.connect(this.panner);
+      this.panner.connect(destination);
+    }
+    /** The live chain params (debug hooks / audio-chain assertions). */
+    get chain() {
+      return { gain: this.chainGain.gain.value, pan: this.panner.pan.value };
     }
     /** The trimmed PCM slice for this segment (samples are contiguous from 0). */
     slice() {
@@ -5477,7 +5503,7 @@
         g.linearRampToValueAtTime(0, at(endSec * 1e6));
       }
       source.connect(gain);
-      gain.connect(this.destination);
+      gain.connect(this.chainGain);
       source.start(t0, offsetSec);
       this.source = source;
       this.startedAtCtxTime = t0;
@@ -6281,7 +6307,7 @@
         const env = rmsWindow(track.samples, center - win / 2, center + win / 2);
         const rel = us - seg.startUs;
         const span = seg.toUs - seg.fromUs;
-        let gain = 1;
+        let gain = seg.gain ?? 1;
         if (seg.fadeInUs) gain *= Math.min(1, Math.max(0, rel / seg.fadeInUs));
         if (seg.fadeOutUs) gain *= Math.min(1, Math.max(0, (span - rel) / seg.fadeOutUs));
         rms = Math.max(rms, env * gain);
@@ -6346,127 +6372,131 @@
   function editIdVal() {
     return Number(window.location.pathname.split("/")[2]);
   }
-  async function runExport() {
-    if (!editor.edl || !editor.catalog) return;
+  async function buildExport(onStatus) {
+    if (!editor.edl || !editor.catalog) throw new Error("nothing to export");
     const edl = editor.edl;
     const catalog = editor.catalog;
-    const btn = document.getElementById("btn-export");
-    if (btn) btn.disabled = true;
     const fps = 30;
     const width = 640;
     const height = 360;
+    const plan = renderPlan(edl, fps);
+    const mediaOf = (source) => {
+      const entry = catalog.find((c) => sameSource(c.source, source));
+      return entry ? entry.media : null;
+    };
+    const decodeCache = /* @__PURE__ */ new Map();
+    const layer = async (source, sourceUs) => {
+      const media = mediaOf(source);
+      if (!media) return false;
+      let cache2 = decodeCache.get(sourceKeyOf(source));
+      if (!cache2) {
+        const header2 = media.decoder.getHeader();
+        const off = new OffscreenCanvas(header2?.width ?? 160, header2?.height ?? 120);
+        cache2 = {
+          off,
+          octx: off.getContext("2d"),
+          decodedIndex: -1
+        };
+        decodeCache.set(sourceKeyOf(source), cache2);
+      }
+      const stats = media.decoder.getFileStats();
+      if (!stats) return false;
+      let lo = 0;
+      let hi = stats.chunks.length - 1;
+      let best = 0;
+      while (lo <= hi) {
+        const mid = lo + hi >> 1;
+        if (stats.chunks[mid].timestamp <= sourceUs) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      if (cache2.decodedIndex === best) return true;
+      const frame = await media.decoder.decodeFrame(best);
+      if (!frame) return false;
+      cache2.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), cache2.off.width, cache2.off.height), 0, 0);
+      cache2.decodedIndex = best;
+      return true;
+    };
+    const rects = paintRects(edl, width, height);
+    const comp = new OffscreenCanvas(width, height);
+    const cctx = comp.getContext("2d");
+    const enc = new QovEncoder(width, height, fps, 1, 4, 16, true, 60, void 0, 1, 48e3, false, false);
+    enc.writeHeader();
+    const header = enc.headerBytes();
+    const chunks = [];
+    enc.onChunk = (chunk) => chunks.push(chunk.slice());
+    for (let i = 0; i < plan.length; i++) {
+      const frame = plan[i];
+      cctx.fillStyle = "#000";
+      cctx.fillRect(0, 0, width, height);
+      for (const layerDef of frame.layers) {
+        if (await layer(layerDef.segment.source, layerDef.sourceUs)) {
+          const cache2 = decodeCache.get(sourceKeyOf(layerDef.segment.source));
+          const rect = rects[layerDef.segment.lane.index];
+          cctx.globalAlpha = layerDef.alpha;
+          cctx.drawImage(cache2.off, rect.x, rect.y, rect.width, rect.height);
+          cctx.globalAlpha = 1;
+        }
+      }
+      drawOverlays(cctx, width, height, frame.us);
+      const pixels = cctx.getImageData(0, 0, width, height).data;
+      const px = new Uint8ClampedArray(pixels);
+      if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);
+      else enc.encodePFrame(px, frame.us);
+      if (i % 15 === 0) {
+        onStatus?.(`rendering ${i}/${plan.length} frames\u2026`);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+    const rate = 48e3;
+    const durationUs = edl.segments.reduce(
+      (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
+      0
+    );
+    const totalSamples = Math.ceil(durationUs / 1e6 * rate);
+    if (totalSamples > 0) {
+      const mix = new Float32Array(totalSamples);
+      for (const seg of edl.segments) {
+        if (seg.lane.kind !== "audio") continue;
+        const media = mediaOf(seg.source);
+        if (!media?.audio) continue;
+        const src = media.audio;
+        for (let out = Math.round(seg.startUs / 1e6 * rate); out < Math.round((seg.startUs + (seg.toUs - seg.fromUs)) / 1e6 * rate); out++) {
+          const us = seg.startUs + (out - Math.round(seg.startUs / 1e6 * rate)) / rate * 1e6;
+          const srcRel = (us - seg.startUs + seg.fromUs) / 1e6 * src.rate;
+          const idx = Math.floor(srcRel);
+          if (idx < 0 || idx + 1 >= src.samples.length) continue;
+          const frac = srcRel - idx;
+          const sample = src.samples[idx] * (1 - frac) + src.samples[idx + 1] * frac;
+          if (out >= 0 && out < mix.length) {
+            mix[out] += sample * segmentAudioParams(seg, us).gain * crossfadeAlpha(seg, us);
+          }
+        }
+      }
+      const windowSamples = 8192;
+      for (let off = 0; off < mix.length; off += windowSamples) {
+        enc.encodeAudio(mix.subarray(off, Math.min(off + windowSamples, mix.length)), Math.round(off / rate * 1e6));
+      }
+    }
+    const total = header.length + chunks.reduce((n, c) => n + c.length, 0) + QOV_END_MARKER.length;
+    const file = new Uint8Array(total);
+    file.set(header, 0);
+    let at = header.length;
+    for (const chunk of chunks) {
+      file.set(chunk, at);
+      at += chunk.length;
+    }
+    file.set(QOV_END_MARKER, at);
+    return file;
+  }
+  async function runExport() {
+    const btn = document.getElementById("btn-export");
+    if (btn) btn.disabled = true;
     try {
-      const plan = renderPlan(edl, fps);
-      const mediaOf = (source) => {
-        const entry = catalog.find((c) => sameSource(c.source, source));
-        return entry ? entry.media : null;
-      };
-      const decodeCache = /* @__PURE__ */ new Map();
-      const layer = async (source, sourceUs) => {
-        const media = mediaOf(source);
-        if (!media) return false;
-        let cache2 = decodeCache.get(sourceKeyOf(source));
-        if (!cache2) {
-          const header2 = media.decoder.getHeader();
-          const off = new OffscreenCanvas(header2?.width ?? 160, header2?.height ?? 120);
-          cache2 = {
-            off,
-            octx: off.getContext("2d"),
-            decodedIndex: -1
-          };
-          decodeCache.set(sourceKeyOf(source), cache2);
-        }
-        const stats = media.decoder.getFileStats();
-        if (!stats) return false;
-        let lo = 0;
-        let hi = stats.chunks.length - 1;
-        let best = 0;
-        while (lo <= hi) {
-          const mid = lo + hi >> 1;
-          if (stats.chunks[mid].timestamp <= sourceUs) {
-            best = mid;
-            lo = mid + 1;
-          } else {
-            hi = mid - 1;
-          }
-        }
-        if (cache2.decodedIndex === best) return true;
-        const frame = await media.decoder.decodeFrame(best);
-        if (!frame) return false;
-        cache2.octx.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), cache2.off.width, cache2.off.height), 0, 0);
-        cache2.decodedIndex = best;
-        return true;
-      };
-      const rects = paintRects(edl, width, height);
-      const comp = new OffscreenCanvas(width, height);
-      const cctx = comp.getContext("2d");
-      const enc = new QovEncoder(width, height, fps, 1, 4, 16, true, 60, void 0, 1, 48e3, false, false);
-      enc.writeHeader();
-      const header = enc.headerBytes();
-      const chunks = [];
-      enc.onChunk = (chunk) => chunks.push(chunk.slice());
-      for (let i = 0; i < plan.length; i++) {
-        const frame = plan[i];
-        cctx.fillStyle = "#000";
-        cctx.fillRect(0, 0, width, height);
-        for (const layerDef of frame.layers) {
-          if (await layer(layerDef.segment.source, layerDef.sourceUs)) {
-            const cache2 = decodeCache.get(sourceKeyOf(layerDef.segment.source));
-            const rect = rects[layerDef.segment.lane.index];
-            cctx.globalAlpha = layerDef.alpha;
-            cctx.drawImage(cache2.off, rect.x, rect.y, rect.width, rect.height);
-            cctx.globalAlpha = 1;
-          }
-        }
-        drawOverlays(cctx, width, height, frame.us);
-        const pixels = cctx.getImageData(0, 0, width, height).data;
-        const px = new Uint8ClampedArray(pixels);
-        if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);
-        else enc.encodePFrame(px, frame.us);
-        if (i % 15 === 0) {
-          status(`rendering ${i}/${plan.length} frames\u2026`);
-          await new Promise((r) => setTimeout(r, 0));
-        }
-      }
-      const rate = 48e3;
-      const durationUs = edl.segments.reduce(
-        (max, seg) => Math.max(max, seg.startUs + (seg.toUs - seg.fromUs)),
-        0
-      );
-      const totalSamples = Math.ceil(durationUs / 1e6 * rate);
-      if (totalSamples > 0) {
-        const mix = new Float32Array(totalSamples);
-        for (const seg of edl.segments) {
-          if (seg.lane.kind !== "audio") continue;
-          const media = mediaOf(seg.source);
-          if (!media?.audio) continue;
-          const src = media.audio;
-          for (let out = Math.round(seg.startUs / 1e6 * rate); out < Math.round((seg.startUs + (seg.toUs - seg.fromUs)) / 1e6 * rate); out++) {
-            const us = seg.startUs + (out - Math.round(seg.startUs / 1e6 * rate)) / rate * 1e6;
-            const srcRel = (us - seg.startUs + seg.fromUs) / 1e6 * src.rate;
-            const idx = Math.floor(srcRel);
-            if (idx < 0 || idx + 1 >= src.samples.length) continue;
-            const frac = srcRel - idx;
-            const sample = src.samples[idx] * (1 - frac) + src.samples[idx + 1] * frac;
-            if (out >= 0 && out < mix.length) {
-              mix[out] += sample * fadeAlpha(seg, us) * crossfadeAlpha(seg, us);
-            }
-          }
-        }
-        const windowSamples = 8192;
-        for (let off = 0; off < mix.length; off += windowSamples) {
-          enc.encodeAudio(mix.subarray(off, Math.min(off + windowSamples, mix.length)), Math.round(off / rate * 1e6));
-        }
-      }
-      const total = header.length + chunks.reduce((n, c) => n + c.length, 0) + QOV_END_MARKER.length;
-      const file = new Uint8Array(total);
-      file.set(header, 0);
-      let at = header.length;
-      for (const chunk of chunks) {
-        file.set(chunk, at);
-        at += chunk.length;
-      }
-      file.set(QOV_END_MARKER, at);
+      const file = await buildExport((text) => status(text));
       const blob = new Blob([file], { type: "application/octet-stream" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -6474,7 +6504,7 @@
       link.download = `edit-${editIdVal()}.qov`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 2e3);
-      status(`exported ${(total / 1024).toFixed(0)} kB (${plan.length} frames)`);
+      status(`exported ${(file.length / 1024).toFixed(0)} kB`);
     } catch (e) {
       status(`export failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -6794,6 +6824,8 @@
     const insIn = document.getElementById("ins-fadein");
     const insOut = document.getElementById("ins-fadeout");
     const insX = document.getElementById("ins-xfade");
+    const insGain = document.getElementById("ins-gain");
+    const insPan = document.getElementById("ins-pan");
     const populate = () => {
       const sel = editor.selected;
       const set = (el, us) => {
@@ -6802,6 +6834,8 @@
       set(insIn, sel?.fadeInUs);
       set(insOut, sel?.fadeOutUs);
       set(insX, sel?.transition?.us);
+      if (insGain) insGain.value = sel?.gain === void 0 ? "" : String(sel.gain);
+      if (insPan) insPan.value = sel?.pan === void 0 ? "" : String(sel.pan);
     };
     const bind = (el, apply) => {
       if (!el) return;
@@ -6829,6 +6863,30 @@
     bind(insX, (us) => {
       if (!editor.selected) return;
       editor.selected.transition = us > 0 ? { kind: "crossfade", us } : void 0;
+    });
+    const bindScalar = (el, lo, hi, apply) => {
+      if (!el) return;
+      el.addEventListener("change", () => {
+        if (!editor.selected) {
+          el.value = "";
+          return;
+        }
+        const raw = el.value.trim();
+        if (raw === "") {
+          apply(void 0);
+        } else {
+          const v = Number(raw);
+          apply(Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : void 0);
+        }
+        editor.rebuild(true);
+        commitHistory();
+      });
+    };
+    bindScalar(insGain, 0, 2, (v) => {
+      if (editor.selected) editor.selected.gain = v;
+    });
+    bindScalar(insPan, -1, 1, (v) => {
+      if (editor.selected) editor.selected.pan = v;
     });
     const inspectorTick = setInterval(populate, 250);
     $6("btn-undo").onclick = () => undo();
@@ -6878,6 +6936,14 @@
     },
     rebuild(redrawOnly) {
       editor.rebuild(redrawOnly);
+    },
+    // editor-share-mix_20261001 phase 4: live audio chains + in-place export
+    // rendering (no download) for the audio-param pass and gates.
+    audioChain() {
+      return (editor.director?.active ?? []).filter((p) => "chain" in p).map((p) => p.chain);
+    },
+    exportBytes() {
+      return buildExport((text) => status2(text));
     },
     select(seg) {
       editor.selected = seg;

@@ -28,7 +28,7 @@ import { readSession, SourceMedia, durationsOf, sameSource, waitUntil } from './
 import { SegmentVideoPlayer, SegmentAudioPlayer } from './players';
 import { renderTimeline, setZoom, splitSelected, deleteSelected, syncToolButtons } from './timeline';
 import { startFrameLoop } from './preview';
-import { runExport } from './export';
+import { buildExport, runExport } from './export';
 import { wireOverlayUI } from './overlays';
 import { wireOverlayHandles, selectedOverlayHandles } from './overlay-handles';
 import { wireMeters } from './meters';
@@ -308,10 +308,13 @@ function wireTransport(): void {
     }
   });
 
-  // Inspector: bind the selected segment's fade/crossfade fields (ms).
+  // Inspector: bind the selected segment's fade/crossfade fields (ms) and
+  // the EDL v4 gain/pan fields.
   const insIn = document.getElementById('ins-fadein') as HTMLInputElement | null;
   const insOut = document.getElementById('ins-fadeout') as HTMLInputElement | null;
   const insX = document.getElementById('ins-xfade') as HTMLInputElement | null;
+  const insGain = document.getElementById('ins-gain') as HTMLInputElement | null;
+  const insPan = document.getElementById('ins-pan') as HTMLInputElement | null;
   const populate = (): void => {
     const sel = editor.selected;
     const set = (el: HTMLInputElement | null, us: number | undefined) => {
@@ -320,6 +323,8 @@ function wireTransport(): void {
     set(insIn, sel?.fadeInUs);
     set(insOut, sel?.fadeOutUs);
     set(insX, sel?.transition?.us);
+    if (insGain) insGain.value = sel?.gain === undefined ? '' : String(sel.gain);
+    if (insPan) insPan.value = sel?.pan === undefined ? '' : String(sel.pan);
   };
   const bind = (el: HTMLInputElement | null, apply: (us: number) => void): void => {
     if (!el) return;
@@ -337,6 +342,29 @@ function wireTransport(): void {
     if (!editor.selected) return;
     editor.selected.transition = us > 0 ? { kind: 'crossfade', us } : undefined;
   });
+  // EDL v4 gain/pan: empty clears back to the defaults (unity/center);
+  // out-of-range clamps to the validateEdl bounds.
+  const bindScalar = (
+    el: HTMLInputElement | null,
+    lo: number,
+    hi: number,
+    apply: (v: number | undefined) => void,
+  ): void => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      if (!editor.selected) { el.value = ''; return; }
+      const raw = el.value.trim();
+      if (raw === '') { apply(undefined); }
+      else {
+        const v = Number(raw);
+        apply(Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
+      }
+      editor.rebuild(true);
+      commitHistory();
+    });
+  };
+  bindScalar(insGain, 0, 2, (v) => { if (editor.selected) editor.selected.gain = v; });
+  bindScalar(insPan, -1, 1, (v) => { if (editor.selected) editor.selected.pan = v; });
   const inspectorTick = setInterval(populate, 250);
 
   $('btn-undo').onclick = () => undo();
@@ -375,6 +403,14 @@ function wireSave(edl: EditDecisions, token: string, editId: number): void {
   get shareLink() { return lastLink(); },
   overlayHandles() { return selectedOverlayHandles(); },
   rebuild(redrawOnly?: boolean) { editor.rebuild(redrawOnly); },
+  // editor-share-mix_20261001 phase 4: live audio chains + in-place export
+  // rendering (no download) for the audio-param pass and gates.
+  audioChain() {
+    return (editor.director?.active ?? [])
+      .filter((p) => 'chain' in p)
+      .map((p) => (p as unknown as { chain: { gain: number; pan: number } }).chain);
+  },
+  exportBytes() { return buildExport((text) => status(text)); },
   select(seg: EditDecisions['segments'][number] | null): void {
     editor.selected = seg;
     syncToolButtons(editor.clock);

@@ -110,6 +110,40 @@ async function main(): Promise<void> {
   await waitUntil(() => recId > 0);
   console.error(`setup: rec ${recId} stopped`);
 
+  // Audio recording (editor-share-mix_20261001 phase 4): a QOA synth tone
+  // on an audio sid — the bot play() shape (audio mediaType 1 envelopes).
+  let recAudio = -1;
+  const sawAudioPublish = new Promise<void>((resolve) => {
+    ownerConn.events.add((ev: { kind: string; sid?: number }) => {
+      if (ev.kind === 'published' && ev.sid === 4) resolve();
+    });
+  });
+  ownerConn.events.add((ev: { kind: string; state?: string; rec?: number }) => {
+    if (ev.kind === 'recording' && ev.state === 'stopped' && ev.rec && recAudio === -1) recAudio = ev.rec;
+  });
+  console.error('setup: recording audio sid');
+  pubConn.send(Verbs.publish(4, 'audio'));
+  const aqov = new QovEncoder(160, 120, 30, 1, 0, 0x10, false, undefined, undefined, 1, 16000, false, false);
+  aqov.writeHeader();
+  pubConn.send(Verbs.config(4, Buffer.from(aqov.headerBytes() as Uint8Array<ArrayBuffer>).toString('base64')));
+  const asender = new QovStreamSender((packet) => pubConn.sendMedia(writeMediaEnvelope(4, 1, packet)));
+  aqov.onChunk = (chunk) => asender.sendChunk(chunk, true);
+  await sawAudioPublish;
+  ownerConn.send(Verbs.recordStart(4));
+  const frameSamples = 640;
+  for (let f = 0; f < 25; f++) {
+    const pcm = new Float32Array(frameSamples);
+    for (let i = 0; i < frameSamples; i++) {
+      pcm[i] = 0.5 * Math.sin((2 * Math.PI * 440 * ((f * frameSamples) + i)) / 16000);
+    }
+    aqov.encodeAudio(pcm, f * 40000);
+    asender.flushAudioBatch();
+    await new Promise((r) => setTimeout(r, 45));
+  }
+  ownerConn.send(Verbs.recordStop(4));
+  await waitUntil(() => recAudio > 0);
+  console.error(`setup: rec ${recAudio} (audio) stopped`);
+
   // The recording must serve before the edit references it.
   console.error('setup: verifying serving');
   const head = await fetch(`${base}/recordings/${recId}?token=${owner.session}`);
@@ -150,7 +184,25 @@ async function main(): Promise<void> {
   await pubConn.close();
   await ownerConn.close();
 
-  console.log(JSON.stringify({ base, editId, share, recId, owner: owner.session, member: member.session, outsider: outsider.session }));
+  // Audio-only edit for the export RMS spot check.
+  const createdAudio = await fetch(`${base}/edits?token=${owner.session}&room=general&title=audio demo`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      lanes: { video: 0, audio: 1 },
+      segments: [{
+        lane: { kind: 'audio', index: 0 },
+        source: { kind: 'recording', id: recAudio },
+        fromUs: 0,
+        toUs: 1_000_000,
+        startUs: 0,
+      }],
+    }),
+  });
+  if (createdAudio.status !== 201) fail(`audio edit create: ${createdAudio.status}`);
+  const editId2 = (await (createdAudio.json() as Promise<{ id: number }>)).id;
+
+  console.log(JSON.stringify({ base, editId, editId2, share, recId, recAudio, owner: owner.session, member: member.session, outsider: outsider.session }));
 }
 
 void main().then(() => process.exit(0)).catch((e) => fail(e instanceof Error ? e.message : String(e)));

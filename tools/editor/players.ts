@@ -64,12 +64,17 @@ export class SegmentVideoPlayer implements SegmentPlayer {
 }
 
 /** Audio: builds one AudioBuffer for the trim at activation and schedules it;
- * seek = restart the buffer at the mapped offset. */
+ * seek = restart the buffer at the mapped offset. EDL v4
+ * (editor-share-mix_20261001): the chain is source → fade-envelope →
+ * GainNode(base gain) → StereoPannerNode(pan) → destination — the static
+ * mirror of segmentAudioParams (the envelope carries the fade half, the
+ * nodes carry the base half), so preview and export cannot drift. */
 export class SegmentAudioPlayer implements SegmentPlayer {
   readonly segment: EditSegment;
   private readonly track: AudioTrack;
   private readonly ctx: AudioContext;
-  private readonly destination: AudioNode;
+  private readonly chainGain: GainNode;
+  private readonly panner: StereoPannerNode;
   private source: AudioBufferSourceNode | null = null;
   private startedAtCtxTime: number | null = null;
 
@@ -77,7 +82,17 @@ export class SegmentAudioPlayer implements SegmentPlayer {
     this.segment = segment;
     this.track = track;
     this.ctx = ctx;
-    this.destination = destination;
+    this.chainGain = ctx.createGain();
+    this.chainGain.gain.value = segment.gain ?? 1;
+    this.panner = ctx.createStereoPanner();
+    this.panner.pan.value = segment.pan ?? 0;
+    this.chainGain.connect(this.panner);
+    this.panner.connect(destination);
+  }
+
+  /** The live chain params (debug hooks / audio-chain assertions). */
+  get chain(): { gain: number; pan: number } {
+    return { gain: this.chainGain.gain.value, pan: this.panner.pan.value };
   }
 
   /** The trimmed PCM slice for this segment (samples are contiguous from 0). */
@@ -119,7 +134,7 @@ export class SegmentAudioPlayer implements SegmentPlayer {
       g.linearRampToValueAtTime(0, at(endSec * 1e6));
     }
     source.connect(gain);
-    gain.connect(this.destination);
+    gain.connect(this.chainGain);
     source.start(t0, offsetSec);
     this.source = source;
     this.startedAtCtxTime = t0;

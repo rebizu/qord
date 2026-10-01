@@ -6,13 +6,14 @@
  */
 import {
   crossfadeAlpha,
-  fadeAlpha,
+  segmentAudioParams,
   renderPlan,
   QOV_END_MARKER,
   paintRects,
   type EditDecisions,
   type EditSourceRef,
 } from '@qord/editor';
+
 import { QovEncoder } from '@qord/qov';
 import { type CatalogSource, sameSource, sourceKeyOf } from './sources';
 import { editor } from './state';
@@ -35,18 +36,17 @@ function editIdVal(): number {
 /** Export render (editor-export_20260924 phase 2): offline pass over the
  * render plan — composite every frame on an offscreen canvas and encode
  * through QovEncoder (video), mix the pre-decoded audio PCM and encode QOA
- * (audio) — then download header + chunks + END as one .qov. */
-export async function runExport(): Promise<void> {
-  if (!editor.edl || !editor.catalog) return;
+ * (audio) — then download header + chunks + END as one .qov. Split into
+ * buildExport (bytes) + runExport (download) so the debug hook and gates
+ * can render without a download (editor-share-mix_20261001 phase 4). */
+export async function buildExport(onStatus?: (text: string) => void): Promise<Uint8Array> {
+  if (!editor.edl || !editor.catalog) throw new Error('nothing to export');
   const edl: EditDecisions = editor.edl;
   const catalog: CatalogSource[] = editor.catalog;
-  const btn = document.getElementById('btn-export') as HTMLButtonElement | null;
-  if (btn) btn.disabled = true;
   const fps = 30;
   const width = 640;
   const height = 360;
-  try {
-    const plan = renderPlan(edl, fps);
+  const plan = renderPlan(edl, fps);
     const mediaOf = (source: EditSourceRef) => {
       const entry = catalog.find((c) => sameSource(c.source, source));
       return entry ? entry.media : null;
@@ -125,7 +125,7 @@ export async function runExport(): Promise<void> {
       if (i % 30 === 0) enc.encodeKeyframe(px, frame.us);
       else enc.encodePFrame(px, frame.us);
       if (i % 15 === 0) {
-        status(`rendering ${i}/${plan.length} frames…`);
+        onStatus?.(`rendering ${i}/${plan.length} frames…`);
         await new Promise((r) => setTimeout(r, 0)); // yield so the UI breathes
       }
     }
@@ -152,7 +152,10 @@ export async function runExport(): Promise<void> {
           const frac = srcRel - idx;
           const sample = src.samples[idx]! * (1 - frac) + src.samples[idx + 1]! * frac;
           if (out >= 0 && out < mix.length) {
-            mix[out] += sample * fadeAlpha(seg, us) * crossfadeAlpha(seg, us);
+            // EDL v4: the ONE derivation — base gain × fades (crossfade
+            // still composes on top). Pan is preview-only in v1: the .qov
+            // audio track is mono QOA (documented deviation).
+            mix[out] += sample * segmentAudioParams(seg, us).gain * crossfadeAlpha(seg, us);
           }
         }
       }
@@ -162,7 +165,7 @@ export async function runExport(): Promise<void> {
       }
     }
 
-    // Assemble header + chunks + END and download.
+    // Assemble header + chunks + END.
     const total = header.length + chunks.reduce((n, c) => n + c.length, 0) + QOV_END_MARKER.length;
     const file = new Uint8Array(total);
     file.set(header, 0);
@@ -172,14 +175,23 @@ export async function runExport(): Promise<void> {
       at += chunk.length;
     }
     file.set(QOV_END_MARKER, at);
-    const blob = new Blob([file], { type: 'application/octet-stream' });
+    return file;
+}
+
+/** Downloads the rendered .qov (the button path). */
+export async function runExport(): Promise<void> {
+  const btn = document.getElementById('btn-export') as HTMLButtonElement | null;
+  if (btn) btn.disabled = true;
+  try {
+    const file = await buildExport((text) => status(text));
+    const blob = new Blob([file as unknown as BlobPart], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `edit-${editIdVal()}.qov`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    status(`exported ${(total / 1024).toFixed(0)} kB (${plan.length} frames)`);
+    status(`exported ${(file.length / 1024).toFixed(0)} kB`);
   } catch (e) {
     status(`export failed: ${e instanceof Error ? e.message : String(e)}`);
   } finally {

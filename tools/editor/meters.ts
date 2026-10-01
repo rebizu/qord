@@ -49,10 +49,11 @@ export function drawMeters(
       const center = Math.floor((usInSeg / 1e6) * track.rate);
       const win = Math.floor(track.rate * 0.05); // 50 ms window
       const env = rmsWindow(track.samples, center - win / 2, center + win / 2);
-      // fades shape what the listener hears — apply them to the meter too
+      // fades + base gain shape what the listener hears — apply both to
+      // the meter (EDL v4: the pan half doesn't change loudness)
       const rel = us - seg.startUs;
       const span = seg.toUs - seg.fromUs;
-      let gain = 1;
+      let gain = seg.gain ?? 1;
       if (seg.fadeInUs) gain *= Math.min(1, Math.max(0, rel / seg.fadeInUs));
       if (seg.fadeOutUs) gain *= Math.min(1, Math.max(0, (span - rel) / seg.fadeOutUs));
       rms = Math.max(rms, env * gain);

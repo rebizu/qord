@@ -72,6 +72,10 @@ function main(): number {
   check(director.activeCount === 3, 't=1.4s all three segments alive (PiP lane joined)');
   players = director.tick(2_500_000);
   check(director.activeCount === 1, 't=2.5s only the audio tail survives');
+  // editor-share-mix_20261001 phase 4: the live players are inspectable
+  // (the browser audio-chain assertions read gain/pan off them).
+  check(director.active.length === 1 && director.active[0] === players[0],
+    'active exposes the live players in tick order');
   check(created.filter((p) => p.disposed).length === 2, 'the two ended video players were disposed');
   director.dispose();
   check(director.activeCount === 0 && created.every((p) => p.disposed), 'dispose tears everything down');

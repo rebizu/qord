@@ -61,7 +61,7 @@ export function paintRects(edl: EditDecisions, width: number, height: number): P
  * playhead loop's single entry point: it returns the players that must paint
  * this frame and disposes players whose segment ended or was seeked away. */
 export class EditPlaybackDirector {
-  private readonly active = new Map<string, SegmentPlayer>();
+  private readonly live = new Map<string, SegmentPlayer>();
 
   constructor(
     private readonly edl: EditDecisions,
@@ -73,31 +73,37 @@ export class EditPlaybackDirector {
     const wanted = segmentsActiveAt(this.edl, us);
     const wantedKeys = new Set(wanted.map((seg) => keyOf(seg)));
 
-    for (const [key, player] of this.active) {
+    for (const [key, player] of this.live) {
       if (!wantedKeys.has(key)) {
         player.dispose();
-        this.active.delete(key);
+        this.live.delete(key);
       }
     }
     for (const seg of wanted) {
       const key = keyOf(seg);
-      if (this.active.has(key)) continue;
+      if (this.live.has(key)) continue;
       const player = this.factory(seg);
       if (player === null) continue;
       player.seek(us - seg.startUs + seg.fromUs);
-      this.active.set(key, player);
+      this.live.set(key, player);
     }
-    return [...this.active.values()];
+    return [...this.live.values()];
   }
 
   /** Disposes everything (pause/teardown). */
   dispose(): void {
-    for (const player of this.active.values()) player.dispose();
-    this.active.clear();
+    for (const player of this.live.values()) player.dispose();
+    this.live.clear();
   }
 
   get activeCount(): number {
-    return this.active.size;
+    return this.live.size;
+  }
+
+  /** The live players in tick order (editor-share-mix_20261001 phase 4):
+   * the browser audio-chain assertions and debug hooks read them. */
+  get active(): SegmentPlayer[] {
+    return [...this.live.values()];
   }
 }
 

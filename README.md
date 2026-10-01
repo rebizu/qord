@@ -257,7 +257,10 @@ toggle; screen share; admin-gated **recording sessions** (one envelope-only
 file per publisher, synced multi-track playback); browser-cut **clips** with
 public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders
 a timeline to a downloadable `.qov`, with canvas text overlays you drag,
-rotate and resize by their handles (multi-line via newlines); synchronized
+rotate and resize by their handles (multi-line via newlines), per-segment
+gain/pan in the inspector (pan is monitor-only — exported audio is mono),
+and **share links** (`/e/<id>`, the *share* button) that replay the edit
+for room members — membership is the gate; synchronized
 **watch-together** playback;
 and admin-minted **bots** (`bot_` tokens, voice-only, file playback with
 native WAV + optional MP3 — see [`tools/bots/`](./tools/bots/)).

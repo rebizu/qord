@@ -922,3 +922,51 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   command line contains.
 - Parity containers: run them WITHOUT `--rm` (both vanished twice mid
   battery — externally removed; --restart unless-stopped survives).
+
+## Edit share & audio mixing notes (added after editor-share-mix_20261001)
+
+- Edits mint public share ids: `POST /edits/{id}/share` is IDEMPOTENT
+  (reads the row first; owner/account-admin gated; 3-attempt Crockford
+  remint on StorageConflictException) and `GET /edits/share/{share}`
+  resolves `{room,name,edl}` — no identities — to members of the edit's
+  room (membership IS the gate; deleting the edit 404s the page). Share
+  minting shared `ShareIds` with clips. `edits.share` migration traps,
+  one per provider: SQLite — the schema BLOB must never reference a
+  migration-owned column/index (a blob index fires before the ALTER on
+  legacy dbs); MySQL — fresh dbs carry the column in the base schema, so
+  the versioned migration needs SEPARATE 1060/1061 catches or fresh dbs
+  lose the index; PG — plain `ADD COLUMN IF NOT EXISTS` reconcile.
+  MySQL found-rows: a same-value SetShare reports 0 affected — the
+  read-first mint flow makes that a vanishing race only.
+- `/e/<share>` REPLAYS THE EDIT (owner rejected render-upload 2026-10-01):
+  the page resolves through the gated API with the viewer's session,
+  probes ONLY referenced sources, and rides the same
+  EditPlaybackClock/Director/players as the editor. The server serves the
+  shell for any share-shaped path (it cannot membership-check without the
+  token) — 403/404/anonymous gates render client-side, and `hidden`
+  loses to the shell's `display:contents`: hide the transport inline.
+  Bundles at dist root (`/edit-share.js`), never under `/e/*`. The IAB
+  browser caches the bundle across webdist refreshes —
+  `fetch('/edit-share.js', {cache:'reload'})` before judging visual
+  changes.
+- EDL v4: per-segment `gain` (0–2, default 1, 0 = mute) and `pan`
+  (−1–1); no version constant exists in the codebase (v2/v3 are
+  documented optionals — compat is pinned by test, not a constant).
+  `segmentAudioParams(seg, us)` is the ONE derivation (fades multiply
+  into gain; pan position-independent); the export mixdown consumes it
+  directly and the preview graph mirrors it structurally
+  (source → fade-envelope → GainNode → StereoPannerNode). **Pan is
+  preview-only in v1 — the .qov audio track is mono QOA; stereo export
+  is the documented follow-up.** `drawOverlays`/`drawMeters` take
+  optional state so preview, export and the share page share ONE draw
+  path. Export split into `buildExport`/`runExport` — the debug hook's
+  `exportBytes()` renders without downloading (gate/RMS checks:
+  0.25-gain export measured 0.24998× unity RMS).
+- Editor page: the inspector gained gain/pan — and the fade inputs
+  finally EXIST in the shell (they were dormant null-guarded binds since
+  v0.4). `bindScalar` ignores edits with no selection (undo sets
+  `selected = null`); drivers must re-select after undo/restore before
+  editing. RECORD_START races PUBLISH: wait for the owner's PUBLISHED
+  relay first (`sid is not published`). Live-pass fixture tool:
+  `tools/gate/edit_share_setup.ts` (video + QOA audio recordings, two
+  edits, owner/member/outsider sessions in one JSON line).

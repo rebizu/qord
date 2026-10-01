@@ -28,34 +28,39 @@
     }
     edl;
     factory;
-    active = /* @__PURE__ */ new Map();
+    live = /* @__PURE__ */ new Map();
     /** Players to paint/schedule at `us`, after activating/deactivating. */
     tick(us) {
       const wanted = segmentsActiveAt(this.edl, us);
       const wantedKeys = new Set(wanted.map((seg) => keyOf(seg)));
-      for (const [key, player] of this.active) {
+      for (const [key, player] of this.live) {
         if (!wantedKeys.has(key)) {
           player.dispose();
-          this.active.delete(key);
+          this.live.delete(key);
         }
       }
       for (const seg of wanted) {
         const key = keyOf(seg);
-        if (this.active.has(key)) continue;
+        if (this.live.has(key)) continue;
         const player = this.factory(seg);
         if (player === null) continue;
         player.seek(us - seg.startUs + seg.fromUs);
-        this.active.set(key, player);
+        this.live.set(key, player);
       }
-      return [...this.active.values()];
+      return [...this.live.values()];
     }
     /** Disposes everything (pause/teardown). */
     dispose() {
-      for (const player of this.active.values()) player.dispose();
-      this.active.clear();
+      for (const player of this.live.values()) player.dispose();
+      this.live.clear();
     }
     get activeCount() {
-      return this.active.size;
+      return this.live.size;
+    }
+    /** The live players in tick order (editor-share-mix_20261001 phase 4):
+     * the browser audio-chain assertions and debug hooks read them. */
+    get active() {
+      return [...this.live.values()];
     }
   };
   function keyOf(seg) {
@@ -330,6 +335,15 @@
           problems.push(`${field} must be within the segment span`);
         } else if (seg.fadeInUs !== void 0 && seg.fadeOutUs !== void 0 && seg.fadeInUs + seg.fadeOutUs > span) {
           problems.push("fadeIn + fadeOut exceed the segment span");
+        }
+      }
+      for (const [field, value2, lo, hi] of [
+        ["gain", seg.gain, 0, 2],
+        ["pan", seg.pan, -1, 1]
+      ]) {
+        if (value2 === void 0) continue;
+        if (typeof value2 !== "number" || !Number.isFinite(value2) || value2 < lo || value2 > hi) {
+          problems.push(`${field} must be a finite number in [${lo}, ${hi}]`);
         }
       }
       const duration = sourceDurationsUs[sourceKey(seg.source)];
@@ -2432,7 +2446,7 @@
         const env = rmsWindow(track.samples, center - win / 2, center + win / 2);
         const rel = us - seg.startUs;
         const span = seg.toUs - seg.fromUs;
-        let gain = 1;
+        let gain = seg.gain ?? 1;
         if (seg.fadeInUs) gain *= Math.min(1, Math.max(0, rel / seg.fadeInUs));
         if (seg.fadeOutUs) gain *= Math.min(1, Math.max(0, (span - rel) / seg.fadeOutUs));
         rms = Math.max(rms, env * gain);
@@ -2502,7 +2516,16 @@
       this.segment = segment;
       this.track = track;
       this.ctx = ctx;
-      this.destination = destination;
+      this.chainGain = ctx.createGain();
+      this.chainGain.gain.value = segment.gain ?? 1;
+      this.panner = ctx.createStereoPanner();
+      this.panner.pan.value = segment.pan ?? 0;
+      this.chainGain.connect(this.panner);
+      this.panner.connect(destination);
+    }
+    /** The live chain params (debug hooks / audio-chain assertions). */
+    get chain() {
+      return { gain: this.chainGain.gain.value, pan: this.panner.pan.value };
     }
     /** The trimmed PCM slice for this segment (samples are contiguous from 0). */
     slice() {
@@ -2539,7 +2562,7 @@
         g.linearRampToValueAtTime(0, at(endSec * 1e6));
       }
       source.connect(gain);
-      gain.connect(this.destination);
+      gain.connect(this.chainGain);
       source.start(t0, offsetSec);
       this.source = source;
       this.startedAtCtxTime = t0;
