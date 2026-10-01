@@ -16,6 +16,7 @@ import { validateOverlays, type TextOverlay } from './overlays';
 export * from './peaks';
 export * from './overlays';
 export * from './classify';
+export * from './scrub';
 
 /** A timeline source: a recorded sid file (by recording id) or a client-cut
  * clip (by share id). Durations live with the source catalog, not here. */
