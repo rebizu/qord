@@ -50,15 +50,19 @@ checkpoints, git notes). All paths repo-relative.
       (note attached: battery 28 TS suites + 380/380; live browser pass
       green incl. frame-paint pixel sample; owner-confirmed 2026-10-01)
 
-## Phase 3: EDL v4 gain/pan core (TDD, node-first)
+## Phase 3: EDL v4 gain/pan core (TDD, node-first) [checkpoint: 7c97e48]
 
-- [ ] Task: Write failing tests (@qord/editor): v4 validation (gain 0–2
+- [x] Task: Write failing tests (@qord/editor): v4 validation (gain 0–2
       default 1, pan −1–1 default 0, 0 = mute legal), v2/v3 EDLs
       validate untouched, EDL version additive bump, segmentAudioParams
-      derivation incl. fade composition (multiplicative)
-- [ ] Task: Implement validation + segmentAudioParams in @qord/editor
-      (framework-free); tests green; commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      derivation incl. fade composition (multiplicative) `7c97e48`
+      (19 checks; red = missing export; compat pinned without a version
+      constant — house style, documented optionals)
+- [x] Task: Implement validation + segmentAudioParams in @qord/editor
+      (framework-free); tests green; commit `7c97e48`
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `7c97e48`
+      (node-only phase: 8/8 editor suites + tsc clean are the battery;
+      browser wiring verified in Phase 4's pass)
 
 ## Phase 4: Preview + export mixing (browser wiring)
 
