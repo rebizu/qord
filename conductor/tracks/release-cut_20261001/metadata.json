@@ -1,0 +1,11 @@
+{
+  "id": "release-cut_20261001",
+  "type": "release-cut",
+  "status": "new",
+  "created": "2026-10-01",
+  "depends_on": [
+    "editor-share-mix_20261001",
+    "editor-qol_20261001"
+  ],
+  "description": "Release-Cut v0.9.0 — container re-verification at HEAD after the editor sprint: full gate battery + edit-share probe + served-client browser boot vs the packaged image, Postgres/MySQL parity, full docs re-audit, blocking owner listening/fresh-eyes pass, tag v0.9.0"
+}
