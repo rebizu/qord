@@ -91,3 +91,8 @@ checkpoints, git notes). All paths repo-relative.
       (note attached: battery 29 TS suites + selftest + 380/380; live
       pass chain reads + export RMS 0.24998; pan monitor-only deviation
       owner-accepted 2026-10-01 — TRACK COMPLETE)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions `4d7d727` (audio node lifecycle
+      leaks — dispose drops the chain, seek drops the envelope;
+      duplicate import merged; battery re-green)
