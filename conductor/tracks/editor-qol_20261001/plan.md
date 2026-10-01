@@ -24,9 +24,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Filmstrip hover-scrubbing
 
-- [ ] Task: Write failing tests for the node-testable halves: decode
+- [x] Task: Write failing tests for the node-testable halves: decode
       request for an arbitrary timestamp + throttle/skip-while-in-flight
       logic (extend the thumbnails pipeline tests where they live)
+      `26c384f` (13 checks; no thumbnails node tests existed — the core
+      lives in @qord/editor/scrub.ts, the DOM shell stays in tools)
 - [ ] Task: Implement tools/editor/segment-scrub.ts: tooltip canvas,
       pointermove → source-time math, throttle, hide on leave/drag;
       pipeline extension for arbitrary-timestamp decode (serialize,
