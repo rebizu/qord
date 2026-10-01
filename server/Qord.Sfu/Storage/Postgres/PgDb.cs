@@ -178,9 +178,15 @@ public sealed class PgDb : IDbConnectionFactory
             title      TEXT   NOT NULL,
             edl        TEXT   NOT NULL,
             created_ms BIGINT NOT NULL,
-            updated_ms BIGINT NOT NULL
+            updated_ms BIGINT NOT NULL,
+            share      TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_edits_room ON edits(room, id);
+        -- editor-share-mix_20261001: pre-share databases gain the public
+        -- /e/<share> replay id (NULL = unshared; the UNIQUE index ignores
+        -- NULLs) — idempotent, like the SQLite reconcile.
+        ALTER TABLE edits ADD COLUMN IF NOT EXISTS share TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_edits_share ON edits(share);
 
         CREATE TABLE IF NOT EXISTS room_settings (
             room       TEXT PRIMARY KEY,

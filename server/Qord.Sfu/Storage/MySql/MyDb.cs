@@ -34,7 +34,7 @@ public sealed class MyDb : IDbConnectionFactory
         return connection;
     }
 
-    private static readonly long[] KnownVersions = [1, 2, 3, 4];
+    private static readonly long[] KnownVersions = [1, 2, 3, 4, 5];
 
     private const string SchemaV1 = """
         CREATE TABLE IF NOT EXISTS messages (
@@ -168,6 +168,7 @@ public sealed class MyDb : IDbConnectionFactory
             edl        MEDIUMTEXT NOT NULL,
             created_ms BIGINT NOT NULL,
             updated_ms BIGINT NOT NULL,
+            share      VARCHAR(16) NULL,
             INDEX idx_edits_room (room, id)
         ) DEFAULT CHARSET=utf8mb4;
 
@@ -340,6 +341,31 @@ public sealed class MyDb : IDbConnectionFactory
                 catch (MySqlException e) when (e.Number == 1060)
                 {
                     // 1060 duplicate column: pre-flags database — done.
+                }
+            }
+            if (version == 5)
+            {
+                // editor-share-mix_20261001: the public /e/<share> replay id
+                // (NULL = unshared; the UNIQUE index ignores NULLs) — MySQL
+                // has no ADD COLUMN/INDEX IF NOT EXISTS, so versioned with
+                // the duplicate-object catches. SEPARATE catches: fresh
+                // databases carry the column in the base schema (1060) and
+                // must still get the index.
+                try
+                {
+                    connection.Execute("ALTER TABLE edits ADD COLUMN share VARCHAR(16) NULL");
+                }
+                catch (MySqlException e) when (e.Number == 1060)
+                {
+                    // 1060 duplicate column: base schema already has it.
+                }
+                try
+                {
+                    connection.Execute("ALTER TABLE edits ADD UNIQUE INDEX idx_edits_share (share)");
+                }
+                catch (MySqlException e) when (e.Number == 1061)
+                {
+                    // 1061 duplicate key name: index already there.
                 }
             }
             InsertMarker(connection, version);

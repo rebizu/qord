@@ -89,6 +89,14 @@ public class PostgresParityTests : IDisposable
 
         var edit = edits.Create("general", user.Id, "intro", "{}");
         Assert.Equal("intro", edits.Find(edit.Id)!.Title);
+        // Edit shares (editor-share-mix_20261001) — provider parity with
+        // the SQLite store: set, read back, look up by share, conflict.
+        Assert.Null(edits.Find(edit.Id)!.Share);
+        Assert.True(edits.SetShare(edit.Id, "02345678"));
+        Assert.Equal("02345678", edits.Find(edit.Id)!.Share);
+        Assert.Equal(edit.Id, edits.FindByShare("02345678")!.Id);
+        var other = edits.Create("general", user.Id, "second", "{}");
+        Assert.Throws<StorageConflictException>(() => edits.SetShare(other.Id, "02345678"));
 
         var rec = recordings.Insert("general", sid: 1, publisher: user.Id, filePath: "/tmp/a.qov", startedMs: 1);
         Assert.Equal("recording", recordings.Find(rec.Id)!.State);

@@ -1,11 +1,14 @@
 using Dapper;
+using Microsoft.Data.Sqlite;
 
 namespace Qord.Sfu.Storage;
 
 /// <summary>One saved edit-decision list: the owning account, its room, a
 /// display title, and the EDL JSON body (stored verbatim — the server never
-/// interprets media semantics inside it, envelope-only).</summary>
-public sealed record EditRow(long Id, string Room, long UserId, string Title, string Edl, long CreatedMs, long UpdatedMs);
+/// interprets media semantics inside it, envelope-only). Share is the public
+/// /e/&lt;share&gt; replay id (editor-share-mix_20261001); null = not yet
+/// shared.</summary>
+public sealed record EditRow(long Id, string Room, long UserId, string Title, string Edl, long CreatedMs, long UpdatedMs, string? Share = null);
 
 /// <summary>Clip-editor EDL persistence: CRUD for saved timelines.
 /// Ownership and membership are enforced at the endpoint layer; the store
@@ -27,6 +30,15 @@ public interface IEditStore
 
     /// <summary>Deletes an edit; true when it existed.</summary>
     bool Delete(long id);
+
+    /// <summary>Sets the edit's public share id (the /e/&lt;share&gt; key);
+    /// false when the edit vanished. A duplicate share id surfaces as
+    /// StorageConflictException — the endpoint remints (track-1
+    /// storage-conflict rule).</summary>
+    bool SetShare(long id, string share);
+
+    /// <summary>Looks an edit up by its public share id, or null.</summary>
+    EditRow? FindByShare(string share);
 }
 
 /// <summary>Dapper-backed edit store (clip-editor_20260924): CRUD for the
@@ -37,7 +49,8 @@ public sealed class SqliteEditStore : IEditStore
     private const string SelectEdit =
         """
         SELECT id AS Id, room AS Room, user_id AS UserId, title AS Title,
-               edl AS Edl, created_ms AS CreatedMs, updated_ms AS UpdatedMs
+               edl AS Edl, created_ms AS CreatedMs, updated_ms AS UpdatedMs,
+               share AS Share
         FROM edits
         """;
 
@@ -98,5 +111,33 @@ public sealed class SqliteEditStore : IEditStore
     {
         using var connection = _db.Open();
         return connection.Execute("DELETE FROM edits WHERE id = @id", new { id }) > 0;
+    }
+
+    /// <summary>Sets the edit's public share id; false when the edit
+    /// vanished. A duplicate share id throws the neutral storage conflict —
+    /// the endpoint remints (clip Insert precedent). Affected-count note:
+    /// MySQL's found-rows default reports 0 for a same-value update, so
+    /// callers treat false as "gone" only — the mint flow reads the row
+    /// first and short-circuits on an existing share.</summary>
+    public bool SetShare(long id, string share)
+    {
+        using var connection = _db.Open();
+        try
+        {
+            return connection.Execute(
+                "UPDATE edits SET share = @share WHERE id = @id",
+                new { share, id }) > 0;
+        }
+        catch (SqliteException e) when (StorageConflicts.IsUniqueConstraint(e))
+        {
+            throw StorageConflicts.Conflict(e);
+        }
+    }
+
+    /// <summary>Looks an edit up by its public share id, or null.</summary>
+    public EditRow? FindByShare(string share)
+    {
+        using var connection = _db.Open();
+        return connection.QuerySingleOrDefault<EditRow>($"{SelectEdit} WHERE share = @share", new { share });
     }
 }

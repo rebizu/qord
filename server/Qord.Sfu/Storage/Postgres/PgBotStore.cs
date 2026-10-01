@@ -239,7 +239,8 @@ public sealed class PgEditStore : IEditStore
     private const string SelectEdit =
         """
         SELECT id AS "Id", room AS "Room", user_id AS "UserId", title AS "Title",
-               edl AS "Edl", created_ms AS "CreatedMs", updated_ms AS "UpdatedMs"
+               edl AS "Edl", created_ms AS "CreatedMs", updated_ms AS "UpdatedMs",
+               share AS "Share"
         FROM edits
         """;
 
@@ -289,5 +290,31 @@ public sealed class PgEditStore : IEditStore
     {
         using var connection = _db.Open();
         return connection.Execute("DELETE FROM edits WHERE id = @id", new { id }) > 0;
+    }
+
+    /// <summary>Sets the edit's public share id; false when the edit
+    /// vanished. A duplicate share id throws the neutral storage conflict —
+    /// the endpoint remints. See SqliteEditStore.SetShare for the MySQL
+    /// affected-count note (same read-first flow protects it here).</summary>
+    public bool SetShare(long id, string share)
+    {
+        using var connection = _db.Open();
+        try
+        {
+            return connection.Execute(
+                "UPDATE edits SET share = @share WHERE id = @id",
+                new { share, id }) > 0;
+        }
+        catch (PostgresException e) when (StorageConflicts.IsUniqueConstraint(e))
+        {
+            throw StorageConflicts.Conflict(e);
+        }
+    }
+
+    /// <summary>Looks an edit up by its public share id, or null.</summary>
+    public EditRow? FindByShare(string share)
+    {
+        using var connection = _db.Open();
+        return connection.QuerySingleOrDefault<EditRow>($"{SelectEdit} WHERE share = @share", new { share });
     }
 }

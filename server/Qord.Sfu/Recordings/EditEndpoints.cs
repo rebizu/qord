@@ -100,6 +100,52 @@ public static class EditEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             return edits.Delete(id) ? Results.Ok() : Results.NotFound();
         });
+
+        // Share minting (editor-share-mix_20261001): the owning user or an
+        // account admin mints — idempotently — the edit's public share id.
+        // A collision remints (40-bit ids make it vanishingly rare); the
+        // mint reads first so an already-shared edit returns the SAME id.
+        app.MapPost("/edits/{id:long}/share", (long id, string? token) =>
+        {
+            var user = userFor(token);
+            var row = edits.Find(id);
+            if (row is null)
+                return Results.NotFound();
+            if (user is null || (user.Id != row.UserId && !UserRoles.IsAdmin(user.Role)))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (row.Share is { } existing)
+                return Results.Json(new { share = existing });
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                var share = ShareIds.NewId();
+                try
+                {
+                    return edits.SetShare(id, share)
+                        ? Results.Json(new { share })
+                        : Results.NotFound();
+                }
+                catch (StorageConflictException)
+                {
+                    // UNIQUE(share): remint — never surface the collision.
+                }
+            }
+            return Results.StatusCode(StatusCodes.Status500InternalServerError);
+        });
+
+        // Share resolve (membership is the gate): members of the edit's
+        // room get the replay payload — room, title, EDL, no identities
+        // (clip-meta precedent). Sources stream through the existing
+        // member-gated range endpoints with the viewer's own token.
+        app.MapGet("/edits/share/{share}", (string share, string? token) =>
+        {
+            var user = userFor(token);
+            var row = edits.FindByShare(share);
+            if (user is null || row is null)
+                return row is null ? Results.NotFound() : Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (!identity.Users.IsMember(user.Id, row.Room))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            return Results.Json(new { room = row.Room, name = row.Title, edl = row.Edl });
+        });
         // Editor page shell (clip-editor_20260924): same HTML for every
         // edit; data arrives via the gated /edits API from the page's JS.
         // An unknown edit id 404s so a deleted edit kills its link.

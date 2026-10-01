@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Qord.Sfu.Storage;
 
 namespace Qord.Sfu.Recordings;
@@ -31,10 +30,6 @@ public sealed record ClipRow(
 /// doubles as the sessionless serving key.</summary>
 public sealed class ClipManager
 {
-    /// <summary>Crockford base32 — no I/L/O/U, so a link stays readable when
-    /// typed or dictated. 8 chars = 40 bits of crypto-random id.</summary>
-    private const string ShareAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
     private readonly IClipStore _store;
     private readonly string _directory;
     private readonly ClipCaps _caps;
@@ -66,7 +61,7 @@ public sealed class ClipManager
             throw new InvalidOperationException("clip cap reached (size)");
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            var shareId = NewShareId();
+            var shareId = ShareIds.NewId();
             // Absolute: the serving endpoint's file provider must be able to
             // resolve the stored path regardless of process CWD/WebRoot —
             // relative dev-default paths served 500s (inline-clips live pass).
@@ -130,11 +125,5 @@ public sealed class ClipManager
         foreach (var row in expired)
             Delete(row.Id);
         return expired.Count;
-    }
-
-    private static string NewShareId()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(8); // 40 bits ≥ 8 × 5 bits
-        return new string(bytes.Select(b => ShareAlphabet[b & 0x1F]).ToArray());
     }
 }

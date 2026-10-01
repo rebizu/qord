@@ -186,7 +186,10 @@ public sealed class QordDb : IDbConnectionFactory
         -- Edit-decision lists (clip-editor_20260924): the clip editor's
         -- saved timelines are pure JSON metadata referencing recording/clip
         -- ids — the server stores them verbatim, never parsing media
-        -- semantics inside the EDL (envelope-only).
+        -- semantics inside the EDL (envelope-only). The share column and
+        -- its UNIQUE index land ONLY via migration 10 (editor-share-mix
+        -- _20261001): a blob reference would fire before the ALTER on
+        -- pre-share databases (no such column).
         CREATE TABLE IF NOT EXISTS edits (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             room       TEXT    NOT NULL,
@@ -370,6 +373,13 @@ public sealed class QordDb : IDbConnectionFactory
             c => ColumnExists(c, "channels", "allow_anonymous")),
         new(9, "ALTER TABLE channels ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 0",
             c => ColumnExists(c, "channels", "discoverable")),
+        // editor-share-mix_20261001: edits gain the public /e/<share> replay
+        // id (NULL = unshared; the UNIQUE index ignores NULLs).
+        new(10, """
+            ALTER TABLE edits ADD COLUMN share TEXT;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_edits_share ON edits(share);
+            """,
+            c => ColumnExists(c, "edits", "share")),
     ];
 
     private static void Migrate(SqliteConnection connection)
