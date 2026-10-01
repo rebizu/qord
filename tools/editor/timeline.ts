@@ -19,6 +19,7 @@ import { durationsOf, sameSource, type CatalogSource } from './sources';
 import { editor, magnet, commitHistory, syncHistoryButtons, ZOOMS } from './state';
 import { attachWaveform } from './waveforms';
 import { attachThumbnails } from './thumbnails';
+import { attachSegmentScrub } from './segment-scrub';
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -255,6 +256,7 @@ function segmentBlock(
     attachWaveform(block, seg, catalogEntry.media.audio, duration);
   } else if (seg.lane.kind === 'video' && catalogEntry) {
     attachThumbnails(block, seg, catalogEntry.media, duration);
+    attachSegmentScrub(block, seg, catalogEntry.media);
   }
   return block;
 }

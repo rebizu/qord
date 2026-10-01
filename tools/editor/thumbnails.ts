@@ -16,7 +16,7 @@ interface CacheEntry {
 }
 const cache = new Map<string, CacheEntry>();
 const CACHE_MAX = 300;
-const pending = new Map<string, Promise<void>>();
+const pending = new Map<string, Promise<unknown>>();
 
 function cachePut(key: string, entry: CacheEntry): void {
   cache.set(key, entry);
@@ -24,6 +24,64 @@ function cachePut(key: string, entry: CacheEntry): void {
     const oldest = cache.keys().next().value!;
     cache.delete(oldest);
   }
+}
+
+/** Builds a cover-fit canvas for one decoded frame (shared by the
+ * filmstrip fill and the hover-scrub tooltip). */
+function coverFitCanvas(
+  frame: { pixels: Uint8ClampedArray },
+  outW: number,
+  outH: number,
+  headerWidth: number,
+  headerHeight: number,
+): HTMLCanvasElement {
+  const thumb = document.createElement('canvas');
+  thumb.width = outW;
+  thumb.height = outH;
+  const tctx = thumb.getContext('2d')!;
+  const scale = Math.max(outW / headerWidth, outH / headerHeight);
+  const dw = headerWidth * scale;
+  const dh = headerHeight * scale;
+  const tmp = new OffscreenCanvas(headerWidth, headerHeight);
+  const t = tmp.getContext('2d') as OffscreenCanvasRenderingContext2D;
+  t.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), headerWidth, headerHeight), 0, 0);
+  tctx.drawImage(tmp as unknown as CanvasImageSource, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+  return thumb;
+}
+
+/** Decodes one frame at an ARBITRARY source position (editor-qol_20261001
+ * hover-scrubbing): the filmstrip pipeline's per-source serialization and
+ * LRU cache, outside any paint path. `sourceKey` namespaces the cache and
+ * the per-source decode chain (sourceKeyOf(seg.source)). The scrub gate
+ * keeps at most one of these in flight. */
+export async function decodeFrameCanvas(
+  media: SourceMedia,
+  sourceKey: string,
+  sourceUs: number,
+  outW: number,
+  outH: number,
+): Promise<HTMLCanvasElement | null> {
+  const stats = media.decoder.getFileStats();
+  if (!stats) return null;
+  const key = `${sourceKey}:scrub:${sourceUs}:${outW}x${outH}`;
+  const hit = cache.get(key);
+  if (hit?.canvas) return hit.canvas;
+  const target = frameIndexAt(stats, sourceUs, media.t0Us);
+  const job = (async () => {
+    const prev = pending.get(sourceKey) ?? Promise.resolve();
+    await prev;
+    const frame = await media.decoder.decodeFrame(target);
+    if (!frame) return null;
+    const header = media.decoder.getHeader();
+    const thumb = coverFitCanvas(frame, outW, outH, header?.width ?? 160, header?.height ?? 120);
+    cachePut(key, { canvas: thumb });
+    return thumb;
+  })();
+  const tracked = job.finally(() => {
+    if (pending.get(sourceKey) === tracked) pending.delete(sourceKey);
+  });
+  pending.set(sourceKey, tracked);
+  return tracked;
 }
 
 /** Appends a filmstrip canvas inside a video segment block and starts the
@@ -65,21 +123,8 @@ export function attachThumbnails(block: HTMLElement, seg: EditSegment, media: So
       await prev;
       const frame = await media.decoder.decodeFrame(target);
       if (!frame) return;
-      const thumb = document.createElement('canvas');
-      thumb.width = THUMB_W;
-      thumb.height = thumbH;
-      const tctx = thumb.getContext('2d')!;
-      // Cover-fit the source frame into the thumb cell.
       const header = media.decoder.getHeader();
-      const fw = header?.width ?? 160;
-      const fh = header?.height ?? 120;
-      const scale = Math.max(THUMB_W / fw, thumbH / fh);
-      const dw = fw * scale;
-      const dh = fh * scale;
-      const tmp = new OffscreenCanvas(fw, fh);
-      const t = tmp.getContext('2d') as OffscreenCanvasRenderingContext2D;
-      t.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), fw, fh), 0, 0);
-      tctx.drawImage(tmp as unknown as CanvasImageSource, (THUMB_W - dw) / 2, (thumbH - dh) / 2, dw, dh);
+      const thumb = coverFitCanvas(frame, THUMB_W, thumbH, header?.width ?? 160, header?.height ?? 120);
       cachePut(key, { canvas: thumb });
       // Repaint the cell on every live canvas showing this key.
       if (canvas.isConnected) {

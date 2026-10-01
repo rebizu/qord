@@ -1435,6 +1435,53 @@
     return "video";
   }
 
+  // packages/editor/src/scrub.ts
+  function scrubSourceUs(seg, frac) {
+    const clamped = Math.max(0, Math.min(1, frac));
+    return seg.fromUs + Math.round(clamped * (seg.toUs - seg.fromUs));
+  }
+  function createScrubGate(options) {
+    const decode = options.decode;
+    const now = options.now ?? (() => performance.now());
+    const intervalMs = options.intervalMs;
+    let inFlight = false;
+    let parked = null;
+    let hasParked = false;
+    let lastStart = -Infinity;
+    const start2 = (req) => {
+      inFlight = true;
+      lastStart = now();
+      void decode(req).catch(() => {
+      }).finally(() => {
+        inFlight = false;
+        if (hasParked) {
+          const next = parked;
+          parked = null;
+          hasParked = false;
+          start2(next);
+        }
+      });
+    };
+    return {
+      request(req) {
+        if (inFlight) {
+          parked = req;
+          hasParked = true;
+          return;
+        }
+        if (now() - lastStart >= intervalMs) start2(req);
+        else {
+          parked = req;
+          hasParked = true;
+        }
+      },
+      cancel() {
+        parked = null;
+        hasParked = false;
+      }
+    };
+  }
+
   // packages/editor/src/index.ts
   function segmentAudioParams(seg, us) {
     return { gain: (seg.gain ?? 1) * fadeAlpha(seg, us), pan: seg.pan ?? 0 };
@@ -5647,6 +5694,43 @@
       cache.delete(oldest);
     }
   }
+  function coverFitCanvas(frame, outW, outH, headerWidth, headerHeight) {
+    const thumb = document.createElement("canvas");
+    thumb.width = outW;
+    thumb.height = outH;
+    const tctx = thumb.getContext("2d");
+    const scale = Math.max(outW / headerWidth, outH / headerHeight);
+    const dw = headerWidth * scale;
+    const dh = headerHeight * scale;
+    const tmp = new OffscreenCanvas(headerWidth, headerHeight);
+    const t = tmp.getContext("2d");
+    t.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), headerWidth, headerHeight), 0, 0);
+    tctx.drawImage(tmp, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+    return thumb;
+  }
+  async function decodeFrameCanvas(media, sourceKey2, sourceUs, outW, outH) {
+    const stats = media.decoder.getFileStats();
+    if (!stats) return null;
+    const key = `${sourceKey2}:scrub:${sourceUs}:${outW}x${outH}`;
+    const hit = cache.get(key);
+    if (hit?.canvas) return hit.canvas;
+    const target = frameIndexAt(stats, sourceUs, media.t0Us);
+    const job = (async () => {
+      const prev = pending.get(sourceKey2) ?? Promise.resolve();
+      await prev;
+      const frame = await media.decoder.decodeFrame(target);
+      if (!frame) return null;
+      const header = media.decoder.getHeader();
+      const thumb = coverFitCanvas(frame, outW, outH, header?.width ?? 160, header?.height ?? 120);
+      cachePut(key, { canvas: thumb });
+      return thumb;
+    })();
+    const tracked = job.finally(() => {
+      if (pending.get(sourceKey2) === tracked) pending.delete(sourceKey2);
+    });
+    pending.set(sourceKey2, tracked);
+    return tracked;
+  }
   function attachThumbnails(block, seg, media, duration) {
     const innerWidth = editor.tracksInner?.clientWidth ?? 0;
     if (innerWidth <= 0) return;
@@ -5681,20 +5765,8 @@
         await prev;
         const frame = await media.decoder.decodeFrame(target);
         if (!frame) return;
-        const thumb = document.createElement("canvas");
-        thumb.width = THUMB_W;
-        thumb.height = thumbH;
-        const tctx = thumb.getContext("2d");
         const header = media.decoder.getHeader();
-        const fw = header?.width ?? 160;
-        const fh = header?.height ?? 120;
-        const scale = Math.max(THUMB_W / fw, thumbH / fh);
-        const dw = fw * scale;
-        const dh = fh * scale;
-        const tmp = new OffscreenCanvas(fw, fh);
-        const t = tmp.getContext("2d");
-        t.putImageData(new ImageData(new Uint8ClampedArray(frame.pixels), fw, fh), 0, 0);
-        tctx.drawImage(tmp, (THUMB_W - dw) / 2, (thumbH - dh) / 2, dw, dh);
+        const thumb = coverFitCanvas(frame, THUMB_W, thumbH, header?.width ?? 160, header?.height ?? 120);
         cachePut(key, { canvas: thumb });
         if (canvas.isConnected) {
           ctx.drawImage(thumb, i * THUMB_W, 0);
@@ -5704,6 +5776,96 @@
         if (pending.get(sourceKey2) === job) pending.delete(sourceKey2);
       }));
     }
+  }
+
+  // tools/editor/segment-scrub.ts
+  var TOOLTIP_W = 192;
+  var TOOLTIP_H = 108;
+  var tooltip = null;
+  var tooltipTime = null;
+  var tooltipBox = null;
+  function ensureTooltip() {
+    if (tooltipBox) return tooltipBox;
+    const box = document.createElement("div");
+    box.id = "scrub-tooltip";
+    box.style.cssText = [
+      "position:fixed",
+      "z-index:60",
+      "pointer-events:none",
+      "display:none",
+      "flex-direction:column",
+      "align-items:center",
+      "gap:2px",
+      "background:rgba(7,10,16,0.92)",
+      "border:1px solid #2a3847",
+      "border-radius:8px",
+      "padding:6px",
+      "box-shadow:0 10px 30px rgba(0,0,0,0.55)"
+    ].join(";");
+    const canvas = document.createElement("canvas");
+    canvas.width = TOOLTIP_W;
+    canvas.height = TOOLTIP_H;
+    canvas.style.cssText = "border-radius:5px;background:#000;max-width:none;";
+    const label = document.createElement("span");
+    label.style.cssText = "font:10px ui-monospace,monospace;color:#9fb2c9;font-variant-numeric:tabular-nums;";
+    box.append(canvas, label);
+    document.body.appendChild(box);
+    tooltipBox = box;
+    tooltip = canvas;
+    tooltipTime = label;
+    return box;
+  }
+  function showTooltip(x, y) {
+    const box = ensureTooltip();
+    box.style.display = "flex";
+    const w = TOOLTIP_W + 14;
+    const flip = x + w + 16 > window.innerWidth;
+    box.style.left = `${flip ? x - w - 12 : x + 16}px`;
+    box.style.top = `${Math.max(8, Math.min(window.innerHeight - TOOLTIP_H - 50, y - TOOLTIP_H / 2))}px`;
+  }
+  function hideTooltip() {
+    if (tooltipBox) tooltipBox.style.display = "none";
+  }
+  var gate = createScrubGate({
+    intervalMs: 100,
+    decode: async ({ media, key, sourceUs, x, y }) => {
+      const canvas = await decodeFrameCanvas(media, key, sourceUs, TOOLTIP_W, TOOLTIP_H);
+      if (!canvas || !tooltipBox || tooltipBox.style.display === "none") return;
+      const ctx = tooltip.getContext("2d");
+      ctx.drawImage(canvas, 0, 0);
+      if (tooltipTime) tooltipTime.textContent = `${(sourceUs / 1e6).toFixed(2)} s`;
+      void x;
+      void y;
+    }
+  });
+  function attachSegmentScrub(block, seg, media) {
+    const key = sourceKeyOf(seg.source);
+    let dragging = false;
+    const sourceUsAt = (clientX) => {
+      const rect = block.getBoundingClientRect();
+      const frac = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+      return scrubSourceUs(seg, frac);
+    };
+    block.addEventListener("pointerdown", () => {
+      dragging = true;
+      gate.cancel();
+      hideTooltip();
+    });
+    block.addEventListener("pointerup", () => {
+      dragging = false;
+    });
+    block.addEventListener("pointerleave", () => {
+      if (!dragging) {
+        gate.cancel();
+        hideTooltip();
+      }
+    });
+    block.addEventListener("pointermove", (ev) => {
+      if (dragging) return;
+      const sourceUs = sourceUsAt(ev.clientX);
+      showTooltip(ev.clientX, ev.clientY);
+      gate.request({ media, key, sourceUs, x: ev.clientX, y: ev.clientY });
+    });
   }
 
   // tools/editor/timeline.ts
@@ -5900,6 +6062,7 @@
       attachWaveform(block, seg, catalogEntry.media.audio, duration);
     } else if (seg.lane.kind === "video" && catalogEntry) {
       attachThumbnails(block, seg, catalogEntry.media, duration);
+      attachSegmentScrub(block, seg, catalogEntry.media);
     }
     return block;
   }
