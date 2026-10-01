@@ -42,20 +42,24 @@ evidence. Ordered after `clustering_20260930`.
       Results.File CWD trap, clip precedent)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Full doc re-audit
+## Phase 3: Full doc re-audit [checkpoint: ce002bc]
 
-- [ ] Task: Compose env re-audit vs every `GetValue`/`GetSection`/env
+- [x] Task: Compose env re-audit vs every `GetValue`/`GetSection`/env
       read at HEAD (clustering: `QORD_NODE_ID`/`QORD_PUBLIC_URL` —
       deliberately NOT in the single-node compose; `QORD_IMPORT_DB`
       passthrough; recording/clip/oidc/server vars unchanged);
-      `docker compose config` validates
-- [ ] Task: README self-host section reflects channels admin, reactions,
+      `docker compose config` validates — audit found QORD_CLIPS
+      MISSING from the single-node compose (clips landed in ephemeral
+      /app/clips, lost on recreate); added, config valid, container
+      re-upped healthy
+- [x] Task: README self-host section reflects channels admin, reactions,
       entry policy, clustering (pointer to the cluster compose +
       OPERATIONS section); CHANGELOG 0.8.0 entry; AGENTS.md release
-      notes
-- [ ] Task: `deploy/CHECKLIST.md` re-timed end to end with the
-      clustering pass (steps 26–30) and channel-admin/reaction
-      additions — still under 15 minutes total
+      notes [ce002bc]
+- [x] Task: `deploy/CHECKLIST.md` re-timed end to end with the
+      clustering pass and channel-admin/reaction additions — still under
+      15 minutes total (reaction pass added as step 25; join-link 26;
+      clustering pass renumbered 27–31)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Final battery + tag v0.8.0
