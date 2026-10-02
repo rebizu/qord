@@ -207,7 +207,9 @@ no passwords).
 
 ## Bots
 
-Admins mint bot accounts (`BOT_MINT` or `POST /bots`) with hashed,
+Building a bot? [BOTS.md](BOTS.md) is the full development guide
+(library, audio sources, mixed mode, raw wire). Admins mint bot
+accounts (`BOT_MINT` or `POST /bots`) with hashed,
 revocable `bot_` tokens. Bots are voice-only publishers: the example
 bot in [`tools/bots`](../tools/bots) streams a synth, a WAV/MP3 file,
 or a mixed audio+video stream into any room:
