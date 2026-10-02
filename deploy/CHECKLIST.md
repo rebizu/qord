@@ -18,13 +18,19 @@ window (or private window) for the two-member steps.
    `docker ps` shows `deploy-qord-1` as `Up … (healthy)` within ~15 s.
 2. **Read the one-time tokens**:
    `docker compose logs qord | grep -E 'token|bootstrap'`
-   → one `tok_…` room invite and one `boot_…` bootstrap (one-shot) line.
-   Save both. They are printed **once** for a fresh database.
-3. **Open** `http://localhost:8080` → the login screen renders.
-4. **Claim the owner account**: choose *use an invite token*, paste the
-   `boot_…` token, pick a name → you land in `general` as `name#1234` with
-   the **owner** role (the one-shot bootstrap claim creates the owner
-   account and its standing membership).
+   → one `token (room invite): tok_…` line and one
+   `bootstrap (claim the owner account, one-shot): boot_…` line (with
+   `QORD_PUBLIC_URL` set, a `setup: open <url>` line as well).
+   Save them. They are printed **once** for a fresh database.
+3. **Open** `http://localhost:8080` → the login screen renders a
+   **setup card** (a fresh install is awaiting its owner).
+4. **Claim the owner account**: on the setup card, enter a display name,
+   paste the `boot_…` token (the card shows the log-grep command with a
+   copy button), *claim owner account* → you land in `general` as
+   `name#1234` with the **owner** role (the one-shot bootstrap claim
+   creates the owner account and its standing membership). A wrong or
+   burned token shows the server's error inline and keeps the card;
+   *claim a regular invite instead* falls back to the classic form.
 5. **Mint a member invite**: invites panel → mint for `general`, 1 use → an
    `inv_…` token appears.
 

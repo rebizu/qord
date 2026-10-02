@@ -1008,3 +1008,41 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   black canvas (playhead past the timeline) and identical glyphs;
   driver mutations MUST `h.commit()` (undo restores the last snapshot;
   uncommitted changes vanish — the hook now exposes commit()).
+
+## Fresh-install setup notes (added after fresh-install-setup_20261001)
+
+- `GET /auth/methods` carries additive `hasOwner` (false ONLY when the
+  bootstrap token is still claimable — row exists, unredeemed). A
+  pre-bootstrap/legacy DB (no row) and a redeemed row are both `true`:
+  normal running servers. `IBootstrapStore.IsClaimable()` implements it
+  on SQLite/PG/MySQL with provider-neutral SQL (`SELECT COUNT(*) …
+  token_hash IS NOT NULL`); composed via StorageFamilies like every
+  store. No token material ever crosses the HTTP surface — the
+  owner-claim-requires-the-log-token property is untouched.
+- `parseAuthMethods`/`fetchAuthMethods` now return
+  `{ providers, hasOwner }` — NOT a bare array. `hasOwner` defaults
+  true and only an EXPLICIT boolean false is a fresh install (old
+  servers, garbage, failed fetches all render the classic login).
+  ForeignJoin passes `.providers` to decideJoin (unchanged shape).
+- Login.svelte's setup card shows when `!hasOwner && !setupDismissed`
+  (the fallback link restores the classic form for non-owner visitors
+  on a fresh install — never remove that escape hatch). It claims via
+  the EXISTING `AuthFlow.claim(boot, name, 'general')`; a refusal keeps
+  the card with the server's ERR inline. hasOwner true/unknown must
+  keep the login UI byte-identical.
+- First-boot print labels: `token (room invite): tok_…` and
+  `bootstrap (claim the owner account, one-shot): boot_…`; with
+  `QORD_PUBLIC_URL` set, a `setup: open <url>` line (empty counts as
+  unset — the compose `${VAR:-}` rule).
+- Live gate: `pnpm --filter @qord/gate fresh-setup` against a prebuilt
+  image (`docker build -f deploy/Dockerfile -t qord:setup-live .`) —
+  throwaway container+volume, real Chrome via CDP: card → wrong-token
+  ERR → owner claim → wire flip → session-less second visitor sees the
+  classic login; screenshots under /tmp/qord-setup-live/.
+- Gate herding: ONE CDP debug port PER chrome — `chrome.kill()` only
+  signals the main process and a surviving child HOLDS the debug port
+  (a follow-up chrome on the same port silently connects to the DEAD
+  run's pages; the first fresh-setup run "verified" visitor 2 against
+  the owner's still-open chat). Kill chromes by process GROUP
+  (spawn detached + `kill(-pid)`), and never `pkill -f` a string your
+  own command line contains — it kills your own shell mid-command.

@@ -219,9 +219,18 @@ app.Lifetime.ApplicationStarted.Register(() =>
     Console.WriteLine($"  database: {DescribeDatabase(dbProvider, dbPath)}");
     if (cluster is not null)
         Console.WriteLine($"  cluster : node {cluster.NodeId}, clients reach me at {cluster.PublicUrl}");
-    Console.WriteLine($"  token   : {inviteToken} (room: {defaultRoom})");
+    Console.WriteLine($"  token (room invite): {inviteToken} (room: {defaultRoom})");
     if (bootstrapToken is not null)
-        Console.WriteLine($"  bootstrap: {bootstrapToken} (one-shot; first CLAIM becomes the owner)");
+    {
+        // Fresh-install setup (fresh-install-setup_20261001): both tokens
+        // carry plain labels so a log reader can tell them apart, and the
+        // login screen's claim card walks the hoster through this one.
+        Console.WriteLine($"  bootstrap (claim the owner account, one-shot): {bootstrapToken}");
+        // Empty counts as unset — compose defaults `${VAR:-}` set "".
+        var publicUrl = Environment.GetEnvironmentVariable("QORD_PUBLIC_URL");
+        if (!string.IsNullOrWhiteSpace(publicUrl))
+            Console.WriteLine($"  setup   : open {publicUrl.TrimEnd('/')}");
+    }
     if (oidc.Enabled)
         Console.WriteLine($"  oidc    : {oidc.Issuer} (sign in with {oidc.Label})");
     Console.WriteLine($"  recordings: {Path.GetFullPath(recordingsDir)}");

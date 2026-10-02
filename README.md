@@ -21,6 +21,12 @@ On a fresh database the server prints:
 - the one-shot **bootstrap token** — the first claim made with it becomes the
   **owner** (admin: invite minting/listing/revoking).
 
+The login screen knows a fresh install when it sees one (`hasOwner` on
+`/auth/methods`) and shows a **setup card**: enter a name, paste the
+`boot_…` token (the card prints the `docker compose logs qord | grep
+bootstrap` command with a copy button), claim — you land in `#general` as
+the owner. The token only ever lives in the server log.
+
 ## How sign-in works
 
 - **Invites** are the universal fallback and the *only* room-access mechanism:
@@ -236,7 +242,9 @@ docker compose up --build -d
 docker compose logs qord        # prints the invite + bootstrap tokens once
 ```
 
-Open `http://<host>:8080`, claim the invite, done — recordings live in
+Open `http://<host>:8080` — a fresh install shows the **setup card**: name +
+`boot_…` token → *claim owner account* → you're the owner, in `#general`.
+Claim the invite for member accounts, done — recordings live in
 `deploy/data/recordings`, clips in `deploy/data/clips`, and the database
 in `deploy/data/qord.db` (the volume is all the state; wiping it resets
 the instance).
