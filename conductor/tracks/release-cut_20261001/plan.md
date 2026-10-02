@@ -6,9 +6,11 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Dev-tree battery at HEAD
 
-- [ ] Task: `pnpm -r build`, all package tests, `npm run selftest`,
-      `dotnet test server/Qord.slnx` — all green at HEAD
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: `pnpm -r build`, all package tests, `npm run selftest`,
+      `dotnet test server/Qord.slnx` — all green at HEAD (35 TS suites,
+      selftest GREEN, 380/380)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      (note attached to 448d11a)
 
 ## Phase 2: Image build + container battery
 
