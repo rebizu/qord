@@ -47,14 +47,17 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Docs re-audit
 
-- [ ] Task: README feature/quickstart refresh (edit sharing, /e pages,
+- [x] Task: README feature/quickstart refresh (edit sharing, /e pages,
       EDL v4/v5, pan-monitor-only note)
-- [ ] Task: deploy/CHECKLIST.md — v0.9.0 fresh-eyes owner checklist
+- [x] Task: deploy/CHECKLIST.md — v0.9.0 fresh-eyes owner checklist
       (incl. the listening pass + fresh-eyes editor pass as pre-tag
-      items)
-- [ ] Task: OPERATIONS.md + PROTOCOL.md re-audit (edits HTTP surface
-      line; confirm golden transcript untouched)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      items) (step 17 extended + new 17b share-link walkthrough + step
+      18 blocking-listening language)
+- [x] Task: OPERATIONS.md + PROTOCOL.md re-audit (edits HTTP surface
+      line; confirm golden transcript untouched) (new Edit-sharing
+      section; PROTOCOL unchanged — no wire surface, golden untouched
+      since e8d9466)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 5: Owner pass + tag
 
