@@ -16,13 +16,26 @@ export interface AuthMethod {
   url: string;
 }
 
+/** The parsed /auth/methods payload: the advertised providers plus the
+ * fresh-install signal (fresh-install-setup_20261001) — `hasOwner: false`
+ * means the bootstrap token is still claimable and the login screen offers
+ * its owner-claim card. Legacy payloads without the field default to true:
+ * an old server always renders the classic login. */
+export interface AuthMethods {
+  providers: AuthMethod[];
+  hasOwner: boolean;
+}
+
+const NO_METHODS: AuthMethods = { providers: [], hasOwner: true };
+
 /** Parses the /auth/methods payload. Tolerant by design: anything unexpected
  * (OIDC off, old server, garbage) degrades to "no providers" so the login
- * screen renders exactly the invite form it always did. */
-export function parseAuthMethods(payload: unknown): AuthMethod[] {
-  if (typeof payload !== 'object' || payload === null) return [];
+ * screen renders exactly the invite form it always did. Only an explicit
+ * `hasOwner: false` is a fresh install — absent or non-boolean stays true. */
+export function parseAuthMethods(payload: unknown): AuthMethods {
+  if (typeof payload !== 'object' || payload === null) return NO_METHODS;
   const providers = (payload as { providers?: unknown }).providers;
-  if (!Array.isArray(providers)) return [];
+  if (!Array.isArray(providers)) return NO_METHODS;
   const methods: AuthMethod[] = [];
   for (const entry of providers) {
     if (typeof entry !== 'object' || entry === null) continue;
@@ -32,18 +45,20 @@ export function parseAuthMethods(payload: unknown): AuthMethod[] {
       methods.push({ id, label, url });
     }
   }
-  return methods;
+  const hasOwner = (payload as { hasOwner?: unknown }).hasOwner;
+  return { providers: methods, hasOwner: hasOwner !== false };
 }
 
 /** Fetches the advertised providers from `{baseUrl}/auth/methods`. A failed
- * request is "no providers" — the button never becomes a hard dependency. */
-export async function fetchAuthMethods(fetchFn: typeof fetch, baseUrl: string): Promise<AuthMethod[]> {
+ * request is "no providers, normal install" — the button never becomes a
+ * hard dependency. */
+export async function fetchAuthMethods(fetchFn: typeof fetch, baseUrl: string): Promise<AuthMethods> {
   try {
     const response = await fetchFn(`${baseUrl.replace(/\/+$/, '')}/auth/methods`);
-    if (!response.ok) return [];
+    if (!response.ok) return NO_METHODS;
     return parseAuthMethods(await response.json());
   } catch {
-    return [];
+    return NO_METHODS;
   }
 }
 

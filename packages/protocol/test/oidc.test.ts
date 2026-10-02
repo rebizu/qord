@@ -49,19 +49,44 @@ async function main(): Promise<number> {
   // --- parseAuthMethods: the /auth/methods contract, tolerant of "off".
   {
     const off = parseAuthMethods({ providers: [] });
-    check(off.length === 0, 'empty provider list parses to []');
-    check(parseAuthMethods({}).length === 0, 'missing providers field parses to []');
-    check(parseAuthMethods(null).length === 0, 'null payload parses to []');
-    check(parseAuthMethods('nonsense').length === 0, 'garbage payload parses to []');
+    check(off.providers.length === 0, 'empty provider list parses to []');
+    check(parseAuthMethods({}).providers.length === 0, 'missing providers field parses to []');
+    check(parseAuthMethods(null).providers.length === 0, 'null payload parses to []');
+    check(parseAuthMethods('nonsense').providers.length === 0, 'garbage payload parses to []');
 
     const on = parseAuthMethods({
       providers: [{ id: 'oidc', label: 'Google', url: '/auth/oidc/login' }],
     });
-    check(on.length === 1, 'advertised provider is listed');
-    check(on[0]!.id === 'oidc' && on[0]!.label === 'Google' && on[0]!.url === '/auth/oidc/login',
+    check(on.providers.length === 1, 'advertised provider is listed');
+    check(on.providers[0]!.id === 'oidc' && on.providers[0]!.label === 'Google'
+      && on.providers[0]!.url === '/auth/oidc/login',
       'provider id/label/url round-trip');
-    check(parseAuthMethods({ providers: [{ nope: true }, 'x'] }).length === 0,
+    check(parseAuthMethods({ providers: [{ nope: true }, 'x'] }).providers.length === 0,
       'malformed provider entries are skipped');
+  }
+
+  // --- parseAuthMethods hasOwner: the fresh-install signal
+  // (fresh-install-setup_20261001). Only an explicit false opens the setup
+  // card; anything else (old server, garbage) is a normal running install.
+  {
+    const fresh = parseAuthMethods({ providers: [], hasOwner: false });
+    check(fresh.hasOwner === false, 'fresh-install payload surfaces hasOwner false');
+    check(fresh.providers.length === 0, 'fresh-install payload keeps the providers array');
+
+    const claimed = parseAuthMethods({
+      providers: [{ id: 'oidc', label: 'Google', url: '/auth/oidc/login' }],
+      hasOwner: true,
+    });
+    check(claimed.hasOwner === true, 'claimed payload surfaces hasOwner true');
+    check(claimed.providers.length === 1 && claimed.providers[0]!.label === 'Google',
+      'hasOwner true keeps advertised providers');
+
+    check(parseAuthMethods({ providers: [] }).hasOwner === true,
+      'legacy payload without the field defaults hasOwner true');
+    check(parseAuthMethods({}).hasOwner === true, 'missing providers still defaults hasOwner true');
+    check(parseAuthMethods(null).hasOwner === true, 'null payload defaults hasOwner true');
+    check(parseAuthMethods({ providers: [], hasOwner: 'garbage' }).hasOwner === true,
+      'non-boolean hasOwner defaults true (only explicit false is a fresh install)');
   }
 
   // --- fetchAuthMethods: hits /auth/methods relative to the server base.
@@ -71,12 +96,20 @@ async function main(): Promise<number> {
     });
     const methods = await fetchAuthMethods(fetch, 'http://127.0.0.1:8080');
     check(urls[0] === 'http://127.0.0.1:8080/auth/methods', 'fetch hits /auth/methods on the base URL');
-    check(methods.length === 1 && methods[0]!.label === 'Google', 'fetch returns advertised providers');
+    check(methods.providers.length === 1 && methods.providers[0]!.label === 'Google',
+      'fetch returns advertised providers');
   }
   {
     const { fetch } = fetchStub('ignored', false);
     const methods = await fetchAuthMethods(fetch, 'http://127.0.0.1:8080');
-    check(methods.length === 0, 'failed discovery falls back to no providers');
+    check(methods.providers.length === 0, 'failed discovery falls back to no providers');
+    check(methods.hasOwner === true, 'failed discovery falls back to a normal install');
+  }
+  {
+    const { fetch } = fetchStub({ providers: [], hasOwner: false });
+    const methods = await fetchAuthMethods(fetch, 'http://127.0.0.1:8080');
+    check(methods.providers.length === 0 && methods.hasOwner === false,
+      'fetch surfaces the fresh-install signal end to end');
   }
 
   // --- captureCallbackSession: complete.html#session=ses_... → stored.

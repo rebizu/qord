@@ -45,10 +45,15 @@
   let foreign = $state<{ origin: string; token: string } | null>(null);
 
   // Advertised sign-in providers; empty (and the UI unchanged) when the
-  // server runs with Auth:Oidc disabled — the default.
+  // server runs with Auth:Oidc disabled — the default. hasOwner false marks
+  // a fresh install awaiting its owner (fresh-install-setup_20261001).
   let methods = $state<AuthMethod[]>([]);
+  let hasOwner = $state(true);
   $effect(() => {
-    void fetchAuthMethods(fetch, origin).then((found) => (methods = found));
+    void fetchAuthMethods(fetch, origin).then((found) => {
+      methods = found.providers;
+      hasOwner = found.hasOwner;
+    });
   });
 
   // A /join/<token> handoff (or ?join= paste): a foreign origin opens the

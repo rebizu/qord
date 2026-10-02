@@ -21,9 +21,10 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first)
 
-- [ ] Task: Write failing node tests (oidc.test.ts): parseAuthMethods
+- [x] Task: Write failing node tests (oidc.test.ts): parseAuthMethods
       surfaces hasOwner; legacy payload without the field defaults true
-- [ ] Task: Implement in packages/protocol/src/oidc.ts; tests green;
+      (red = FAIL fresh-install payload surfaces hasOwner false)
+- [~] Task: Implement in packages/protocol/src/oidc.ts; tests green;
       commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 

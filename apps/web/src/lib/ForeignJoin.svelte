@@ -61,7 +61,7 @@
         fetchAuthMethods(fetch, origin),
       ]);
       manifest = foundManifest;
-      methods = foundMethods;
+      methods = foundMethods.providers;
       probing = false;
       name = scopedStore(browserStore, activeOrigin).get('qord.name') ?? '';
     })();
