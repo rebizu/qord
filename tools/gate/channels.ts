@@ -70,7 +70,7 @@ function startSfu(dir: string): Promise<Instance> {
     child.stdout!.on('data', (chunk) => {
       out += String(chunk);
       const base = out.match(/Now listening on: (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
-      const boot = out.match(/bootstrap: (boot_[0-9A-Fa-f]+)/)?.[1];
+      const boot = out.match(/(boot_[0-9A-Fa-f]+)/)?.[1];
       if (base && boot) {
         clearTimeout(timer);
         resolve({ proc: child, base, boot });

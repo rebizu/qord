@@ -113,12 +113,12 @@ function startSfu(nodeId: string, port: number, dir: string, dbEnv: Record<strin
       reject(new Error(`SFU ${nodeId} did not boot: ${out}`));
     }, 60_000);
     const done = () => {
-      if (base && (!wantBoot || out.includes('bootstrap:'))) {
+      if (base && (!wantBoot || out.includes('boot_'))) {
         clearTimeout(timer);
         resolve({
           proc: child,
           base,
-          boot: out.match(/bootstrap: (boot_[0-9A-Fa-f]+)/)?.[1] ?? '',
+          boot: out.match(/(boot_[0-9A-Fa-f]+)/)?.[1] ?? '',
         });
       }
     };

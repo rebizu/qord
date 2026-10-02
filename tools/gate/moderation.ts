@@ -65,7 +65,7 @@ function startSfu(dir: string): Promise<Instance> {
     child.stdout!.on('data', (chunk) => {
       out += String(chunk);
       const wsMatch = /ws url  : http:\/\/127\.0\.0\.1:(\d+)ws/.exec(out);
-      const bootMatch = /bootstrap: (\S+)/.exec(out);
+      const bootMatch = /(boot_[0-9A-Fa-f]+)/.exec(out);
       if (wsMatch && bootMatch) {
         clearTimeout(timer);
         resolve({ proc: child, base: `http://127.0.0.1:${wsMatch[1]}`, boot: bootMatch[1] });
