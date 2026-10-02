@@ -50,7 +50,8 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 4: Boot log labels + docs
 
-- [ ] Task: First-boot print labels the two tokens (+ QORD_PUBLIC_URL
+- [x] Task: First-boot print labels the two tokens (+ QORD_PUBLIC_URL
       setup line); README quickstart + CHECKLIST step 2 note the card;
-      AGENTS.md notes
+      AGENTS.md notes `1a2a25b` (labels boot-verified live with
+      unset/empty/public URL; battery green)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
