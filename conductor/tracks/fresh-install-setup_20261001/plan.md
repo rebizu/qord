@@ -24,8 +24,9 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Write failing node tests (oidc.test.ts): parseAuthMethods
       surfaces hasOwner; legacy payload without the field defaults true
       (red = FAIL fresh-install payload surfaces hasOwner false)
-- [~] Task: Implement in packages/protocol/src/oidc.ts; tests green;
-      commit
+- [x] Task: Implement in packages/protocol/src/oidc.ts; tests green;
+      commit `c861aed` ({ providers, hasOwner } shape; explicit-false-only
+      fresh signal; consumers adapted; 10 new node checks)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client — Login setup card (CDP-verified)
