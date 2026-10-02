@@ -1,0 +1,16 @@
+{
+  "name": "@qord/guide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Feature-guide screenshot tour — drives the real app (headless Chrome + node bots) and captures docs/guide/img/*.png for docs/GUIDE.md",
+  "type": "module",
+  "scripts": {
+    "tour": "esbuild tour.ts --bundle --platform=node --format=cjs --outfile=tour.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node tour.cjs"
+  },
+  "dependencies": {
+    "@qord/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

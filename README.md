@@ -27,6 +27,9 @@ The login screen knows a fresh install when it sees one (`hasOwner` on
 bootstrap` command with a copy button), claim — you land in `#general` as
 the owner. The token only ever lives in the server log.
 
+A walkthrough of every feature with screenshots lives in
+[docs/GUIDE.md](docs/GUIDE.md).
+
 ## How sign-in works
 
 - **Invites** are the universal fallback and the *only* room-access mechanism:
