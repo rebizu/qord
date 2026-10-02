@@ -14,17 +14,25 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 2: Image build + container battery
 
-- [ ] Task: Rebuild the deploy image from HEAD (deploy/ compose path,
+- [x] Task: Rebuild the deploy image from HEAD (deploy/ compose path,
       fresh data volume) and boot it
-- [ ] Task: New edit-share probe vs the container (mint → member
+- [x] Task: New edit-share probe vs the container (mint → member
       /e/<share> replay → outsider 403 → unknown 404); bundle via
       esbuild, honor herding rules (fresh data, port discipline)
-- [ ] Task: Full standing gate battery vs the container: reactions,
+      (8/8 HTTP checks + browser replay: resolve ok, clock end-stops,
+      container media decodes node-side — 12 frames, 18341 lit samples)
+- [x] Task: Full standing gate battery vs the container: reactions,
       moderation2, channels, federation, sessions, search, perms,
       m4_crash, cluster, mixed-record, mixed-browser, editor-handles
-- [ ] Task: Served-client browser boot (headless Chrome → login →
-      claimed session → chat view, zero console errors)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      (ALL GREEN — fresh cycle per boot-consuming gate; m4_crash via
+      docker SIGKILL → restart → CRASH-RECOVERY VERIFY GREEN; mixed-
+      record needed repo-root cwd for the bot spawn; search on Lounge —
+      fresh DBs lack 'gaming')
+- [x] Task: Served-client browser boot (headless Chrome → login →
+      claimed session → chat view, zero console errors) (zero console
+      errors on the live chat view; recordings panel listed container
+      recordings)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Provider parity
 
