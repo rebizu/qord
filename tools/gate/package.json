@@ -17,7 +17,8 @@
     "reactions": "esbuild reactions.ts --bundle --platform=node --format=cjs --outfile=reactions.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node reactions.cjs",
     "channels": "esbuild channels.ts --bundle --platform=node --format=cjs --outfile=channels.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node channels.cjs",
     "moderation2": "esbuild moderation2.ts --bundle --platform=node --format=cjs --outfile=moderation2.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node moderation2.cjs",
-    "cluster": "esbuild cluster.ts --bundle --platform=node --format=cjs --outfile=cluster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node cluster.cjs"
+    "cluster": "esbuild cluster.ts --bundle --platform=node --format=cjs --outfile=cluster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node cluster.cjs",
+    "fresh-setup": "esbuild fresh_setup.ts --bundle --platform=node --format=cjs --outfile=fresh_setup.cjs --log-level=warning && node fresh_setup.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",

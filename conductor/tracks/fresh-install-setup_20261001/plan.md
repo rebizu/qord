@@ -33,7 +33,7 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Client — Login setup card (CDP-verified)
 
-- [ ] Task: Implement the setup card in Login.svelte (hasOwner false →
+- [~] Task: Implement the setup card in Login.svelte (hasOwner false →
       name+token+claim via AuthFlow into general, log-grep command with
       copy button, inline ERR on refusal; hasOwner true/unknown → UI
       byte-identical)

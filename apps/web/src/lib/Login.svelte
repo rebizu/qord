@@ -43,6 +43,11 @@
   let room = $state(scoped.get('qord.room') ?? 'general');
   let error = $state('');
   let foreign = $state<{ origin: string; token: string } | null>(null);
+  // Fresh-install setup card (fresh-install-setup_20261001): hasOwner false
+  // means the bootstrap token is still claimable. The card leads until the
+  // owner claims or explicitly falls back to the classic invite form.
+  let setupDismissed = $state(false);
+  let copied = $state(false);
 
   // Advertised sign-in providers; empty (and the UI unchanged) when the
   // server runs with Auth:Oidc disabled — the default. hasOwner false marks
@@ -55,6 +60,10 @@
       hasOwner = found.hasOwner;
     });
   });
+
+  // The setup card leads on a fresh install; a methods-fetch failure (or an
+  // old server without the field) defaults to the classic login.
+  let showSetup = $derived(!hasOwner && !setupDismissed && mode !== 'invite-needed');
 
   // A /join/<token> handoff (or ?join= paste): a foreign origin opens the
   // foreign-join dialog; same-origin links just prefill the invite field.
@@ -177,6 +186,52 @@
   function reroll() {
     discrim = String(1 + Math.floor(Math.random() * 9999)).padStart(4, '0');
   }
+
+  /** The one command a self-hoster needs to find the owner token — printed
+   * once on first boot (fresh-install-setup_20261001). */
+  const SETUP_LOG_COMMAND = 'docker compose logs qord | grep bootstrap';
+
+  async function copyLogCommand() {
+    try {
+      await navigator.clipboard.writeText(SETUP_LOG_COMMAND);
+      copied = true;
+      setTimeout(() => (copied = false), 1500);
+    } catch {
+      // Clipboard unavailable (permissions/http) — the command sits in the
+      // card as text; nothing to recover.
+    }
+  }
+
+  /** Setup card: the boot_ token from the server log claims the OWNER
+   * account straight into #general. This is the existing CLAIM flow — wire
+   * and storage untouched; a refusal (wrong/burned token) shows the
+   * server's ERR inline and keeps the card up. */
+  async function claimOwner(event: SubmitEvent) {
+    event.preventDefault();
+    if (!name.trim() || !token.trim()) {
+      error = 'display name and the boot_ token are required';
+      return;
+    }
+    room = 'general';
+    mode = 'claiming';
+    error = '';
+    try {
+      const identity = await authFlow.claim(token.trim(), name.trim(), 'general');
+      const connection = new SfuConnection({
+        url: wsUrlFor(origin),
+        room: 'general',
+        name: identity.name,
+        token: identity.session,
+      });
+      const identityPromise = awaitIdent(connection);
+      await connection.connect();
+      persistRoom();
+      onStart(connection, (await identityPromise) ?? identity, 'general');
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      mode = 'login';
+    }
+  }
 </script>
 
 {#if foreign}
@@ -193,7 +248,7 @@
   />
 {:else}
   <div class="login">
-    <form onsubmit={mode === 'invite-needed' ? joinWithInvite : claimAndJoin}>
+    <form onsubmit={mode === 'invite-needed' ? joinWithInvite : showSetup ? claimOwner : claimAndJoin}>
       {#if mode === 'invite-needed'}
         <h1><span class="mark">qord</span></h1>
         <p class="hint">welcome back, {authFlow.storedName() ?? 'friend'} — you need an invite for #{room}</p>
@@ -212,6 +267,40 @@
         </button>
         <button class="link" type="button" onclick={() => { authFlow.logout(); mode = 'login'; token = ''; }}>
           sign in as someone else
+        </button>
+      {:else if showSetup}
+        <h1><span class="mark">qord</span></h1>
+        <p class="hint">fresh install — claim the owner account</p>
+        <p class="hint">
+          this server has no owner yet. the first claim with its bootstrap
+          token becomes the owner, so the token only lives in the server log.
+        </p>
+
+        <label>
+          display name
+          <input bind:value={name} placeholder="alice" maxlength="32" />
+        </label>
+
+        <label>
+          bootstrap token (from the server log)
+          <input bind:value={token} placeholder="boot_…" spellcheck="false" />
+        </label>
+
+        <div class="loghint">
+          <code>{SETUP_LOG_COMMAND}</code>
+          <button type="button" onclick={copyLogCommand}>{copied ? 'copied' : 'copy'}</button>
+        </div>
+        <p class="hint">not on docker? run the server and read its output — the token prints once, on the first boot.</p>
+
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {/if}
+
+        <button class="primary" type="submit" disabled={mode === 'claiming'}>
+          {mode === 'claiming' ? 'claiming…' : 'claim owner account'}
+        </button>
+        <button class="link" type="button" onclick={() => { setupDismissed = true; error = ''; }}>
+          claim a regular invite instead
         </button>
       {:else}
         <h1><span class="mark">qord</span></h1>
@@ -319,6 +408,26 @@
   }
   .discrim button {
     flex: none;
+  }
+  .loghint {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .loghint code {
+    display: block;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--fg-1);
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 7px 9px;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .loghint button {
+    align-self: flex-end;
   }
   .error {
     margin: 0;
