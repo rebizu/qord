@@ -19,7 +19,7 @@ checkpoints, git notes). All paths repo-relative.
       (384/384 xUnit, TS build + selftest green; report in the commit note;
       user-facing check delegated to the Phase 3 CDP pass)
 
-## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first)
+## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first) [checkpoint: c861aed]
 
 - [x] Task: Write failing node tests (oidc.test.ts): parseAuthMethods
       surfaces hasOwner; legacy payload without the field defaults true
@@ -27,7 +27,9 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Implement in packages/protocol/src/oidc.ts; tests green;
       commit `c861aed` ({ providers, hasOwner } shape; explicit-false-only
       fresh signal; consumers adapted; 10 new node checks)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `c861aed`
+      (protocol suites green; svelte edits are wiring-only, CDP pass in
+      Phase 3 covers the rendered card)
 
 ## Phase 3: Client — Login setup card (CDP-verified)
 
