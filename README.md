@@ -42,7 +42,7 @@ A walkthrough of every feature with screenshots lives in
 - **Bots** are admin-minted machine accounts (`name#1234`, role `bot`) with a
   revocable `bot_` token. They join rooms like any client but are
   **voice-only**: exactly one live audio sid; chat, search, video and
-  recording are refused server-side. See [Bots](#bots).
+  recording are refused server-side. See [Bots](#bots) and the bot development guide, [docs/BOTS.md](docs/BOTS.md).
 - **Federation basics** (linking two servers): the client is a user agent
   holding N servers — invite links are shareable URLs, sessions stay scoped
   to the origin that issued them, and one live connection is active at a
