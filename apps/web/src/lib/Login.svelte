@@ -82,8 +82,8 @@
     if (foreign === null && mode === 'login' && authFlow.storedSession()) void resume();
   });
 
-  function persistRoom() {
-    scoped.set('qord.room', room.trim() || 'general');
+  function persistRoom(roomName = room.trim() || 'general') {
+    scoped.set('qord.room', roomName);
   }
 
   /** Stored-session path: JOIN + AUTH ses. "not a member of this room" keeps
@@ -212,7 +212,6 @@
       error = 'display name and the boot_ token are required';
       return;
     }
-    room = 'general';
     mode = 'claiming';
     error = '';
     try {
@@ -225,7 +224,9 @@
       });
       const identityPromise = awaitIdent(connection);
       await connection.connect();
-      persistRoom();
+      // Override, not state: a refused claim must leave the visitor's stored
+      // room preference exactly as it was.
+      persistRoom('general');
       onStart(connection, (await identityPromise) ?? identity, 'general');
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

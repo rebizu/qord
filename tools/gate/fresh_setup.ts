@@ -97,6 +97,12 @@ class CdpWs {
         result?: { value?: unknown };
         exceptionDetails?: unknown;
       };
+      // A method-level CDP error arrives as { error } — silently returning
+      // undefined here once cost a full debug cycle (the poll just saw
+      // `undefined` with no clue why).
+      if (!result && !exceptionDetails) {
+        throw new Error(`evaluate ${expression.slice(0, 40)} failed: ${JSON.stringify(res).slice(0, 200)}`);
+      }
       if (exceptionDetails) {
         throw new Error(`evaluate failed: ${JSON.stringify(exceptionDetails)}`);
       }
@@ -176,25 +182,29 @@ class CdpWs {
   }
 }
 
-const PAGE_HELPERS = `
-window.__qg = {
-  setInput(sel, value) {
-    const el = document.querySelector(sel);
+// Interactions are stateless IIFEs evaluated per call: a persistent
+// window.__qg helper object vanished across late page reloads and turned
+// DOM-correct pages into false failures — page-side state was the entire
+// flake class, so checks and interactions carry none.
+function evalInput(selector: string, value: string): string {
+  return `(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
     if (!el) return false;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
     el.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
-  },
-  clickText(text) {
+  })()`;
+}
+
+function evalClick(text: string): string {
+  return `(() => {
     const el = [...document.querySelectorAll('button, li')].find(
-      (b) => b.textContent && b.textContent.trim().toLowerCase() === text);
+      (b) => b.textContent && b.textContent.trim().toLowerCase() === ${JSON.stringify(text)});
     if (!el) return false;
     el.click();
     return true;
-  },
-};
-true;
-`;
+  })()`;
+}
 
 async function pollPage(ws: CdpWs, expression: string, label: string, timeoutMs: number): Promise<unknown> {
   const deadline = Date.now() + timeoutMs;
@@ -204,7 +214,15 @@ async function pollPage(ws: CdpWs, expression: string, label: string, timeoutMs:
     if (last && last !== 'false') return last;
     await new Promise((r) => setTimeout(r, 300));
   }
-  throw new Error(`page poll timeout: ${label} (last: ${String(last)})`);
+  let where = '';
+  try {
+    where = String(await ws.evaluate(
+      `JSON.stringify({ href: location.href, ready: document.readyState, qg: typeof window.__qg, app: document.querySelector('#app') ? document.querySelector('#app').children.length : -1 })`));
+    await screenshot(ws, `${SHOT_DIR}/debug-${label.replace(/\W+/g, '-')}.png`);
+  } catch (e) {
+    where = `diag failed: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  throw new Error(`page poll timeout: ${label} (last: ${String(last)}) [${where}]`);
 }
 
 async function screenshot(ws: CdpWs, file: string): Promise<void> {
@@ -270,7 +288,19 @@ async function openPage(debugPort: number, base: string): Promise<{ chrome: Chil
     throw new Error('chrome never opened the web client');
   }
   const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
-  await ws.evaluate(PAGE_HELPERS);
+  // /json/list can surface the target while the navigation is still in
+  // flight; evaluating before the document commits errors out. Wait for
+  // readyState complete before driving the page.
+  const readyDeadline = Date.now() + 20_000;
+  for (;;) {
+    try {
+      if (await ws.evaluate(`document.readyState`) === 'complete') break;
+    } catch {
+      // context not up yet — retry
+    }
+    if (Date.now() > readyDeadline) throw new Error('page never reached readyState complete');
+    await new Promise((r) => setTimeout(r, 250));
+  }
   return { chrome, ws };
 }
 
@@ -338,7 +368,7 @@ async function main(): Promise<number> {
     const first = await openPage(debugPort, base);
     try {
       await pollPage(first.ws,
-        `window.__qg && document.querySelector('input[placeholder="boot_…"]') !== null`,
+        `document.querySelector('input[placeholder="boot_…"]') !== null`,
         'setup card', 15_000);
       const commandShown = await first.ws.evaluate(
         `[...document.querySelectorAll('code')].some((c) => c.textContent === 'docker compose logs qord | grep bootstrap')`);
@@ -352,13 +382,13 @@ async function main(): Promise<number> {
 
       // Copy click must not throw (clipboard may be denied headless — the
       // card catches and keeps the command visible).
-      await first.ws.evaluate(`window.__qg.clickText('copy')`);
+      await first.ws.evaluate(evalClick('copy'));
       check(true, 'copy button clicked without breaking the card');
 
       // Wrong token: the server's ERR shows inline and the card stays.
-      await first.ws.evaluate(`window.__qg.setInput('input[placeholder="alice"]', 'opa')`);
-      await first.ws.evaluate(`window.__qg.setInput('input[placeholder="boot_…"]', 'boot_wrongtoken')`);
-      await first.ws.evaluate(`window.__qg.clickText('claim owner account')`);
+      await first.ws.evaluate(evalInput('input[placeholder="alice"]', 'opa'));
+      await first.ws.evaluate(evalInput('input[placeholder="boot_…"]', 'boot_wrongtoken'));
+      await first.ws.evaluate(evalClick('claim owner account'));
       await pollPage(first.ws,
         `document.querySelector('.error') !== null && document.querySelector('.error').textContent.length > 0`,
         'inline ERR on wrong token', 15_000);
@@ -371,8 +401,8 @@ async function main(): Promise<number> {
       await screenshot(first.ws, `${SHOT_DIR}/2-wrong-token.png`);
 
       // The real token claims the owner straight into #general.
-      await first.ws.evaluate(`window.__qg.setInput('input[placeholder="boot_…"]', '${bootToken}')`);
-      await first.ws.evaluate(`window.__qg.clickText('claim owner account')`);
+      await first.ws.evaluate(evalInput('input[placeholder="boot_…"]', bootToken));
+      await first.ws.evaluate(evalClick('claim owner account'));
       await pollPage(first.ws, `document.querySelector('.voice-channel') !== null`, 'chat as owner', 15_000);
       check(true, 'owner claimed through the card and landed in #general');
       await screenshot(first.ws, `${SHOT_DIR}/3-owner-chat.png`);
@@ -388,7 +418,7 @@ async function main(): Promise<number> {
     const second = await openPage(debugPort2, base);
     try {
       await pollPage(second.ws,
-        `window.__qg && document.querySelector('input[placeholder="tok_… / inv_…"]') !== null`,
+        `document.querySelector('input[placeholder="tok_… / inv_…"]') !== null`,
         'classic login form', 15_000);
       check(await second.ws.evaluate(
         `document.querySelector('input[placeholder="boot_…"]') === null`) === true,

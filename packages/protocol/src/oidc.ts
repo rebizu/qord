@@ -26,16 +26,18 @@ export interface AuthMethods {
   hasOwner: boolean;
 }
 
-const NO_METHODS: AuthMethods = { providers: [], hasOwner: true };
+/** A fresh degenerate result per call — a shared mutable constant would let
+ * one caller's mutation of `providers` leak into every other result. */
+const noMethods = (): AuthMethods => ({ providers: [], hasOwner: true });
 
 /** Parses the /auth/methods payload. Tolerant by design: anything unexpected
  * (OIDC off, old server, garbage) degrades to "no providers" so the login
  * screen renders exactly the invite form it always did. Only an explicit
  * `hasOwner: false` is a fresh install — absent or non-boolean stays true. */
 export function parseAuthMethods(payload: unknown): AuthMethods {
-  if (typeof payload !== 'object' || payload === null) return NO_METHODS;
+  if (typeof payload !== 'object' || payload === null) return noMethods();
   const providers = (payload as { providers?: unknown }).providers;
-  if (!Array.isArray(providers)) return NO_METHODS;
+  if (!Array.isArray(providers)) return noMethods();
   const methods: AuthMethod[] = [];
   for (const entry of providers) {
     if (typeof entry !== 'object' || entry === null) continue;
@@ -55,10 +57,10 @@ export function parseAuthMethods(payload: unknown): AuthMethods {
 export async function fetchAuthMethods(fetchFn: typeof fetch, baseUrl: string): Promise<AuthMethods> {
   try {
     const response = await fetchFn(`${baseUrl.replace(/\/+$/, '')}/auth/methods`);
-    if (!response.ok) return NO_METHODS;
+    if (!response.ok) return noMethods();
     return parseAuthMethods(await response.json());
   } catch {
-    return NO_METHODS;
+    return noMethods();
   }
 }
 
