@@ -198,6 +198,27 @@ categories, ordering). Notes for operators:
   that does not exist is refused.
 
 
+## Edit sharing (editor-share-mix_20261001)
+
+Saved edits can be shared as read-only replay links. Operator notes:
+
+- **Mint**: the edit's owner (or an account admin) presses **share** in
+  the editor — or `POST /edits/{id}/share?token=<ses_…>`. Idempotent: the
+  same 8-char Crockford share id comes back every time. `GET
+  /edits/share/{share}` resolves `{room,name,edl}` for MEMBERS of the
+  edit's room (membership is the gate; no identities in the payload).
+- **Replay page**: `/e/<share>` — members replay the edit in the browser
+  (sources stream through the existing gated range endpoints with the
+  viewer's session). Deleting the edit kills the link (404). There is no
+  per-share revocation in v1 — deleting the edit is the off switch.
+- **Providers**: `edits.share` exists on all three (SQLite migration 10,
+  Postgres reconcile, MySQL version 5) — pre-share databases migrate in
+  place on open; nothing to do manually.
+- **Proxy**: same rule as clips — static assets live at dist root
+  (`/edit-share.js`), never under `/e/*`; the `/e/{share}` route serves
+  the page shell for any share-shaped path and the page renders the
+  403/404 gates client-side.
+
 ## Moderation completion (moderation-completion_20260930)
 
 - **Audit trail**: every admin verb's outcome (success AND refusal) lands

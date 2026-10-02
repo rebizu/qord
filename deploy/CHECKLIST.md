@@ -65,14 +65,30 @@ window (or private window) for the two-member steps.
     `mixed` and the timeline holds BOTH a video and an audio segment for
     it. Text overlays: add one, drag/rotate/resize it by its handles,
     press Enter inside it for a second line, scrub → it renders over the
-    frames.
-18. **Listen test** (headphones on — this is the one only ears can do):
+    frames. v0.9.0 additions: drag it near the canvas center → red snap
+    guides appear and it docks; the row's ▲/▼ re-orders z (draw order
+    flips); set `alpha` 0 → it vanishes; toggle wrap + width → a long
+    line wraps; the `font` select switches sans/serif/mono; hovering a
+    video segment previews the frame under the cursor; a bot-recorded
+    audio file shows its REAL length (stream-uptime stamps no longer
+    inflate durations). Inspector: select the audio segment, set
+    `gain 0.25` + `pan 0.5` → the preview plays quieter and panned.
+17b. **Share an edit**: press **share** → the status line shows a copied
+    `/e/<id>` link → open it in window two (a member) → the edit replays
+    with play/seek and meters. Logged-out (clear localStorage) the link
+    shows the sign-in gate; a member of ANOTHER room gets the not-a-member
+    gate. Deleting the edit kills the link (404).
+18. **Listen test** (headphones on — this is the one only ears can do;
+    THE blocking pre-tag checkpoint for a release cut):
     - play the mixed recording in the **session player** and through
       **watch together** in window two → voice is continuous: no crackle,
       no double-speed, no picture/sound drift;
     - with the combined publisher live, turn the camera OFF → window two
       keeps hearing the mic without a glitch (combined → audio-only
-      switch), and turning it back on restores the picture.
+      switch), and turning it back on restores the picture;
+    - export an edit with a gain/pan-adjusted audio segment (the `.qov`
+      downloads) and replay it → the loudness change is audible (pan is
+      monitor-only in v1 — exported audio stays mono).
 
 ## Bots (optional, ~1 min, needs node)
 
