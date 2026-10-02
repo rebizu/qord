@@ -17,6 +17,8 @@
   import BanList from './BanList.svelte';
   import ChannelSidebar from './ChannelSidebar.svelte';
   import ChannelSettings from './ChannelSettings.svelte';
+  import MemberActions from './MemberActions.svelte';
+  import AuditPanel from './AuditPanel.svelte';
   import VoicePanel from './VoicePanel.svelte';
   import Recordings from './Recordings.svelte';
   import { VoiceSession, type VoiceState } from './voice/voiceSession';
@@ -159,6 +161,10 @@
   let members = $state<{ key: string; name: string; bot?: boolean; user?: number }[]>([
     { key: `u:${identity?.user ?? 0}`, name: me, user: identity?.user },
   ]);
+  // Member-list mutations (push/reassign mixes) can leave the keyed each
+  // stale — the version counter forces the block to re-render, same trick
+  // as the reaction chips.
+  let membersVersion = $state(0);
   // Reaction aggregates (reactions_20260929): the reducer is plain TS —
   // this version counter makes Svelte re-render the chips when events land.
   const reactionState = new ReactionState(identity?.user ?? null, identity?.name ?? null);
@@ -184,15 +190,18 @@
     if (!members.some((m) => m.key === key)) members.push({ key, name, bot, user });
     else members = members.map((m) => (m.key === key && user !== undefined ? { ...m, user } : m));
     members = members;
+    membersVersion++;
   }
 
   function removeMember(name: string, user?: number) {
-    // You are always in the room you are looking at: another socket of your
-    // own account (or a name collision) must not drop you from the list.
+    // My own ACCOUNT entry never drops via a relay. A self-named LEFT
+    // without user= is something else: the identity-correction placeholder
+    // (another of my sockets attaching its account) or a namesake guest —
+    // both remove their own entry.
     if (identity && user === identity.user) return;
-    if (user === undefined && name === me && identity) return;
     const key = memberKey(name, user);
     members = members.filter((m) => m.key !== key);
+    membersVersion++;
   }
 
   let watchRelay = $state<WatchRelayState | null>(null);
@@ -223,7 +232,14 @@
         channelsVersion++;
         break;
       case 'left':
-        if (ev.name === me) channelArchivedUnderUs = true;
+        // A self-addressed LEFT we did not ask for = archive kick → banner.
+        // NOT every self-named LEFT: the identity correction (another of my
+        // sockets attaching its account — two-device login) emits
+        // `LEFT <placeholder>` without user= under my display name, and
+        // that is not an archive kick.
+        if (ev.name === me && ev.user !== undefined && ev.user === identity?.user) {
+          channelArchivedUnderUs = true;
+        }
         removeMember(ev.name, ev.user);
         break;
       case 'watch':
@@ -277,6 +293,7 @@
         for (const name of ev.names) {
           if (name !== me) upsertMember(name);
         }
+        membersVersion++;
         break;
       }
       case 'joined':
@@ -368,7 +385,7 @@
     <div class="members">
       <h3>online — {members.length}</h3>
       <ul>
-        {#each members as member (member.key)}
+        {#each members as member (member.key + ':' + membersVersion)}
           <li>
             {member.name}{member.bot ? ' [bot]' : ''}{member.name === me ? ' (you)' : ''}
             {#if isModerator && member.name !== me}
@@ -391,6 +408,7 @@
     {/if}
     {#if isAdmin}
       <Invites {connection} {room} />
+      <AuditPanel {connection} />
     {/if}
     <Recordings {connection} {identity} {room} {recordingSids} />
     <div class="me">
