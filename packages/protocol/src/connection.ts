@@ -36,7 +36,7 @@ export class SfuConnection {
   /** Direct replies only — handshake waits never match room broadcasts. */
   static readonly REPLY_KINDS = new Set(['ok', 'err', 'ident', 'claimed']);
 
-  readonly events: SfuEvent<ServerEvent> = new SfuEvent();
+  readonly events: SfuEvent<ServerEvent> = new SfuEvent(true);
   readonly media: SfuEvent<ArrayBuffer> = new SfuEvent();
   readonly status: SfuEvent<'connecting' | 'joined' | 'error' | 'closed'> = new SfuEvent();
 
@@ -234,12 +234,31 @@ function nodeWsUrl(node: string): string {
   return url.toString();
 }
 
-/** Minimal add/remove/emit helper (no DOM dependency; browser + node safe). */
+/** Minimal add/remove/emit helper (no DOM dependency; browser + node safe).
+ * With `replay`, events emitted while no handler is attached are replayed
+ * to every new subscriber (capped): the server's post-AUTH backfill burst
+ * (MEMBERS/PRESENCE/PUBS + history) shares the IDENT round-trip, and on a
+ * fast transport it beats the UI's mount — without replay, a reload or
+ * channel switch lost its own member list. Media streams opt out (frames
+ * only matter from subscribe time). */
 export class SfuEvent<T> {
   private handlers = new Set<(value: T) => void>();
+  private buffer: T[] = [];
+
+  constructor(private readonly replay = false) {}
 
   add(handler: (value: T) => void): () => void {
     this.handlers.add(handler);
+    if (this.replay && this.buffer.length > 0) {
+      // Deferred: handlers close over their own `const off = add(...)` — a
+      // synchronous replay that matches (e.g. a buffered ok/err for
+      // publishMedia's waiter) would touch `off` in its temporal dead zone.
+      // Snapshot + microtask keeps replay-before-live ordering.
+      const snapshot = this.buffer.slice();
+      queueMicrotask(() => {
+        if (this.handlers.has(handler)) for (const value of snapshot) handler(value);
+      });
+    }
     return () => this.handlers.delete(handler);
   }
 
@@ -248,6 +267,10 @@ export class SfuEvent<T> {
   }
 
   emit(value: T): void {
+    if (this.replay) {
+      this.buffer.push(value);
+      if (this.buffer.length > 1000) this.buffer.shift();
+    }
     for (const handler of [...this.handlers]) handler(value);
   }
 }

@@ -91,6 +91,37 @@ async function main(): Promise<number> {
     'PUBLISHED broadcast still delivered to event handlers');
   check(socket.sent.join('|') === 'JOIN general name=gate-listener|AUTH inv_test',
     'handshake sent exactly JOIN then AUTH');
+
+  // --- Backfill burst replay (fresh-install-setup tour finding 2026-10-02):
+  // the server's post-AUTH burst (MEMBERS/PRESENCE/PUBS + history) shares
+  // the IDENT round-trip; on a fast transport it lands before the UI mounts
+  // and subscribes, and a reload or channel switch lost its own member
+  // list. Events emitted with no handler attached must replay to every new
+  // subscriber.
+  {
+    const burst = new FakeSocket();
+    burst.replies = [
+      ['OK'],
+      ['OK', 'IDENT user=4 name=mika discrim=2538 role=moderator',
+        'MEMBERS names=opa,opa,jukebox,mika,mika',
+        'PUBS entries=jukebox:7:audio'],
+    ];
+    const lateConn = new SfuConnection({
+      url: 'ws://fake/ws', room: 'general', name: 'mika', token: 'ses_test',
+      socketFactory: () => burst as unknown as WebSocket,
+    });
+    await lateConn.connect();
+
+    // The UI mounts now — after the whole burst is already on the wire.
+    const seen: ServerEvent[] = [];
+    lateConn.events.add((ev) => seen.push(ev));
+    await new Promise((r) => setTimeout(r, 20)); // replay is deferred
+    check(seen.some((ev) => ev.kind === 'members' && ev.names.length === 5),
+      'MEMBERS backfill replays to a subscriber that attached after the burst');
+    check(seen.some((ev) => ev.kind === 'pubs'), 'PUBS backfill replays too');
+    check(seen.some((ev) => ev.kind === 'ident' && ev.role === 'moderator'),
+      'IDENT replays as well (identity consumers may attach late)');
+  }
   console.log(failures === 0 ? 'CONNECTION TESTS GREEN' : `${failures} FAILURES`);
   return failures;
 }

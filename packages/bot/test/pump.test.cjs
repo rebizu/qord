@@ -694,7 +694,7 @@ var SfuConnection = class _SfuConnection {
   relocation = Promise.resolve();
   /** Direct replies only — handshake waits never match room broadcasts. */
   static REPLY_KINDS = /* @__PURE__ */ new Set(["ok", "err", "ident", "claimed"]);
-  events = new SfuEvent();
+  events = new SfuEvent(true);
   media = new SfuEvent();
   status = new SfuEvent();
   constructor(options) {
@@ -852,15 +852,29 @@ function nodeWsUrl(node) {
   return url.toString();
 }
 var SfuEvent = class {
+  constructor(replay = false) {
+    this.replay = replay;
+  }
   handlers = /* @__PURE__ */ new Set();
+  buffer = [];
   add(handler) {
     this.handlers.add(handler);
+    if (this.replay && this.buffer.length > 0) {
+      const snapshot = this.buffer.slice();
+      queueMicrotask(() => {
+        if (this.handlers.has(handler)) for (const value of snapshot) handler(value);
+      });
+    }
     return () => this.handlers.delete(handler);
   }
   remove(handler) {
     this.handlers.delete(handler);
   }
   emit(value) {
+    if (this.replay) {
+      this.buffer.push(value);
+      if (this.buffer.length > 1e3) this.buffer.shift();
+    }
     for (const handler of [...this.handlers]) handler(value);
   }
 };
