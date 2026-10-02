@@ -33,14 +33,17 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Client — Login setup card (CDP-verified)
 
-- [~] Task: Implement the setup card in Login.svelte (hasOwner false →
+- [x] Task: Implement the setup card in Login.svelte (hasOwner false →
       name+token+claim via AuthFlow into general, log-grep command with
       copy button, inline ERR on refusal; hasOwner true/unknown → UI
-      byte-identical)
-- [ ] Task: CDP live pass vs the packaged container: fresh boot → card
+      byte-identical) `d577be4` (claimOwner rides AuthFlow.claim;
+      fallback link restores the classic form)
+- [x] Task: CDP live pass vs the packaged container: fresh boot → card
       renders → claim → chat as owner → second visit normal login →
       wrong token inline ERR; screenshots reviewed; full battery;
-      commit
+      commit `d577be4` (new gate: pnpm --filter @qord/gate fresh-setup;
+      15/15 vs qord:setup-live on a fresh volume; 4 screenshots
+      reviewed; one style fix — command block clipped on first render)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Boot log labels + docs
