@@ -57,3 +57,9 @@ checkpoints, git notes). All paths repo-relative.
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `1a2a25b`
       (labels live-boot verified with unset/empty/public URL; battery
       green; report in the commit note)
+
+## Phase: Review Fixes
+- [x] Task: Apply review suggestions (review 2026-10-02: two Low findings —
+      claimOwner shared-room-state mutation; NO_METHODS shared mutable constant)
+      `fc41224` (both applied; gate hardened stateless + CDP error surfacing
+      while re-verifying — flake killed, 3 consecutive green runs)
