@@ -204,6 +204,16 @@ importers:
         specifier: ^0.24.0
         version: 0.24.2
 
+  tools/guide:
+    dependencies:
+      '@qord/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      esbuild:
+        specifier: ^0.24.0
+        version: 0.24.2
+
   tools/selftest:
     dependencies:
       '@qord/qov':

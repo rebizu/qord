@@ -258,28 +258,29 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const url = argv[0] ?? 'ws://127.0.0.1:8080/ws';
   const botToken = argv[1] ?? '';
-  const opts: { file?: string; sourceModule?: string; mixed?: string } = {};
+  const opts: { file?: string; sourceModule?: string; mixed?: string; room?: string } = {};
   let gateMode = false;
   let inviteToken = '';
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--gate') [gateMode, inviteToken] = [true, argv[++i] ?? ''];
     else if (argv[i] === '--file') opts.file = argv[++i];
     else if (argv[i] === '--source') opts.sourceModule = argv[++i];
+    else if (argv[i] === '--room') opts.room = argv[++i];
     else if (argv[i] === '--mixed') {
       // `--mixed <wav>` names the audio file; bare `--mixed` uses the synth.
       opts.mixed = argv[i + 1] && !argv[i + 1]!.startsWith('--') ? argv[++i]! : '';
     }
   }
   if (!botToken.startsWith('bot_')) {
-    console.error('usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--mixed [song.wav]] [--gate <invite_token>]');
+    console.error('usage: example.cjs <ws-url> <bot_token> [--file song.wav] [--source <module>] [--room <r>] [--mixed [song.wav]] [--gate <invite_token>]');
     return 2;
   }
   const sourceLabel = opts.sourceModule ? `module ${opts.sourceModule}`
     : opts.mixed !== undefined ? `mixed (${opts.mixed || 'synth'} + generated video)`
     : opts.file ?? 'synth';
-  console.log(`qord example bot → ${url} (source: ${sourceLabel})`);
+  console.log(`qord example bot → ${url} room=${opts.room ?? 'general'} (source: ${sourceLabel})`);
 
-  const bot = await QordBot.connect({ url, token: botToken, sid: BOT_SID });
+  const bot = await QordBot.connect({ url, token: botToken, sid: BOT_SID, room: opts.room });
   check(bot.id.role === 'bot', `bot AUTH attaches the bot identity (${bot.id.name}#${bot.id.discrim} role=bot)`);
 
   // Mixed mode's audio rides the same source seam: the --mixed path IS the
