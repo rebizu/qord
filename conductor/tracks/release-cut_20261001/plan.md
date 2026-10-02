@@ -36,11 +36,14 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 3: Provider parity
 
-- [ ] Task: Parity suites on the standing Postgres + MySQL containers
-      (QORD_TEST_PG / QORD_TEST_MY)
-- [ ] Task: Provider gates on PG + MySQL with FRESH databases
-      (reactions, moderation2, channels)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Parity suites on the standing Postgres + MySQL containers
+      (QORD_TEST_PG / QORD_TEST_MY) (7/7 + 7/7 — incl. the edits-share
+      asserts)
+- [x] Task: Provider gates on PG + MySQL with FRESH databases
+      (reactions, moderation2, channels) (6/6 GREEN — sequential
+      disposable containers; MySQL needs MYSQL_DATABASE + Database= in
+      the connection string, else 'No database selected')
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Docs re-audit
 
