@@ -6,13 +6,15 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 1: Server — IsClaimable + hasOwner (TDD, xUnit-first)
 
-- [ ] Task: Write failing xUnit tests: /auth/methods on a fresh DB →
+- [x] Task: Write failing xUnit tests: /auth/methods on a fresh DB →
       hasOwner false; after a bootstrap redeem (or pre-bootstrap DB) →
       true; providers array unchanged; IsClaimable on SQLite
-- [ ] Task: Implement IBootstrapStore.IsClaimable (SQLite + PG + MySQL,
+      `bb95664` (red = CS1061 missing IsClaimable)
+- [x] Task: Implement IBootstrapStore.IsClaimable (SQLite + PG + MySQL,
       composed via StorageFamilies only) + the /auth/methods field in
       FederationEndpoints; tests green; parity asserts for IsClaimable
-      (PG/MySQL env-gated)
+      (PG/MySQL env-gated) `bb95664` (19/19 filter run; provider-neutral
+      COUNT(*) SQL; hasOwner = !IsClaimable() in OidcEndpoints)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first)
