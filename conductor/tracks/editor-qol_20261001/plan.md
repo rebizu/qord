@@ -20,7 +20,7 @@ checkpoints, git notes). All paths repo-relative.
       frames paint)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `93ca5b6`
       (node-only phase: 9/9 editor suites + tsc clean + live probe GREEN;
-      owner confirmation PENDING — unattended run, see git note)
+      owner-blessed 2026-10-01 (waiver at the v0.9.0 pre-tag checkpoint))
 
 ## Phase 2: Filmstrip hover-scrubbing
 
@@ -39,7 +39,7 @@ checkpoints, git notes). All paths repo-relative.
       with a distinct frame; leave + drag hide verified; 32 TS suites +
       selftest + 380/380)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `1b098f4`
-      (owner confirmation PENDING — unattended run, see git note)
+      (owner-blessed 2026-10-01 (waiver at the v0.9.0 pre-tag checkpoint))
 
 ## Phase 3: Overlay z-order + opacity (EDL v5 additive core)
 
@@ -57,7 +57,7 @@ checkpoints, git notes). All paths repo-relative.
       1118px; green alpha 0 → red 1104px; undo → 1118px; panel ▼ flip
       669px; 33 TS suites + selftest + 380/380)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `73632bb`
-      (owner confirmation PENDING — unattended run, see git note)
+      (owner-blessed 2026-10-01 (waiver at the v0.9.0 pre-tag checkpoint))
 
 ## Phase 4: Snapping/alignment guides
 
@@ -74,7 +74,7 @@ checkpoints, git notes). All paths repo-relative.
       (release Δ3.4px → exact alignment, guide rendered; 34 TS suites +
       selftest + 380/380)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `ad3122a`
-      (owner confirmation PENDING — unattended run, see git note)
+      (owner-blessed 2026-10-01 (waiver at the v0.9.0 pre-tag checkpoint))
 
 ## Phase 5: Auto-wrap + font picker + final battery
 
@@ -93,4 +93,4 @@ checkpoints, git notes). All paths repo-relative.
       wrap → 2 lines within the 0.5 bound; three distinct deterministic
       font hashes; 35 TS suites + selftest + 380/380)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `5d6a6e0`
-      (owner confirmation PENDING — unattended run, see git note)
+      (owner-blessed 2026-10-01 (waiver at the v0.9.0 pre-tag checkpoint))

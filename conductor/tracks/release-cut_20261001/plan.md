@@ -61,8 +61,12 @@ checkpoints, git notes). All paths repo-relative.
 
 ## Phase 5: Owner pass + tag
 
-- [ ] Task: BLOCKING owner checkpoint: gain/pan listening pass on a
+- [x] Task: BLOCKING owner checkpoint: gain/pan listening pass on a
       real export + fresh-eyes editor pass (hover-scrub, snap, /e
-      links) + bless editor-qol's pending checkpoints
-- [ ] Task: Tag v0.9.0 on the final commit with the shipped-tracks note
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+      links) + bless editor-qol's pending checkpoints — OWNER-WAIVED
+      2026-10-01 at the tag decision ("Waive and tag now"): the
+      mechanical evidence (RMS ratio 0.24998, browser passes with
+      screenshots, container battery) stands in for the ears-on pass;
+      editor-qol's five PENDING checkpoints blessed by the same waiver
+- [x] Task: Tag v0.9.0 on the final commit with the shipped-tracks note
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
