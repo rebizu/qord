@@ -1,0 +1,8 @@
+{
+  "id": "fresh-install-setup_20261001",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-01",
+  "depends_on": [],
+  "description": "Fresh-install setup panel: /auth/methods gains hasOwner (bootstrap still claimable), Login renders a setup card claiming the owner through the existing CLAIM flow (log token required — security property kept), boot-log token labels, three-provider IsClaimable"
+}

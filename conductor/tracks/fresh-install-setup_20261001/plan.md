@@ -1,0 +1,43 @@
+# Plan: Fresh-install setup panel
+
+Track: fresh-install-setup_20261001 · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). All paths repo-relative.
+
+## Phase 1: Server — IsClaimable + hasOwner (TDD, xUnit-first)
+
+- [ ] Task: Write failing xUnit tests: /auth/methods on a fresh DB →
+      hasOwner false; after a bootstrap redeem (or pre-bootstrap DB) →
+      true; providers array unchanged; IsClaimable on SQLite
+- [ ] Task: Implement IBootstrapStore.IsClaimable (SQLite + PG + MySQL,
+      composed via StorageFamilies only) + the /auth/methods field in
+      FederationEndpoints; tests green; parity asserts for IsClaimable
+      (PG/MySQL env-gated)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first)
+
+- [ ] Task: Write failing node tests (oidc.test.ts): parseAuthMethods
+      surfaces hasOwner; legacy payload without the field defaults true
+- [ ] Task: Implement in packages/protocol/src/oidc.ts; tests green;
+      commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Client — Login setup card (CDP-verified)
+
+- [ ] Task: Implement the setup card in Login.svelte (hasOwner false →
+      name+token+claim via AuthFlow into general, log-grep command with
+      copy button, inline ERR on refusal; hasOwner true/unknown → UI
+      byte-identical)
+- [ ] Task: CDP live pass vs the packaged container: fresh boot → card
+      renders → claim → chat as owner → second visit normal login →
+      wrong token inline ERR; screenshots reviewed; full battery;
+      commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Boot log labels + docs
+
+- [ ] Task: First-boot print labels the two tokens (+ QORD_PUBLIC_URL
+      setup line); README quickstart + CHECKLIST step 2 note the card;
+      AGENTS.md notes
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
