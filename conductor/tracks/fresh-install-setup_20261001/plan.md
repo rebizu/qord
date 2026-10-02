@@ -4,7 +4,7 @@ Track: fresh-install-setup_20261001 · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative.
 
-## Phase 1: Server — IsClaimable + hasOwner (TDD, xUnit-first)
+## Phase 1: Server — IsClaimable + hasOwner (TDD, xUnit-first) [checkpoint: bb95664]
 
 - [x] Task: Write failing xUnit tests: /auth/methods on a fresh DB →
       hasOwner false; after a bootstrap redeem (or pre-bootstrap DB) →
@@ -15,7 +15,9 @@ checkpoints, git notes). All paths repo-relative.
       FederationEndpoints; tests green; parity asserts for IsClaimable
       (PG/MySQL env-gated) `bb95664` (19/19 filter run; provider-neutral
       COUNT(*) SQL; hasOwner = !IsClaimable() in OidcEndpoints)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `bb95664`
+      (384/384 xUnit, TS build + selftest green; report in the commit note;
+      user-facing check delegated to the Phase 3 CDP pass)
 
 ## Phase 2: Protocol — parseAuthMethods hasOwner (TDD, node-first)
 
