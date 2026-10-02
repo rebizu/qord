@@ -48,10 +48,12 @@ checkpoints, git notes). All paths repo-relative.
       (CDP pass 15/15 vs the packaged image WAS the user-facing check;
       screenshots reviewed; full battery green; report in the commit note)
 
-## Phase 4: Boot log labels + docs
+## Phase 4: Boot log labels + docs [checkpoint: 1a2a25b]
 
 - [x] Task: First-boot print labels the two tokens (+ QORD_PUBLIC_URL
       setup line); README quickstart + CHECKLIST step 2 note the card;
       AGENTS.md notes `1a2a25b` (labels boot-verified live with
       unset/empty/public URL; battery green)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `1a2a25b`
+      (labels live-boot verified with unset/empty/public URL; battery
+      green; report in the commit note)
