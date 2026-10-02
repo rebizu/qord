@@ -73,7 +73,11 @@ public class MySqlParityTests : IDisposable
         var sessionToken = sessions.Issue(user.Id);
         Assert.Equal(user.Id, sessions.Resolve(sessionToken));
 
-        Assert.NotNull(bootstrap.EnsureBootstrapToken());
+        var boot = bootstrap.EnsureBootstrapToken();
+        Assert.NotNull(boot);
+        Assert.True(bootstrap.IsClaimable());
+        Assert.True(bootstrap.TryRedeem(boot!));
+        Assert.False(bootstrap.IsClaimable());
 
         identities.Link("google", "sub-1", null, user.Id);
         Assert.Equal(user.Id, identities.Resolve("google", "sub-1")!.UserId);

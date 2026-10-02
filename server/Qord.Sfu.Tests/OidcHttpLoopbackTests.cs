@@ -120,6 +120,50 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         Assert.Equal("/auth/oidc/login", provider.GetProperty("url").GetString());
     }
 
+    // --- /auth/methods hasOwner (fresh-install-setup_20261001) -------------
+
+    [Fact]
+    public async Task MethodsReportAFreshInstallViaHasOwner()
+    {
+        var baseUrl = await StartHostAsync(enabled: false);
+
+        // First-boot issuance (Program.cs prints the token in production):
+        // a row exists and is unredeemed — this is the setup-card signal.
+        Assert.NotNull(_host!.EnsureBootstrapToken());
+
+        var body = await _http.GetFromJsonAsync<JsonDocument>($"{baseUrl}/auth/methods");
+        Assert.NotNull(body);
+        Assert.False(body.RootElement.GetProperty("hasOwner").GetBoolean());
+        Assert.Empty(body.RootElement.GetProperty("providers").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task MethodsReportHasOwnerAfterTheBootstrapClaim()
+    {
+        var baseUrl = await StartHostAsync(enabled: false);
+
+        var boot = _host!.EnsureBootstrapToken();
+        Assert.NotNull(boot);
+        Assert.True(_host.Identity.Bootstrap.TryRedeem(boot!));
+
+        var body = await _http.GetFromJsonAsync<JsonDocument>($"{baseUrl}/auth/methods");
+        Assert.NotNull(body);
+        Assert.True(body.RootElement.GetProperty("hasOwner").GetBoolean());
+    }
+
+    [Fact]
+    public async Task MethodsReportHasOwnerOnAPreBootstrapDatabase()
+    {
+        var baseUrl = await StartHostAsync(enabled: false);
+
+        // No first-boot issuance: a pre-bootstrap/legacy database has no row
+        // at all, which is not a fresh install awaiting its owner.
+        var body = await _http.GetFromJsonAsync<JsonDocument>($"{baseUrl}/auth/methods");
+        Assert.NotNull(body);
+        Assert.True(body.RootElement.GetProperty("hasOwner").GetBoolean());
+        Assert.Empty(body.RootElement.GetProperty("providers").EnumerateArray());
+    }
+
     // --- /auth/oidc/login --------------------------------------------------
 
     [Fact]

@@ -299,6 +299,27 @@ public class SqliteBootstrapStoreTests : IDisposable
         Assert.False(store.TryRedeem("boot_wrong"));
     }
 
+    [Fact]
+    public void IsClaimableTracksTheBootstrapLifecycle()
+    {
+        var store = new SqliteBootstrapStore(_dbPath);
+
+        // Pre-bootstrap database (legacy DB, or never booted): no row —
+        // not a fresh install awaiting its owner.
+        Assert.False(store.IsClaimable());
+
+        var token = store.EnsureBootstrapToken();
+        Assert.NotNull(token);
+        Assert.True(store.IsClaimable());
+
+        // A failed redemption leaves the claim open.
+        Assert.False(store.TryRedeem("boot_wrong"));
+        Assert.True(store.IsClaimable());
+
+        Assert.True(store.TryRedeem(token!));
+        Assert.False(store.IsClaimable());
+    }
+
     public void Dispose()
     {
         try

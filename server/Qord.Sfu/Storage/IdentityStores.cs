@@ -424,6 +424,12 @@ public interface IBootstrapStore
 
     /// <summary>Burns the bootstrap token; true on the first valid redemption.</summary>
     bool TryRedeem(string token);
+
+    /// <summary>True exactly when the bootstrap token is still redeemable —
+    /// a fresh installation awaiting its owner (fresh-install-setup_20261001:
+    /// the /auth/methods hasOwner signal). A redeemed row or no row at all
+    /// (pre-bootstrap/legacy databases) is a normal running server.</summary>
+    bool IsClaimable();
 }
 
 /// <summary>One-shot owner bootstrap token (users-invites_20260922 spec §6):
@@ -461,6 +467,14 @@ public sealed class SqliteBootstrapStore : IBootstrapStore
         return connection.Execute(
             "UPDATE bootstrap SET token_hash = NULL WHERE id = 1 AND token_hash = @hash",
             new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
+    }
+
+    /// <summary>True exactly when the bootstrap token is still redeemable.</summary>
+    public bool IsClaimable()
+    {
+        using var connection = _db.Open();
+        return connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM bootstrap WHERE id = 1 AND token_hash IS NOT NULL") > 0;
     }
 }
 

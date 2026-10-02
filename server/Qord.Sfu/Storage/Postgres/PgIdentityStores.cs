@@ -265,6 +265,13 @@ public sealed class PgBootstrapStore : IBootstrapStore
             "UPDATE bootstrap SET token_hash = NULL WHERE id = 1 AND token_hash = @hash",
             new { hash = TokenSecrets.Sha256Hex(token) }) > 0;
     }
+
+    public bool IsClaimable()
+    {
+        using var connection = _db.Open();
+        return connection.ExecuteScalar<long>(
+            "SELECT COUNT(*) FROM bootstrap WHERE id = 1 AND token_hash IS NOT NULL") > 0;
+    }
 }
 
 /// <summary>Postgres-backed provider-identity store.</summary>

@@ -22,6 +22,11 @@ public static class OidcEndpoints
             providers = oidc is { Enabled: true }
                 ? new object[] { new { id = OidcService.Provider, label = oidc.Label, url = LoginPath } }
                 : Array.Empty<object>(),
+            // Fresh-install setup (fresh-install-setup_20261001): false only
+            // when the bootstrap token is still redeemable — the login screen
+            // shows its claim card on exactly this signal. Additive; no
+            // token material ever crosses this endpoint.
+            hasOwner = !identity.Bootstrap.IsClaimable(),
         }));
 
         if (oidc is not { Enabled: true })
