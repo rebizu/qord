@@ -26,7 +26,7 @@ logs qord | grep bootstrap` command with a copy button), and claim — you
 land in `#general` as the owner. The token only ever lives in the server
 log; the first claim wins.
 
-![Fresh-install setup card](img/02-login-setup-card.png)
+![Fresh-install setup card](guide/img/02-login-setup-card.png)
 
 ### Everyone else: claim an invite
 
@@ -35,7 +35,7 @@ pastes it on the login screen, picks a display name, and lands in the
 room as `name#1234`. Sessions persist across reloads; logging out
 revokes the session server-side.
 
-![Classic login](img/01-login-classic.png)
+![Classic login](guide/img/01-login-classic.png)
 
 ### Browse before sign-in
 
@@ -43,7 +43,7 @@ The login screen lists **discoverable** channels (admins flip this per
 channel), so visitors can see what a community looks like before
 claiming anything.
 
-![Channel browser](img/04-channel-browser.png)
+![Channel browser](guide/img/04-channel-browser.png)
 
 ### More than one server
 
@@ -53,9 +53,9 @@ from the login screen's server switcher. Invite links
 shows the target server's identity before you commit — a token for
 server X is only ever sent to X.
 
-![Server switcher](img/32-server-switcher.png)
+![Server switcher](guide/img/32-server-switcher.png)
 
-![Foreign join dialog](img/33-foreign-join.png)
+![Foreign join dialog](guide/img/33-foreign-join.png)
 
 ## Chat
 
@@ -63,7 +63,7 @@ Messages persist per channel (full-text search included). Hover a
 message for the quick-reaction palette; aggregates show as chips with
 the reactors' names.
 
-![Chat with messages and reactions](img/05-chat-messages-reactions.png)
+![Chat with messages and reactions](guide/img/05-chat-messages-reactions.png)
 
 ### Search
 
@@ -71,14 +71,14 @@ The header box searches the current channel's history, best matches
 first (FTS-backed; on SQLite via FTS5, on Postgres/MySQL via their
 native full-text engines).
 
-![Search](img/06-chat-search.png)
+![Search](guide/img/06-chat-search.png)
 
 ### Clip links embed themselves
 
 Paste a clip link (`/c/<id>`) into chat and it renders as an inline
 player card — click to watch without leaving the conversation.
 
-![Inline clip card](img/07-chat-clip-card.png)
+![Inline clip card](guide/img/07-chat-clip-card.png)
 
 ## Voice
 
@@ -95,11 +95,11 @@ quality HUD — resolution, rung, bitrate, fps, loss — and a rung picker:
 `auto` adapts to your REPORTed bandwidth, or pin a rung manually
 (the badge names the cause: `pinned 160×120`, `low bw — 160×120`).
 
-![Voice with two camera tiles](img/12-voice-remote-tile.png)
+![Voice with two camera tiles](guide/img/12-voice-remote-tile.png)
 
-![Self preview and remote tile](img/13-video-two-members.png)
+![Self preview and remote tile](guide/img/13-video-two-members.png)
 
-![Pinned rung badge](img/14-video-badge-pinned.png)
+![Pinned rung badge](guide/img/14-video-badge-pinned.png)
 
 ### Survival mode
 
@@ -108,14 +108,14 @@ own publish drops to the low rung only. It keeps video alive at
 64 kbps where other apps freeze — the badge says `survival` so nobody
 wonders why the picture is small.
 
-![Survival mode](img/15-survival-mode.png)
+![Survival mode](guide/img/15-survival-mode.png)
 
 ### Screen share
 
 `share screen` publishes your screen with QOV's text-optimized preset
 (crisp UI text at low bitrates); the tile shows a live viewer count.
 
-![Screen share](img/16-screenshare.png)
+![Screen share](guide/img/16-screenshare.png)
 
 ## Recording & replay
 
@@ -124,11 +124,11 @@ session* — every publisher is auto-attached into one session group).
 Recordings stream to disk envelope-only (the server never parses
 media) and appear in the sidebar's recordings panel.
 
-![Recordings panel](img/17-recordings-panel.png)
+![Recordings panel](guide/img/17-recordings-panel.png)
 
 The built-in replay player scrubs via the keyframe index.
 
-![Replay player](img/18-recording-player.png)
+![Replay player](guide/img/18-recording-player.png)
 
 ### Clips
 
@@ -137,9 +137,9 @@ or **cut & share** it — the server stores the bytes opaquely and mints
 a public share link (`/c/<id>`, 8-char Crockford id, no login needed
 for playback).
 
-![Cut and share a clip](img/19-clip-cut-share.png)
+![Cut and share a clip](guide/img/19-clip-cut-share.png)
 
-![Public clip page](img/20-clip-page.png)
+![Public clip page](guide/img/20-clip-page.png)
 
 ## Watch together
 
@@ -147,7 +147,7 @@ for playback).
 chat: the presenter loads and plays, everyone follows. Control can be
 handed over; leaving never disturbs the rest.
 
-![Watch together stage](img/22-watch-stage.png)
+![Watch together stage](guide/img/22-watch-stage.png)
 
 ### Recording sessions
 
@@ -155,7 +155,7 @@ handed over; leaving never disturbs the rest.
 player syncs multi-track playback in the browser (mixing happens
 client-side — the server never decodes anything).
 
-![Session player](img/21-session-player.png)
+![Session player](guide/img/21-session-player.png)
 
 ## Clip editor
 
@@ -165,7 +165,7 @@ per-segment gain/pan, rich text overlays with drag/snapping/opacity,
 scrubbing filmstrip thumbnails, and a client-side export to one
 shareable `.qov`.
 
-![Editor timeline](img/23-editor-timeline.png)
+![Editor timeline](guide/img/23-editor-timeline.png)
 
 ### Shared edit replay
 
@@ -173,7 +173,7 @@ Edits mint public share ids too: `/e/<id>` replays the edit through
 the same playback engine, gated on room membership — the viewer needs
 to be a member of the edit's room, nothing else leaks.
 
-![Shared edit replay](img/24-edit-share-replay.png)
+![Shared edit replay](guide/img/24-edit-share-replay.png)
 
 ## Moderation
 
@@ -182,14 +182,14 @@ kick, ban (timed), voice mute, purge of recent messages, and
 owner-only account disable and role grants. Roles are granted with
 `role…` and take effect on live sessions immediately.
 
-![Member actions](img/27-member-actions.png)
+![Member actions](guide/img/27-member-actions.png)
 
 Bans are listed and revocable in place; the audit trail records every
 admin verb's outcome (newest first, filterable) for accountability.
 
-![Ban list](img/28-ban-list.png)
+![Ban list](guide/img/28-ban-list.png)
 
-![Audit trail](img/31-audit-trail.png)
+![Audit trail](guide/img/31-audit-trail.png)
 
 ### Channel settings
 
@@ -197,13 +197,13 @@ Per-channel settings: topic, post/voice minimum roles, and entry
 policy (anonymous joins, discoverability). Every room role is
 granular; account-level roles always fold in.
 
-![Channel settings](img/30-channel-settings.png)
+![Channel settings](guide/img/30-channel-settings.png)
 
 Invites are minted per room with use counts and expiry, revocable, and
 double as the only room-access mechanism (auth tokens only — no SMTP,
 no passwords).
 
-![Invites panel](img/29-invites-panel.png)
+![Invites panel](guide/img/29-invites-panel.png)
 
 ## Bots
 
