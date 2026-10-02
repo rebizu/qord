@@ -31,7 +31,7 @@ checkpoints, git notes). All paths repo-relative.
       (protocol suites green; svelte edits are wiring-only, CDP pass in
       Phase 3 covers the rendered card)
 
-## Phase 3: Client — Login setup card (CDP-verified)
+## Phase 3: Client — Login setup card (CDP-verified) [checkpoint: d577be4]
 
 - [x] Task: Implement the setup card in Login.svelte (hasOwner false →
       name+token+claim via AuthFlow into general, log-grep command with
@@ -44,7 +44,9 @@ checkpoints, git notes). All paths repo-relative.
       commit `d577be4` (new gate: pnpm --filter @qord/gate fresh-setup;
       15/15 vs qord:setup-live on a fresh volume; 4 screenshots
       reviewed; one style fix — command block clipped on first render)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) `d577be4`
+      (CDP pass 15/15 vs the packaged image WAS the user-facing check;
+      screenshots reviewed; full battery green; report in the commit note)
 
 ## Phase 4: Boot log labels + docs
 
