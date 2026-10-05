@@ -2,6 +2,7 @@
   import Chat from './lib/Chat.svelte';
   import Login from './lib/Login.svelte';
   import { activeSessionToken, bootServers, setActiveOrigin, wsUrlFor } from './lib/servers';
+  import { bindNotifications } from './lib/notifications';
   import type { SfuConnection, Identity, ServerList } from '@qord/protocol';
 
   // Multi-server runtime (federation-client_20260928): one live connection
@@ -10,6 +11,9 @@
   // auto-resume against the freshly scoped session.
   const { servers, origin: bootOrigin }: { servers: ServerList; origin: string } = bootServers();
   setActiveOrigin(bootOrigin);
+  // Unread counters + the bell flag live under the active origin's scoped
+  // store — rebound on every switch (chat-notifications_20261005).
+  bindNotifications(bootOrigin);
 
   let activeOrigin = $state(bootOrigin);
 
@@ -59,6 +63,7 @@
     view = { mode: 'login' };
     activeOrigin = origin;
     setActiveOrigin(origin);
+    bindNotifications(origin);
   }
 
   /** The switcher lists every server the client holds a session for; the

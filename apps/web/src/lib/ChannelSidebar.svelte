@@ -11,6 +11,8 @@
     connection,
     channels,
     version,
+    notifVersion,
+    unread,
     activeRoom,
     isAdmin,
     onSwitch,
@@ -18,6 +20,10 @@
     connection: SfuConnection;
     channels: ChannelListState;
     version: number;
+    /** Bumps whenever unread counters change (chat-notifications_20261005) —
+     * the badges re-render through it, same trick as `version`. */
+    notifVersion?: number;
+    unread?: (channel: string) => { unread: number; mentions: number };
     activeRoom: string;
     isAdmin: boolean;
     onSwitch: (room: string) => void;
@@ -71,6 +77,7 @@
   const groups = $derived(channels.active());
   const archived = $derived(channels.all().flatMap((g) => g.channels).filter((c) => c.archived));
   void version; // reactive bump — groups/archived recompute on it
+  void notifVersion; // reactive bump — unread badges recompute on it
 </script>
 
 <div class="channel-groups">
@@ -90,6 +97,14 @@
         >
           {channel.kind === 'voice' ? '🔊' : '#'}
           {channel.name}
+          {#if unread && channel.name !== activeRoom}
+            {@const counts = unread(channel.name)}
+            {#if counts.unread > 0}
+              <span class="badge" class:mention={counts.mentions > 0}>
+                {counts.mentions > 0 ? counts.mentions : counts.unread}
+              </span>
+            {/if}
+          {/if}
           {#if isAdmin}
             <button
               class="chan-edit"
@@ -177,6 +192,18 @@
   .channel-groups li.active {
     background: rgba(255, 255, 255, 0.12);
     opacity: 1;
+  }
+  .badge {
+    margin-left: auto;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 9px;
+    font-size: 0.66rem;
+    padding: 0 0.38rem;
+    line-height: 1.3;
+  }
+  .badge.mention {
+    background: var(--accent);
+    font-weight: 600;
   }
   .chan-edit {
     margin-left: auto;
