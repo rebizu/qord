@@ -14,9 +14,9 @@ function check(cond: boolean, label: string): void {
 
 function main(): number {
   console.log('upload links parse from chat text:');
-  const a = parseUploadLinks('look at this /u/ABCD2345/shot one.png');
+  const a = parseUploadLinks('look at this /u/ABCD2345/shot%20one.png');
   check(a.length === 1 && a[0].shareId === 'ABCD2345' && a[0].name === 'shot one.png',
-    'same-origin path with a spaced name parses');
+    'same-origin path with an escaped spaced name parses (links are escaped)');
   check(a[0].url === '/u/ABCD2345/shot%20one.png', 'the url is the escaped serve path');
 
   console.log('absolute URLs ride the same grammar:');
