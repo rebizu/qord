@@ -155,6 +155,17 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("historyDone").GetString(),
             SfuLines.HistoryDone("general", 2, true));
 
+        // ROSTER (presence-status_20261005): the server-wide account
+        // roster — the name avoids M1's room-scoped voice PRESENCE.
+        Assert.Equal(Fixture().GetProperty("lines").GetProperty("roster").GetString(),
+            SfuLines.Roster());
+        Assert.Equal(Fixture().GetProperty("lines").GetProperty("rosterSet").GetString(),
+            SfuLines.RosterSet("away"));
+        Assert.Equal(serverLines.GetProperty("rosterCount").GetString(),
+            SfuLines.RosterCount(2));
+        Assert.Equal(serverLines.GetProperty("rosterRow").GetString(),
+            SfuLines.RosterRow(1, "rene", "away", true));
+
         // Recording server lines (m4-vod-selfhost_20260922).
         Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),
             SfuLines.Recording(1, 3, "started"));

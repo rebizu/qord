@@ -61,7 +61,9 @@
     "categoryUpdate": "CATEGORY_UPDATE name=Work new_name=Projects pos=2",
     "categoryDelete": "CATEGORY_DELETE name=Projects",
     "leaveVerb": "LEAVE",
-    "history": "HISTORY room=general before=41 limit=2"
+    "history": "HISTORY room=general before=41 limit=2",
+    "roster": "ROSTER",
+    "rosterSet": "ROSTER_SET state=away"
   },
   "serverLines": {
     "ok": "OK",
@@ -126,7 +128,9 @@
     "channel": "CHANNEL name=dev kind=voice pos=3 catpos=1 category=Work anon=0 disc=1 archived=0",
     "home": "HOME room=general node=https://b.example:8443",
     "activity": "ACTIVITY room=general name=owner user=3 mentioned=1",
-    "historyDone": "HISTORY_DONE room=general count=2 remaining=1"
+    "historyDone": "HISTORY_DONE room=general count=2 remaining=1",
+    "rosterCount": "ROSTER count=2",
+    "rosterRow": "ROSTER_ROW user=1 name=rene state=away bot=1"
   },
   "events": {
     "ok": {
@@ -569,7 +573,18 @@
       "room": "general",
       "count": 2,
       "remaining": true
+    },
+    "rosterCount": {
+      "kind": "rosterCount",
+      "count": 2
+    },
+    "rosterRow": {
+      "kind": "rosterRow",
+      "user": 1,
+      "name": "rene",
+      "state": "away",
+      "bot": true
     }
   },
-  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape. ACTIVITY (chat-notifications_20261005) rides the MSG relay to other-room standing members; user= names the SENDER (claimed only), mentioned= is the RECIPIENT-scoped server-side scan. HISTORY (history-pagination_20261005) pages strictly-older history: OK first, then MSG lines in backfill shape/order, then the HISTORY_DONE terminator."
+  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape. ACTIVITY (chat-notifications_20261005) rides the MSG relay to other-room standing members; user= names the SENDER (claimed only), mentioned= is the RECIPIENT-scoped server-side scan. HISTORY (history-pagination_20261005) pages strictly-older history: OK first, then MSG lines in backfill shape/order, then the HISTORY_DONE terminator. ROSTER/ROSTER_ROW (presence-status_20261005) is the server-wide account roster — ROSTER_ROW doubles as the live transition broadcast (state=offline removes); the name avoids M1 voice PRESENCE."
 }

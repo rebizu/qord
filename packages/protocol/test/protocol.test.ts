@@ -222,6 +222,8 @@ function buildLine(label: string): string {
     case 'config': return Verbs.config(3, 'cXZvZg==');
     case 'msg': return Verbs.msg('hello world');
     case 'history': return Verbs.history('general', 41, 2);
+    case 'roster': return Verbs.roster();
+    case 'rosterSet': return Verbs.rosterSet('away');
     case 'presence': return Verbs.presence(true, false);
     case 'speaking': return Verbs.speaking(true);
     case 'token': return Verbs.token('vc:general');
