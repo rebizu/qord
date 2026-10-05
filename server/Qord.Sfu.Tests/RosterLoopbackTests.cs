@@ -246,18 +246,23 @@ public class RosterLoopbackTests : IAsyncDisposable
         var anon = await ConnectAsync(wsUrl);
         await anon.SendLineAsync("JOIN general name=ghost");
         Assert.Equal("OK", await anon.ReadAsync());
-        // The JOINED name=anon relay is room traffic, not a transition —
-        // drain through it before the negative window.
+        // The JOINED name=ghost relay is room traffic, not a transition —
+        // drain through it before the negative window (match any JOINED: under
+        // load the relay can land inside the quiet window below).
         while ((await owner.ReadOrNullAsync(400)) is { } line)
         {
-            if (line.StartsWith("JOINED name=anon"))
+            if (line.StartsWith("JOINED name="))
                 break;
         }
         Assert.Null(await owner.ReadOrNullAsync()); // no transition for anon
 
-        // kim's last socket closes → the offline transition reaches the owner.
+        // kim's last socket closes → the offline transition reaches the
+        // owner. The socket is PUMP-OWNED (one outstanding ReceiveAsync), so
+        // a CloseAsync handshake races the pump for the peer's close frame —
+        // whoever loses EOFs with WebSocketException. Abrupt dispose is the
+        // honest teardown here: the server broadcasts offline on it alike.
         _sockets.Remove(kim);
-        await kim.Ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+        kim.Dispose();
         var kimOffline = string.Empty;
         while (!kimOffline.StartsWith("ROSTER_ROW user=", StringComparison.Ordinal))
             kimOffline = await owner.ReadAsync(3000);
