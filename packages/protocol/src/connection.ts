@@ -273,4 +273,11 @@ export class SfuEvent<T> {
     }
     for (const handler of [...this.handlers]) handler(value);
   }
+
+  /** Drops the replay buffer — "everything so far is seen". Gates and
+   * callers that attach a waiter AFTER living traffic call this first, or
+   * the replay hands them stale events (the moderation-gate lesson). */
+  clearBuffer(): void {
+    this.buffer.length = 0;
+  }
 }

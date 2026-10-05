@@ -697,7 +697,6 @@ async function main(): Promise<number> {
       const list = document.querySelector('.messages');
       list.scrollTop = list.scrollHeight; // bottom, like a real reader
       const first = list.querySelector('li .text');
-      void cs;
       return JSON.stringify({ top: first ? first.getBoundingClientRect().top : null });
     })()`);
     await ws.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'load older')?.click()`);

@@ -229,6 +229,9 @@ async function main(): Promise<number> {
     const flags = await ack(ownerBox, owner, Verbs.channelUpdate('plaza', { discoverable: true }));
     check(flags === 'OK', 'CHANNEL_UPDATE discoverable=1 acks');
 
+    // Drop the replay buffer first: the collector must see only events
+    // from here on (a stale buffered plaza row carried the OLD flags).
+    (fresh as unknown as { events: { clearBuffer(): void } }).events.clearBuffer();
     const visitorBox = collector(fresh); // reuse a live connection for the flags check
     const lockedRow = await visitorBox.next((ev) => (ev.kind === 'channel' && ev.name === 'plaza' ? ev : null));
     check(lockedRow?.anon === true && lockedRow?.disc === true, 'CHANNEL broadcast carries anon=1 disc=1');

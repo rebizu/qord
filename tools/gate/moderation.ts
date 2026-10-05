@@ -187,15 +187,21 @@ async function main(): Promise<number> {
     // session AUTH refused (membership gone/banned, identity kept), then
     // the invite on the same socket re-admits the original account.
     const rejoinTarget = async (sessionToken: string, invite: string, userId: number): Promise<SfuConnection> => {
+      // Multi-token resume flow (the voice-session pattern): session AUTH
+      // first (refused post-kick, identity kept), the invite grants and
+      // attaches. The old form — a failed connect() plus a manual
+      // authWithToken — now fights SfuConnection's reconnect machinery:
+      // the failed handshake keeps retrying ses and its refusals race the
+      // mute checks ('not a member of this room' won).
       const conn = new SfuConnection({
         url: wsUrl, room: 'general', name: 'target', token: sessionToken,
+        authTokens: [sessionToken, invite],
       });
-      try {
-        await conn.connect();
-      } catch {
-        // expected: not a member (or banned) — the identity stays attached
-      }
-      await conn.authWithToken(invite);
+      await conn.connect();
+      // The connect handshake buffered its own ses-refusal err — drop the
+      // replay buffer so later expectErr waiters see only live traffic
+      // (SfuEvent replays to new subscribers; the stale refusal won).
+      conn.events.clearBuffer();
       return conn;
     };
     const bystanderAuth = new AuthFlow(memoryStore(), webSocketFactory, wsUrl);
@@ -249,7 +255,8 @@ async function main(): Promise<number> {
       check((await tornDown) === 'UNPUBLISHED sid=7', 'live audio torn down server-side');
 
       const publishRefused = expectErr(target.conn, () => target.conn.send(Verbs.publish(8, 'audio')));
-      check((await publishRefused).includes('muted'), 'muted publish refused with the muted reason');
+      const muteReason = await publishRefused;
+      check(muteReason.includes('muted'), `muted publish refused with the muted reason (got: '${muteReason}')`);
       // Listening to someone else's live audio is gated too: the owner
       // publishes and the muted target cannot subscribe to that sid.
       const ownerPub = expectEvent(owner, (ev) => (ev.kind === 'ok' ? 'OK' : null));
@@ -257,7 +264,8 @@ async function main(): Promise<number> {
       await ownerPub;
       const subscribeRefused = expectErr(target.conn,
         () => target.conn.send(Verbs.subscribe(8, 'auto')));
-      check((await subscribeRefused).includes('muted'), 'muted audio subscribe refused');
+      const subReason = await subscribeRefused;
+      check(subReason.includes('muted'), `muted audio subscribe refused (got: '${subReason}')`);
 
       const unmuteOk = expectEvent(mod, (ev) => (ev.kind === 'err' ? `ERR: ${ev.reason}` : ev.kind === 'ok' ? 'OK' : null), 'unmute OK');
       mod.send(Verbs.unmute('general', String(targetUserId)));
