@@ -1,6 +1,6 @@
 {
   "name": "qord",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "qord — self-hostable community chat with voice and video on QOV + a QOV-S SFU",
   "type": "module",

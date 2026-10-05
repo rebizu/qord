@@ -1,7 +1,7 @@
 {
   "name": "@qord/native",
   "productName": "qord",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "qord desktop shell \u2014 community chat with voice, video and screen share against your own qord server",
   "main": "out/main.js",
