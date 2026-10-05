@@ -36,7 +36,7 @@
     unreadEntry,
   } from './notifications';
   import WatchStage from './WatchStage.svelte';
-  import type { WatchRelayState } from '@qord/protocol';
+  import type { ServerEvent, WatchRelayState } from '@qord/protocol';
 
   let {
     connection,
@@ -187,17 +187,18 @@
   // the notifications glue (module singleton, persists per origin); the
   // version counter re-renders the sidebar badges. Everything before the
   // MEMBERS backfill lands is the AUTH replay — the past never counts.
-  let notifVersion = $state(0);
   let backfillDone = false;
   let bellOn = $state(notificationsEnabled());
-  $effect(() => onNotificationsChange(() => notifVersion++));
   $effect(() => {
     setNotificationIdentity(me);
     setNotificationOpener(onSwitchRoom);
-    // Marks the channel seen on switch; the disposer only clears while
-    // this channel is still active (a switch mounts the next Chat before
-    // this one unmounts).
-    return setActiveChannel(room);
+    // Marks the channel seen on switch (clearing its badge); the disposer
+    // only clears while this channel is still active (a switch mounts the
+    // next Chat before this one unmounts). Badge refresh rides
+    // channelsVersion — written from ws-event context and here, never in a
+    // cycle with this effect's own dependencies.
+    setActiveChannel(room);
+    channelsVersion++;
   });
 
   async function onBell() {
@@ -236,9 +237,12 @@
 
   let watchRelay = $state<WatchRelayState | null>(null);
 
-  connection.send(Verbs.channels());
-
-  connection.events.add((ev) => {
+  // Event subscription rides an EFFECT keyed on the connection prop: a
+  // channel switch passes a NEW SfuConnection (App-level reconnect) and the
+  // old init-time-only subscription left the client DEAF in the new channel
+  // — found live by the notifications gate (the switch-rendered channel
+  // looked fine because it was empty).
+  function handleEvent(ev: ServerEvent) {
     switch (ev.kind) {
       case 'channels':
         // Header first: clear pending rows; the CHANNEL_ROW events that
@@ -286,6 +290,7 @@
         // burst (everything before MEMBERS) never counts; a mention in it
         // still flags so a hidden window can notify.
         feedChatMessage(room, { from: ev.from, text: ev.text, wireId: ev.id, replay: !backfillDone });
+        channelsVersion++;
         messages.push({
           id: nextId++,
           from: ev.from,
@@ -324,6 +329,7 @@
         // pointer from a room this account holds membership in — the server
         // already decided the mention flag; there is no text to scan.
         feedChatMessage(ev.room, { from: ev.name, text: '', mentioned: ev.mentioned });
+        channelsVersion++;
         break;
       case 'members': {
         // Post-AUTH backfill replaces the provisional list. Backfill names
@@ -363,10 +369,19 @@
       case 'ok':
         break;
     }
-  });
+  }
 
-  connection.status.add((s) => {
-    if (s === 'closed') status = 'closed';
+  $effect(() => {
+    const conn = connection;
+    conn.send(Verbs.channels());
+    const offEvents = conn.events.add(handleEvent);
+    const offStatus = conn.status.add((s) => {
+      if (s === 'closed') status = 'closed';
+    });
+    return () => {
+      offEvents();
+      offStatus();
+    };
   });
 
   function scrollToBottom() {
@@ -403,16 +418,16 @@
     {#if channelArchivedUnderUs}
       <p class="archived-note">this channel was archived — pick another one</p>
     {/if}
-    <ChannelSidebar
-      {connection}
-      channels={channelState}
-      version={channelsVersion}
-      notifVersion={notifVersion}
-      unread={unreadEntry}
-      activeRoom={room}
-      {isAdmin}
-      onSwitch={onSwitchRoom}
-    />
+    {#key channelsVersion}
+      <ChannelSidebar
+        {connection}
+        channels={channelState}
+        unread={unreadEntry}
+        activeRoom={room}
+        {isAdmin}
+        onSwitch={onSwitchRoom}
+      />
+    {/key}
     <ul class="channel-list">
       <li
         class="voice-channel"

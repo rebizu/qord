@@ -10,8 +10,6 @@
   let {
     connection,
     channels,
-    version,
-    notifVersion,
     unread,
     activeRoom,
     isAdmin,
@@ -19,10 +17,6 @@
   }: {
     connection: SfuConnection;
     channels: ChannelListState;
-    version: number;
-    /** Bumps whenever unread counters change (chat-notifications_20261005) —
-     * the badges re-render through it, same trick as `version`. */
-    notifVersion?: number;
     unread?: (channel: string) => { unread: number; mentions: number };
     activeRoom: string;
     isAdmin: boolean;
@@ -74,10 +68,13 @@
     refresh();
   }
 
-  const groups = $derived(channels.active());
-  const archived = $derived(channels.all().flatMap((g) => g.channels).filter((c) => c.archived));
-  void version; // reactive bump — groups/archived recompute on it
-  void notifVersion; // reactive bump — unread badges recompute on it
+  // The PARENT keys this subtree on its bump counter (channelsVersion) and
+  // re-creates it per bump — a plain-class reducer is invisible to Svelte's
+  // dependency tracking, so these are plain one-shot values per instance
+  // (chat-notifications_20261005). Do not turn these into $derived with the
+  // counter read inside: that form loops the production effect scheduler.
+  const groups = channels.active();
+  const archived = channels.all().flatMap((g) => g.channels).filter((c) => c.archived);
 </script>
 
 <div class="channel-groups">
