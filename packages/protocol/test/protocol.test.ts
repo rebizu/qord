@@ -184,6 +184,14 @@ function main(): number {
   const freshMsg = parseServerLine('MSG from=rene ts=1789999999000 text=hi user=7 id=42');
   check(freshMsg.kind === 'msg' && freshMsg.editedMs === undefined, 'MSG without edited_ms stays undefined');
 
+  // --- typing indicators (typing-indicators_20261005): ephemeral, live-only
+  const typingRelay = parseServerLine('TYPING room=general user=7 name=rene');
+  check(typingRelay.kind === 'typing' && typingRelay.room === 'general' && typingRelay.user === 7
+    && typingRelay.name === 'rene', 'parse TYPING relay (claimed)');
+  const typingAnon = parseServerLine('TYPING room=general name=ghost');
+  check(typingAnon.kind === 'typing' && typingAnon.user === undefined && typingAnon.name === 'ghost',
+    'parse TYPING relay (anonymous — name only)');
+
   // --- golden control transcript (shared fixture with Qord.Sfu.Tests)
   const lines = golden['lines'] as Record<string, string>;
   const serverLines = golden['serverLines'] as Record<string, string>;
@@ -232,6 +240,7 @@ function buildLine(label: string): string {
     case 'config': return Verbs.config(3, 'cXZvZg==');
     case 'msg': return Verbs.msg('hello world');
     case 'msgEdit': return Verbs.msgEdit('general', 41, 'edited words');
+    case 'typing': return Verbs.typing('general');
     case 'history': return Verbs.history('general', 41, 2);
     case 'roster': return Verbs.roster();
     case 'rosterSet': return Verbs.rosterSet('away');

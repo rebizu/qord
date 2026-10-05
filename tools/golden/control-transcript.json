@@ -13,6 +13,7 @@
     "config": "CONFIG sid=3 data=cXZvZg==",
     "msg": "MSG text=hello%20world",
     "msgEdit": "MSGEDIT room=general msg=41 text=edited%20words",
+    "typing": "TYPING room=general",
     "presence": "PRESENCE muted=true deafened=false",
     "speaking": "SPEAKING state=on",
     "token": "TOKEN room=vc%3Ageneral",
@@ -75,6 +76,8 @@
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
     "msgUser": "MSG from=alice ts=1789999999000 text=hello%20world user=1 id=41",
     "msgEdited": "MSGEDITED msg=41 user=7 name=rene text=edited%20words edited_ms=1790000050000",
+    "typingRelay": "TYPING room=general user=7 name=rene",
+    "typingAnon": "TYPING room=general name=ghost",
     "msgEditedReplay": "MSG from=rene ts=1789999999000 text=edited%20words user=7 id=41 edited_ms=1790000050000",
     "members": "MEMBERS names=alice,bob",
     "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen",
@@ -181,6 +184,17 @@
       "name": "rene",
       "text": "edited words",
       "editedMs": 1790000050000
+    },
+    "typingRelay": {
+      "kind": "typing",
+      "room": "general",
+      "user": 7,
+      "name": "rene"
+    },
+    "typingAnon": {
+      "kind": "typing",
+      "room": "general",
+      "name": "ghost"
     },
     "msgEditedReplay": {
       "kind": "msg",

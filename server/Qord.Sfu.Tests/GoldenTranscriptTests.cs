@@ -88,6 +88,14 @@ public class GoldenTranscriptTests
         // Message editing (message-editing_20261005): text rides
         // URL-escaped; the room names the edited message's channel.
         Assert.Equal(lines.GetProperty("msgEdit").GetString(), SfuLines.MsgEdit("general", 41, "edited words"));
+
+        // Typing indicators (typing-indicators_20261005): one client verb,
+        // one relay shape — identity rides additively (claimed only).
+        Assert.Equal(lines.GetProperty("typing").GetString(), SfuLines.Typing("general"));
+        Assert.Equal(serverLines.GetProperty("typingRelay").GetString(),
+            SfuLines.TypingRelay("general", 7, "rene"));
+        Assert.Equal(serverLines.GetProperty("typingAnon").GetString(),
+            SfuLines.TypingRelay("general", null, "ghost"));
     }
 
     [Fact]
@@ -259,6 +267,19 @@ public class GoldenTranscriptTests
         Assert.Equal(events.GetProperty("msgEdited").GetProperty("text").GetString(),
             Uri.UnescapeDataString(msgEdited.Args["text"]));
         Assert.Equal(events.GetProperty("msgEdited").GetProperty("editedMs").GetInt64(), long.Parse(msgEdited.Args["edited_ms"]));
+
+        var typingRelay = ControlLine.Parse(serverLines.GetProperty("typingRelay").GetString()!);
+        Assert.Equal("TYPING", typingRelay.Verb);
+        Assert.Equal("general", Uri.UnescapeDataString(typingRelay.Args["room"]));
+        Assert.Equal(events.GetProperty("typingRelay").GetProperty("user").GetInt64(), long.Parse(typingRelay.Args["user"]));
+        Assert.Equal(events.GetProperty("typingRelay").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(typingRelay.Args["name"]));
+
+        var typingAnon = ControlLine.Parse(serverLines.GetProperty("typingAnon").GetString()!);
+        Assert.Equal("TYPING", typingAnon.Verb);
+        Assert.False(typingAnon.Args.ContainsKey("user"), "anonymous relays carry no user=");
+        Assert.Equal(events.GetProperty("typingAnon").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(typingAnon.Args["name"]));
 
         var msgEditedReplay = ControlLine.Parse(serverLines.GetProperty("msgEditedReplay").GetString()!);
         Assert.Equal("MSG", msgEditedReplay.Verb);
