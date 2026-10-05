@@ -159,6 +159,17 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   edge worth knowing: channel switching is membership-gated — the
   switcher reaches only channels your account holds a membership row
   for).
+- **v1.0 gap-closure batch (2026-10-05, cont. 6)** — message editing
+  (`message-editing_20261005`, **shipped** — `MSGEDIT` is AUTHOR-ONLY
+  (the deliberate MSGDEL asymmetry: moderators delete, nobody edits
+  others' text), claimed-only, bots refused, tombstones refuse; direct
+  OK then the room-wide `MSGEDITED` broadcast (author + server-stamped
+  `edited_ms`, sender's copy included); MSG replay rows carry additive
+  `edited_ms`; FTS honesty rides the existing AFTER UPDATE OF text
+  trigger, pinned by test on SQLite + PG tsvector + MySQL FULLTEXT;
+  client inline editor (Enter/Esc, empty-refuses) with an (edited)
+  suffix; edits capped at 4000 plain chars — an edit cannot grow a row
+  past posting bounds).
 
 ## Non-goals for v1
 
