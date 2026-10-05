@@ -123,6 +123,13 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   client "load older" with an element-relative viewport pin; the track
   also surfaced that the pane layout lets the message list grow
   unbounded, so the document is often the real scroller).
+- **v1.0 gap-closure batch (2026-10-05, cont. 2)** — chat uploads
+  (`chat-uploads_20261005`, **shipped** — member-gated opaque-blob
+  `POST /rooms/{room}/uploads` with client-declared filename/content-type
+  (never sniffed), sessionless range-served `/u/{share}/{tail}` keyed by
+  the unguessable Crockford id, uploader/admin DELETE, retention sweep;
+  sharing = a normal MSG carrying the `/u` link with inline image/file
+  embeds client-side — zero WS change; attach button + paste/drop).
 
 ## Non-goals for v1
 
