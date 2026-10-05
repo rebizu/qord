@@ -21,7 +21,8 @@
     "fresh-setup": "esbuild fresh_setup.ts --bundle --platform=node --format=cjs --outfile=fresh_setup.cjs --log-level=warning && node fresh_setup.cjs",
     "notifications": "esbuild notifications.ts --bundle --platform=node --format=cjs --outfile=notifications.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node notifications.cjs",
     "uploads": "esbuild uploads.ts --bundle --platform=node --format=cjs --outfile=uploads.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node uploads.cjs",
-    "markdown": "esbuild markdown.ts --bundle --platform=node --format=cjs --outfile=markdown.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node markdown.cjs"
+    "markdown": "esbuild markdown.ts --bundle --platform=node --format=cjs --outfile=markdown.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node markdown.cjs",
+    "roster": "esbuild roster.ts --bundle --platform=node --format=cjs --outfile=roster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node roster.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",
