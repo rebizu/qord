@@ -7,14 +7,14 @@ docs/PROTOCOL.md in ONE commit.
 
 ## Phase 1: Storage — edits (C#, TDD, provider parity)
 
-- [ ] Task: Write failing xUnit tests — edited_ms additive column migrates
+- [x] Task: Write failing xUnit tests — edited_ms additive column migrates
   idempotently (user_version / schema_migrations); EditAsync updates text +
   stamps edited_ms ONLY for the author on a non-tombstoned row in the
   room; non-author/moderator/bot/anonymous/tombstone refusals surface at
   the store seam; the FTS UPDATE trigger reindexes (SQLite: SEARCH returns
-  new text post-edit)
-- [ ] Task: Implement on SQLite to green; mirror Postgres + MySQL
-  (tsvector / FULLTEXT rewrite paths) + parity suites
+  new text post-edit) [3e09775]
+- [x] Task: Implement on SQLite to green; mirror Postgres + MySQL
+  (tsvector / FULLTEXT rewrite paths) + parity suites [3e09775]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs + protocol (dual contract, one commit)
