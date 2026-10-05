@@ -16,3 +16,5 @@ export * from './markdown';
 export * from './roster';
 export * from './channels';
 export * from './edits';
+export * from './fuzzy';
+export * from './keybinds';
