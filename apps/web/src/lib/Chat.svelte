@@ -43,6 +43,7 @@
   } from './notifications';
   import WatchStage from './WatchStage.svelte';
   import Settings from './Settings.svelte';
+  import QuickSwitcher from './QuickSwitcher.svelte';
   import type { ServerEvent, WatchRelayState } from '@qord/protocol';
 
   let {
@@ -161,6 +162,7 @@
     binds = keybinds.all();
   }
   let settingsOpen = $state(false);
+  let switcherOpen = $state(false);
 
   /** True while focus sits in a text surface — app chords must not fight
    * typing (the existing guard pattern: INPUT/TEXTAREA/contentEditable). */
@@ -174,6 +176,10 @@
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      if (switcherOpen) {
+        switcherOpen = false;
+        return;
+      }
       if (settingsOpen) {
         settingsOpen = false;
         return;
@@ -186,6 +192,11 @@
     if (settingsOpen) return; // the modal owns the keyboard while up
     const chord = chordFromEvent(event);
     if (chord !== null && !composing(event)) {
+      if (chord === 'ctrl+k') {
+        event.preventDefault();
+        switcherOpen = true;
+        return;
+      }
       if (chord === binds.mute && voice?.status === 'joined') {
         event.preventDefault();
         const me = voice.participants.find((p) => p.self);
@@ -658,6 +669,7 @@
         activeRoom={room}
         {isAdmin}
         onSwitch={onSwitchRoom}
+        onOpenSwitcher={() => (switcherOpen = true)}
       />
     {/key}
     <ul class="channel-list">
@@ -895,6 +907,18 @@
       onLeave={onLeave}
       onClose={() => (settingsOpen = false)}
       onRebind={refreshBinds}
+    />
+  {/if}
+
+  {#if switcherOpen}
+    <QuickSwitcher
+      channels={channelState}
+      activeRoom={room}
+      onSwitch={(name) => {
+        switcherOpen = false;
+        onSwitchRoom(name);
+      }}
+      onClose={() => (switcherOpen = false)}
     />
   {/if}
 </div>

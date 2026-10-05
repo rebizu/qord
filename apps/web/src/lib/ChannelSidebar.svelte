@@ -14,6 +14,7 @@
     activeRoom,
     isAdmin,
     onSwitch,
+    onOpenSwitcher,
   }: {
     connection: SfuConnection;
     channels: ChannelListState;
@@ -21,6 +22,8 @@
     activeRoom: string;
     isAdmin: boolean;
     onSwitch: (room: string) => void;
+    /** Ctrl+K quick switcher affordance (settings-screen_20261005). */
+    onOpenSwitcher?: () => void;
   } = $props();
 
   let showAdmin = $state(false);
@@ -78,6 +81,11 @@
 </script>
 
 <div class="channel-groups">
+  {#if onOpenSwitcher}
+    <button class="quick-find" onclick={onOpenSwitcher} title="find a channel (Ctrl+K)">
+      🔍 find channel
+    </button>
+  {/if}
   {#each groups as group (group.category ?? '')}
     {#if group.category !== null}
       <h4>{group.category}</h4>
@@ -161,6 +169,23 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+  .quick-find {
+    margin: 0 0.4rem 0.4rem;
+    width: calc(100% - 0.8rem);
+    background: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-radius: 6px;
+    color: inherit;
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    text-align: left;
+    cursor: pointer;
+    opacity: 0.75;
+  }
+  .quick-find:hover {
+    background: rgba(255, 255, 255, 0.12);
+    opacity: 1;
   }
   .channel-groups h4 {
     margin: 0.6rem 0 0.2rem;
