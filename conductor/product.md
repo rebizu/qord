@@ -170,6 +170,15 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   client inline editor (Enter/Esc, empty-refuses) with an (edited)
   suffix; edits capped at 4000 plain chars — an edit cannot grow a row
   past posting bounds).
+- **v1.0 gap-closure batch (2026-10-05, cont. 7)** — typing indicators
+  (`typing-indicators_20261005`, **shipped** — ephemeral `TYPING room=`
+  with the chat-eligibility gate (anonymous-but-authed may announce,
+  bots refused), a ≈1/2s per-session server bucket that answers OK and
+  silently skips the relay over-bucket; the room-wide relay carries
+  identity additively and NOTHING is stored or replayed; the composer
+  renders "A is typing…" / "A and B are typing…" / "several people are
+  typing" through the node-tested throttle + reducer (4s lazy expiry,
+  clear-on-MSG, self-ignore)).
 
 ## Non-goals for v1
 
