@@ -5,16 +5,17 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). Wire grammar lands as golden fixture + BOTH sides +
 docs/PROTOCOL.md in ONE commit.
 
-## Phase 1: Storage — page-before query (C#, TDD, provider parity)
+## Phase 1: Storage — page-before query (C#, TDD, provider parity) [checkpoint: 9636b7c]
 
-- [ ] Task: Write failing xUnit tests — page-before returns strictly-older
+- [x] Task: Write failing xUnit tests — page-before returns strictly-older
   messages in wire order with the exact limit; short room returns all +
   remaining=0; tombstones replay as tombstones; id cursor is the stored
-  MSGDEL handle
-- [ ] Task: Implement the page query on the SQLite chat store to green
-- [ ] Task: Mirror on Postgres + MySQL stores (alias-case / fold rules per
+  MSGDEL handle (5a96ccc — red)
+- [x] Task: Implement the page query on the SQLite chat store to green
+- [x] Task: Mirror on Postgres + MySQL stores (alias-case / fold rules per
   the storage-providers notes); extend the env-gated parity suites
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  (9636b7c; test double + parity batteries updated in the same commit)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Verbs + protocol (dual contract, one commit)
 
