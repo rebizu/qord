@@ -12,15 +12,15 @@ checkpoints, git notes). Client-only; zero wire change.
 - [x] Task: Implement fuzzyMatch + keybind store to green [ef80825]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Settings surface
+## Phase 2: Settings surface [checkpoint: 7c241eb]
 
-- [ ] Task: Settings modal (Esc-closable, calm styling) — voice/video
+- [x] Task: Settings modal (Esc-closable, calm styling) — voice/video
   pickers relocated (single source of truth), keybind rebind UI, network
   section (survival mirror + default rung pin via RungOverride seam +
   loss-simulator doc link), about section (manifest identity, version,
-  identity, logout/leave)
-- [ ] Task: Survival toggle single-state invariant across panel + settings
-  (one scoped key, both re-render); text-input guard for chords
+  identity, logout/leave) [7c241eb]
+- [x] Task: Survival toggle single-state invariant across panel + settings
+  (one scoped key, both re-render); text-input guard for chords [7c241eb]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Quick switcher
