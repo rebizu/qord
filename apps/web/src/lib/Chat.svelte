@@ -26,7 +26,7 @@
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
   import { activeSessionToken } from './servers';
-  import { parseUploadLinks, isImageName, renderMarkdown } from '@qord/protocol';
+  import { parseUploadLinks, isImageName, renderMarkdown, RosterState } from '@qord/protocol';
   import { uploadAttachment } from './uploads';
   import { activeOrigin } from './servers';
   import {
@@ -192,6 +192,14 @@
   // @qord/protocol; the version counter drives Svelte re-renders.
   const channelState = new ChannelListState();
   let channelsVersion = $state(0);
+  // Server-wide roster (presence-status_20261005): the reducer is plain TS —
+  // the version counter drives re-renders. Idle: hidden >5 min → away,
+  // visible → online (client-owned; the server never guesses).
+  const rosterState = new RosterState();
+  let rosterVersion = $state(0);
+  let rosterAway = $state(false);
+  let idleTimer: ReturnType<typeof setTimeout> | undefined = $state(undefined);
+  let mountedAt = $state(Date.now());
   // Unread + mentions (chat-notifications_20261005): the tracker lives in
   // the notifications glue (module singleton, persists per origin); the
   // version counter re-renders the sidebar badges. Everything before the
@@ -222,6 +230,40 @@
     connection.send(Verbs.history(room, oldest.wireId!));
   }
   $effect(() => onNotificationsChange(() => channelsVersion++));
+  $effect(() => {
+    // Idle detection (client-owned): hidden ≥ 5 min → away; visible again →
+    // online. The 5-min timer only RUNS while hidden (visibilitychange arms
+    // it; visibility also clears it).
+    const conn = connection;
+    const goAway = () => {
+      if (rosterAway) return;
+      rosterAway = true;
+      conn.send(Verbs.rosterSet('away'));
+    };
+    const goOnline = () => {
+      if (!rosterAway) return;
+      rosterAway = false;
+      conn.send(Verbs.rosterSet('online'));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (idleTimer !== undefined) {
+          clearTimeout(idleTimer);
+          idleTimer = undefined;
+        }
+        goOnline();
+      } else if (Date.now() - mountedAt > 60_000) {
+        // Long-lived tab hidden: arm the idle timer (in THIS hidden tab the
+        // timer may throttle — the drift direction is honest undercounting).
+        idleTimer = setTimeout(goAway, 5 * 60_000);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (idleTimer !== undefined) clearTimeout(idleTimer);
+    };
+  });
   $effect(() => {
     setNotificationIdentity(me);
     setNotificationOpener(onSwitchRoom);
@@ -415,6 +457,15 @@
         reactionState.unreacted(ev.msg, ev.user, ev.name, ev.emoji, ev.count);
         reactionsVersion++;
         break;
+      case 'rosterCount':
+        // The ROSTER request doubles as the live-transition subscription.
+        rosterState.replace([]);
+        rosterVersion++;
+        break;
+      case 'rosterRow':
+        rosterState.apply({ user: ev.user, name: ev.name, state: ev.state, bot: ev.bot });
+        rosterVersion++;
+        break;
       case 'activity':
         // Cross-channel unread (chat-notifications_20261005): a content-free
         // pointer from a room this account holds membership in — the server
@@ -470,6 +521,7 @@
   $effect(() => {
     const conn = connection;
     conn.send(Verbs.channels());
+    conn.send(Verbs.roster());
     const offEvents = conn.events.add(handleEvent);
     const offStatus = conn.status.add((s) => {
       if (s === 'closed') status = 'closed';
@@ -578,8 +630,19 @@
         {voice?.status === 'joined' ? '● voice (live)' : '🔊 voice — join'}
       </li>
     </ul>
+    <div class="roster">
+      <h3>online — {(rosterVersion, rosterState.entries().length)}</h3>
+      <ul>
+        {#each (rosterVersion, rosterState.entries()) as entry (entry.user)}
+          <li class:away={entry.state === 'away'}>
+            <span class="dot" class:away={entry.state === 'away'}></span>
+            {entry.name}{entry.bot ? ' [bot]' : ''}{entry.name === me ? ' (you)' : ''}
+          </li>
+        {/each}
+      </ul>
+    </div>
     <div class="members">
-      <h3>online — {members.length}</h3>
+      <h3>in this room — {members.length}</h3>
       <ul>
         {#each members as member (member.key + ':' + membersVersion)}
           <li>
@@ -839,6 +902,44 @@
   }
   .channel-list li.voice-channel.live {
     color: var(--accent);
+  }
+  .roster {
+    margin-top: 8px;
+    padding: 8px 14px 0;
+  }
+  .roster h3 {
+    margin: 0 0 4px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-2);
+  }
+  .roster ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .roster li {
+    color: var(--fg-1);
+    font-size: 13px;
+    padding: 1px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .roster li.away {
+    color: var(--fg-2);
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .dot.away {
+    background: transparent;
+    border: 1px solid var(--fg-2);
   }
   .members {
     margin-top: auto;
