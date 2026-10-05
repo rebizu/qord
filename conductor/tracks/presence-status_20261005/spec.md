@@ -33,8 +33,10 @@ Renamed before any wire code:
   precedent: direct header + row verb, no OK).
 - `ROSTER_SET state=online|away` → `OK`.
 - Broadcast `ROSTER_ROW user= name= state=online|away|offline` on every
-  account-level transition (`state=offline` = remove), to all
-  authenticated sessions server-wide; bots carry `bot=1`.
+  account-level transition (`state=offline` = remove), to subscribed
+  authenticated sessions server-wide — the `ROSTER` request doubles as the
+  live-transition subscription (opt-in keeps non-presence clients'
+  line streams free of roster traffic); bots carry `bot=1`.
 
 ## Functional Requirements
 

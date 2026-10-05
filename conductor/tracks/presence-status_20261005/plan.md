@@ -38,13 +38,15 @@ docs/PROTOCOL.md in ONE commit.
   covers the promise)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate + battery + close
+## Phase 3: Gate + battery + close [checkpoint: 00cf22e]
 
-- [ ] Task: Live gate (tools/gate): two members converge, away propagates
-  from a hidden tab via event-waits, restart empties + reconnect refills;
-  full battery: `npm run selftest`, `dotnet test server/Qord.slnx`,
-  `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Live gate `pnpm --filter @qord/gate roster` (real SFU + real
+  Chrome): roster hydration, carol's live online transition, away dot via
+  ROSTER_SET, removal on disconnect, zero console errors; PROTOCOL.md
+  ROSTER section landed with the gate (docs-in-same-commit as the wire,
+  deferred one phase per the plan note); full battery: selftest GREEN,
+  dotnet 409/409, protocol 16/16, `pnpm -r build` clean
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
