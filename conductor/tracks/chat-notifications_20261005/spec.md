@@ -10,6 +10,27 @@ client-side: no wire change, no server change, nothing in the golden fixture.
 Scope confirmed by owner 2026-10-05 (v1 gap-analysis batch). Design details
 proposed — revise freely before implementation.
 
+## Amendment (2026-10-05, in-flight — Phase 2 discovery)
+
+The original spec claimed "zero wire change". That is **wrong**: a client
+connection is joined to exactly ONE channel (fresh-connection switching),
+so a member sitting in `dev` never receives `general`'s MSG lines —
+cross-channel unread is impossible client-side alone. The fix, approved as
+an in-flight amendment:
+
+- New additive server→client line `ACTIVITY room= user= name= mentioned=0|1`,
+  relayed after the MSG broadcast to every session joined to a DIFFERENT
+  channel whose account holds standing membership in `room` (room_members).
+  No text rides the line — the recipient's own mention flag is computed
+  server-side by the same token-boundary `@name` match as the client's
+  `extractMentions` (a text-lifecycle scan, the same class as SEARCH/slowmode;
+  media untouched, envelope-only untouched). Anonymous (name-only) sessions
+  get no ACTIVITY — no account, no standing membership.
+- `UnreadTracker.onLiveMessage` accepts an explicit `mentioned` override
+  (the server already decided) alongside its own text scan.
+- Golden transcript fixture + BOTH sides + docs/PROTOCOL.md in ONE commit,
+  per non-negotiable #4.
+
 ## Functional Requirements
 
 ### Framework-free core (@qord/protocol, node-tested)
