@@ -251,6 +251,13 @@ var Verbs = {
     const base = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
     return limit === void 0 ? base : `${base} limit=${limit}`;
   },
+  /** Page-before history (history-pagination_20261005); limit optional
+   * (server default 50, clamp 100). The reply is OK, then MSG lines in the
+   * backfill's shape/order, then a HISTORY_DONE terminator. */
+  history(room, before, limit) {
+    const base = `HISTORY room=${encodeURIComponent(room)} before=${before}`;
+    return limit === void 0 ? base : `${base} limit=${limit}`;
+  },
   /** Per-channel permissions (channel-permissions_20260923): read a
    * room's action thresholds (member-visible). */
   settings(room) {
@@ -328,6 +335,21 @@ function parseServerLine(line) {
       const deleted = parsed.args["deleted"] === "1" || void 0;
       return { kind: "msg", from, tsMs, text, user, id, deleted };
     }
+    case "ACTIVITY":
+      return {
+        kind: "activity",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        user: parsed.args["user"] !== void 0 ? Number(parsed.args["user"]) : void 0,
+        name: decodeArg(parsed.args["name"] ?? ""),
+        mentioned: parsed.args["mentioned"] === "1"
+      };
+    case "HISTORY_DONE":
+      return {
+        kind: "historyDone",
+        room: decodeArg(parsed.args["room"] ?? ""),
+        count: Number(parsed.args["count"] ?? "0"),
+        remaining: parsed.args["remaining"] === "1"
+      };
     case "CLAIMED":
     case "IDENT": {
       const user = Number(parsed.args["user"] ?? "0");
