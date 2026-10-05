@@ -17,7 +17,7 @@ docs/PROTOCOL.md in ONE commit.
   commit; docs/PROTOCOL.md same commit [74b0670]
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [74b0670]
 
-## Phase 2: Client
+## Phase 2: Client [checkpoint: d21c2ff]
 
 - [x] Task: Node-tested throttle + reducer in @qord/protocol (send ≤1/2s
   while composing; receive: add/refresh, 4s expiry, clear-on-MSG,
