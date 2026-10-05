@@ -274,6 +274,14 @@ export const Verbs = {
     const base = `SEARCH room=${encodeURIComponent(room)} q=${encodeURIComponent(q)}`;
     return limit === undefined ? base : `${base} limit=${limit}`;
   },
+
+  /** Page-before history (history-pagination_20261005); limit optional
+   * (server default 50, clamp 100). The reply is OK, then MSG lines in the
+   * backfill's shape/order, then a HISTORY_DONE terminator. */
+  history(room: string, before: number, limit?: number): string {
+    const base = `HISTORY room=${encodeURIComponent(room)} before=${before}`;
+    return limit === undefined ? base : `${base} limit=${limit}`;
+  },
   /** Per-channel permissions (channel-permissions_20260923): read a
    * room's action thresholds (member-visible). */
   settings(room: string): string {
@@ -397,6 +405,7 @@ export type ServerEvent =
   | { kind: 'unreacted'; msg: number; user: number; name: string; emoji: string; count: number }
   | { kind: 'reactions'; msg: number; emoji: string; count: number; names: string[] }
   | { kind: 'activity'; room: string; user?: number; name: string; mentioned: boolean }
+  | { kind: 'historyDone'; room: string; count: number; remaining: boolean }
   | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
 
@@ -440,6 +449,15 @@ export function parseServerLine(line: string): ServerEvent {
         user: parsed.args['user'] !== undefined ? Number(parsed.args['user']) : undefined,
         name: decodeArg(parsed.args['name'] ?? ''),
         mentioned: parsed.args['mentioned'] === '1',
+      };
+    case 'HISTORY_DONE':
+      // Terminator closing every HISTORY reply (history-pagination_20261005):
+      // the MSG burst between OK and this line is a page, never live traffic.
+      return {
+        kind: 'historyDone',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        count: Number(parsed.args['count'] ?? '0'),
+        remaining: parsed.args['remaining'] === '1',
       };
     case 'CLAIMED':
     case 'IDENT': {

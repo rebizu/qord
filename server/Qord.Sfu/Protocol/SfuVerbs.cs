@@ -37,6 +37,7 @@ public static class SfuVerbs
     public const string SettingsSet = "SETTINGS_SET";
     public const string RoleSet = "ROLE_SET";
     public const string MsgDel = "MSGDEL";
+    public const string History = "HISTORY";
     public const string React = "REACT";
     public const string Unreact = "UNREACT";
     public const string BanList = "BANLIST";
@@ -560,6 +561,17 @@ public static class SfuLines
            + $" name={Uri.EscapeDataString(name)}"
            + (userId is null ? "" : $" user={userId}")
            + $" mentioned={(mentioned ? "1" : "0")}";
+
+    /// <summary>Page-before history request (history-pagination_20261005);
+    /// limit optional — server default 50, clamp 100.</summary>
+    public static string History(string room, long before, int? limit)
+        => $"HISTORY room={Uri.EscapeDataString(room)} before={before}"
+           + (limit is null ? "" : $" limit={limit}");
+
+    /// <summary>Closes every HISTORY reply: OK precedes the MSG burst, this
+    /// terminator follows it. remaining=1 means even older messages exist.</summary>
+    public static string HistoryDone(string room, int count, bool remaining)
+        => $"HISTORY_DONE room={Uri.EscapeDataString(room)} count={count} remaining={(remaining ? "1" : "0")}";
 
     public static string MediaName(SfuMedia media) => media switch
     {

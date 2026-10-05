@@ -150,7 +150,7 @@ public class GoldenTranscriptTests
 
         // HISTORY (history-pagination_20261005): page-before verb + the
         // HISTORY_DONE terminator closing every paged reply.
-        Assert.Equal(lines.GetProperty("history").GetString(),
+        Assert.Equal(Fixture().GetProperty("lines").GetProperty("history").GetString(),
             SfuLines.History("general", 41, 2));
         Assert.Equal(serverLines.GetProperty("historyDone").GetString(),
             SfuLines.HistoryDone("general", 2, true));

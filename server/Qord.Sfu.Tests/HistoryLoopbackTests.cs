@@ -186,7 +186,13 @@ public class HistoryLoopbackTests : IAsyncDisposable
     /// Returns (count, remaining, ids in wire order, raw MSG lines).</summary>
     private static async Task<(int Count, bool Remaining, List<long> Ids, List<string> Lines)> ReadPageAsync(SocketLines ws)
     {
-        Assert.Equal("OK", await ws.ReadAsync());
+        // Skip legitimate room relays (JOINED/PRESENCE from other sockets
+        // driven by the test) — the page's own OK is what we wait for.
+        string line;
+        do
+        {
+            line = await ws.ReadAsync();
+        } while (line != "OK");
         var ids = new List<long>();
         var lines = new List<string>();
         var done = await ws.ReadAsync();
@@ -224,7 +230,7 @@ public class HistoryLoopbackTests : IAsyncDisposable
         Assert.Equal(19, count2); // 120 seeded − 100 paged − the cursor itself
         Assert.False(remaining2);
         Assert.True(ids2.SequenceEqual(ids2.OrderBy(id => id)));
-        Assert.DoesNotIntersectWith(ids, ids2);
+        ListExtensions.DoesNotIntersectWith(ids, ids2);
     }
 
     [Fact]
@@ -250,15 +256,22 @@ public class HistoryLoopbackTests : IAsyncDisposable
     {
         var wsUrl = await WsUrlAsync();
         var (owner, _) = await OwnerWithSessionAsync(wsUrl);
-        var firstId = await SeedAsync(owner, 5);
-        var lastId = firstId + 4;
+        var lastId = await SeedAsync(owner, 5);
+        var tombstoneId = lastId - 2; // the middle of the five seeded rows
 
-        await owner.SendLineAsync($"MSGDEL msg={firstId + 2}");
-        Assert.Equal("OK", await owner.ReadAsync());
+        await owner.SendLineAsync($"MSGDEL msg={tombstoneId}");
+        // The room relay is fire-and-forget and can land before the direct
+        // OK (the documented announce-note race) — accept either order.
+        var tombstoneAck = await owner.ReadAsync();
+        var tombstoneRelay = await owner.ReadAsync();
+        Assert.True(
+            (tombstoneAck == "OK" && tombstoneRelay.StartsWith("MSGDEL msg="))
+            || (tombstoneAck.StartsWith("MSGDEL msg=") && tombstoneRelay == "OK"),
+            $"unexpected MSGDEL reply pair: {tombstoneAck} / {tombstoneRelay}");
 
         await owner.SendLineAsync($"HISTORY room=general before={lastId + 1} limit=50");
         var (_, _, _, lines) = await ReadPageAsync(owner);
-        var tombstone = lines.Single(l => l.Contains($"id={firstId + 2} "));
+        var tombstone = lines.Single(l => l.Contains($"id={tombstoneId} "));
         Assert.Contains(" deleted=1", tombstone);
         Assert.Contains("text=", tombstone); // EMPTY k=v value is legal wire
     }
@@ -314,8 +327,20 @@ public class HistoryLoopbackTests : IAsyncDisposable
             if (await bot.ReadAsync() == "OK") sawOk = true;
         }
         Assert.True(sawOk, "bot AUTH never acked");
+        // Bot AUTH succeeds like a session: IDENT + MEMBERS/PRESENCE + PUBS
+        // + the chat history replay — drain all of it before the refusal
+        // probe (the backfill replays the seeded messages).
+        Assert.StartsWith("IDENT ", await bot.ReadAsync());
+        var botMembers = await bot.ReadAsync();
+        Assert.StartsWith("MEMBERS names=", botMembers);
+        var botCount = Uri.UnescapeDataString(botMembers["MEMBERS names=".Length..]).Split(',').Length;
+        for (var i = 0; i < botCount; i++)
+            Assert.StartsWith("PRESENCE name=", await bot.ReadAsync());
+        Assert.StartsWith("PUBS", await bot.ReadAsync());
+        for (var i = 0; i < 2; i++)
+            Assert.StartsWith("MSG from=", await bot.ReadAsync());
         await bot.SendLineAsync($"HISTORY room=general before={lastId}");
-        Assert.StartsWith("ERR reason=voice", await bot.ReadAsync());
+        Assert.StartsWith("ERR reason=bots%20are%20voice-only", await bot.ReadAsync());
 
         // Owner's socket still healthy after every refusal.
         await owner.SendLineAsync($"HISTORY room=general before={lastId + 1} limit=50");

@@ -85,6 +85,7 @@ AUTH ses_abc123            → OK + IDENT user=1 name=alice discrim=1234 role=me
 | `RECORD_START` / `RECORD_STOP` | `sid=` | admin, attributed account | per-sid recording (caps apply) |
 | `RECORDINGS` | `room=` | member | list room recordings |
 | `SEARCH` | `room=` `q=` [`limit=`] | session, joined room | FTS5 chat search; hyphenated/odd queries fall back to quoted-phrase |
+| `HISTORY` | `room=` `before=` [`limit=`] | joined (bots voice-only) | history-pagination_20261005: up to `limit` messages strictly older than `before` (a stored MSG id) — default 50, clamp 100, oldest → newest in the backfill's shape. Reply: `OK`, the MSG burst, then `HISTORY_DONE` |
 | `SETTINGS` | `room=` | member | read channel thresholds; reply carries `you=` (own role) |
 | `SETTINGS_SET` | `room=` `post=` `voice=` | effective room admin | set post/voice gates |
 | `ROOM_ROLE` | `room=` `user=` `role=` | effective room admin | grant/revoke room role (`role=member` = no row) |
@@ -114,6 +115,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `LEFT name=` | broadcast | — |
 | `MSG from= ts= text= [user=] id= [deleted=1]` | broadcast + history replay | `user=` only for claimed accounts; `id=` is the stored row (the MSGDEL handle); tombstone replays carry empty `text=` and `deleted=1` — an EMPTY k=v value is legal wire data |
 | `ACTIVITY room= name= [user=] mentioned=0\|1` | direct, cross-room | chat-notifications_20261005: relayed after a MSG broadcast to every session joined to a DIFFERENT channel whose account holds standing membership in `room` (room_members). Content-free — NO text rides it. `user=`/`name=` describe the SENDER; `mentioned=` was computed per RECIPIENT server-side (token-boundary `@name` match of the recipient's display name — a text-lifecycle scan, SEARCH precedent). Anonymous sessions, non-members, and the sender's own other-room sessions get nothing; history replay never produces ACTIVITY |
+| `HISTORY_DONE room= count= remaining=0\|1` | reply terminator | closes every HISTORY reply; `remaining=1` means even older messages exist — the client's "load older" hides only on 0 |
 | `MEMBERS names=a,b` | reply to JOIN | presence backfill note: joins only (M1 note) |
 | `PUBS entries=name:sid:media[:rung][:kind],…` | reply | current publications |
 | `PUBLISHED name= sid= media= [rung=] [kind=screen]` | broadcast | mirrors PUBLISH |

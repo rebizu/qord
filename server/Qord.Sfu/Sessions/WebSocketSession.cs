@@ -1036,6 +1036,33 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await ActivityRelay.FanoutAsync(_rooms, _identity, RoomName!, Name, User?.Id, plain);
                 break;
 
+            case SfuVerbs.History:
+            {
+                // History pagination (history-pagination_20261005): chat
+                // eligibility — joined, bots voice-only; an anonymous joined
+                // member reads exactly like the backfill she already gets.
+                // OK first, then the MSG burst in backfill shape/order, then
+                // the HISTORY_DONE terminator.
+                RequireJoined();
+                RequireNotBot();
+                var historyRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (historyRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var historyBefore = long.Parse(RequireArg(control, "before"));
+                var historyLimit = control.Args.TryGetValue("limit", out var limitValue)
+                                    && limitValue.Length > 0
+                    ? int.Parse(limitValue)
+                    : 50;
+                var page = await _chat.PageBeforeAsync(historyRoom, historyBefore,
+                    Math.Clamp(historyLimit, 1, 100));
+                await SendLineAsync(SfuLines.Ok(), ct);
+                foreach (var msg in page.Messages)
+                    await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text,
+                        msg.AttributedUser, msg.Id, msg.Deleted), ct);
+                await SendLineAsync(SfuLines.HistoryDone(historyRoom, page.Messages.Count, page.Remaining), ct);
+                break;
+            }
+
             case SfuVerbs.MsgDel:
             {
                 // Moderation-core_20260929: author or moderator; params
