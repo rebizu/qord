@@ -25,12 +25,12 @@ docs/PROTOCOL.md in ONE commit.
   aggregate
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate + battery + close
+## Phase 3: Gate + battery + close [checkpoint: pending]
 
-- [ ] Task: Live gate (tools/gate): two members, indicator appears/expires/
+- [x] Task: Live gate (tools/gate): two members, indicator appears/expires/
   clears-on-message, bucket drops bursts; full battery: `npm run selftest`,
   `dotnet test server/Qord.slnx`, `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
