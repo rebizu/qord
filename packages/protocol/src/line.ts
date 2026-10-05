@@ -320,6 +320,11 @@ export const Verbs = {
   msg(text: string): string {
     return `MSG text=${encodeURIComponent(text)}`;
   },
+  /** Edits a message (message-editing_20261005) — author-only on the
+   * wire; the server refuses empty edits (removal is MSGDEL's job). */
+  msgEdit(room: string, msg: number, text: string): string {
+    return `MSGEDIT room=${encodeURIComponent(room)} msg=${msg} text=${encodeURIComponent(text)}`;
+  },
   react(room: string, msg: number, emoji: string): string {
     return `REACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
   },
@@ -363,7 +368,10 @@ export type ServerEvent =
   | { kind: 'err'; reason: string }
   | { kind: 'joined'; name: string; user?: number; discrim?: string; bot?: boolean }
   | { kind: 'left'; name: string; user?: number; discrim?: string }
-  | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean }
+  | { kind: 'msg'; from: string; tsMs: number; text: string; user?: number; id?: number; deleted?: boolean; editedMs?: number }
+  /** A room-wide edit broadcast (message-editing_20261005): author +
+  * server-stamped edit time; the author's own relay copy included. */
+  | { kind: 'msgEdited'; msg: number; user: number; name: string; text: string; editedMs: number }
   | { kind: 'members'; names: string[] }
   | { kind: 'channels'; count: number }
   | { kind: 'audit'; count: number }
@@ -448,7 +456,17 @@ export function parseServerLine(line: string): ServerEvent {
       const idRaw = parsed.args['id'];
       const id = idRaw !== undefined ? Number(idRaw) : undefined;
       const deleted = parsed.args['deleted'] === '1' || undefined;
-      return { kind: 'msg', from, tsMs, text, user, id, deleted };
+      const editedRaw = parsed.args['edited_ms'];
+      const editedMs = editedRaw !== undefined && editedRaw !== '' ? Number(editedRaw) : undefined;
+      return { kind: 'msg', from, tsMs, text, user, id, deleted, editedMs };
+    }
+    case 'MSGEDITED': {
+      const msg = Number(parsed.args['msg'] ?? '0');
+      const user = Number(parsed.args['user'] ?? '0');
+      const name = decodeArg(parsed.args['name'] ?? '');
+      const text = decodeArg(parsed.args['text'] ?? '');
+      const editedMs = Number(parsed.args['edited_ms'] ?? '0');
+      return { kind: 'msgEdited', msg, user, name, text, editedMs };
     }
     case 'ACTIVITY':
       // Cross-channel unread (chat-notifications_20261005): a content-free

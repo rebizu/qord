@@ -1055,6 +1055,46 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await ActivityRelay.FanoutAsync(_rooms, _identity, RoomName!, Name, User?.Id, plain);
                 break;
 
+            case SfuVerbs.MsgEdit:
+            {
+                // Message editing (message-editing_20261005): AUTHOR-ONLY —
+                // the deliberate MSGDEL asymmetry (moderators may delete
+                // others' messages; nobody edits them). Slowmode is NOT
+                // consulted (an edit is not a post). Empty edits ERR —
+                // removal is MSGDEL's job; the 4000-char plain cap keeps an
+                // edit from growing a row past posting bounds (the wire's
+                // 128 KB line buffer is the outer bound). Every refusal is
+                // an ERR, never a session abort.
+                RequireJoined();
+                RequireNotBot();
+                var editRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                var editMsg = long.Parse(RequireArg(control, "msg"));
+                var editRaw = RequireArg(control, "text");
+                if (editRaw.Length == 0)
+                    throw new ControlLineFormatException("MSGEDIT requires non-empty text=");
+                if (editRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var editText = Uri.UnescapeDataString(editRaw);
+                if (editText.Length > 4000)
+                    throw new ControlLineFormatException("text too long (max 4000)");
+                var storedEdit = _chat.FindMessage(editMsg)
+                    ?? throw new ControlLineFormatException("no such message");
+                if (storedEdit.Room != RoomName)
+                    throw new ControlLineFormatException("no such message");
+                if (storedEdit.Message.Deleted)
+                    throw new ControlLineFormatException("message deleted");
+                var editorUid = User?.Id ?? 0;
+                if (editorUid == 0)
+                    throw new ControlLineFormatException("claim an account to edit");
+                var editedStamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (!await _chat.EditAsync(editMsg, editorUid, editText, editedStamp))
+                    throw new ControlLineFormatException("only the author can edit");
+                await SendLineAsync(SfuLines.Ok(), ct);
+                await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                    SfuLines.MsgEdited(editMsg, editorUid, Name, editText, editedStamp));
+                break;
+            }
+
             case SfuVerbs.History:
             {
                 // History pagination (history-pagination_20261005): chat
@@ -1077,7 +1117,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Ok(), ct);
                 foreach (var msg in page.Messages)
                     await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text,
-                        msg.AttributedUser, msg.Id, msg.Deleted), ct);
+                        msg.AttributedUser, msg.Id, msg.Deleted, msg.EditedMs), ct);
                 await SendLineAsync(SfuLines.HistoryDone(historyRoom, page.Messages.Count, page.Remaining), ct);
                 break;
             }
@@ -2069,7 +2109,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     {
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
         foreach (var msg in history)
-            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser, msg.Id, msg.Deleted), ct);
+            await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text, msg.AttributedUser, msg.Id, msg.Deleted, msg.EditedMs), ct);
         // Reaction aggregates for the replayed window (reactions_20260929):
         // one REACTIONS row per (message, emoji) that has any — the client
         // renders chips from these, then live-updates via REACTED/UNREACTED.

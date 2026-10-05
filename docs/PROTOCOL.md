@@ -113,7 +113,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `TOKEN token=…` | reply to TOKEN | legacy room token |
 | `JOINED name= [user=] [discrim=] [bot=1]` | broadcast | identity fields only for claimed accounts |
 | `LEFT name=` | broadcast | — |
-| `MSG from= ts= text= [user=] id= [deleted=1]` | broadcast + history replay | `user=` only for claimed accounts; `id=` is the stored row (the MSGDEL handle); tombstone replays carry empty `text=` and `deleted=1` — an EMPTY k=v value is legal wire data |
+| `MSG from= ts= text= [user=] id= [deleted=1] [edited_ms=]` | broadcast + history replay | `user=` only for claimed accounts; `id=` is the stored row (the MSGDEL handle); tombstone replays carry empty `text=` and `deleted=1` — an EMPTY k=v value is legal wire data; `edited_ms=` rides additively when the row was edited (absent = never, message-editing_20261005) |
 | `ACTIVITY room= name= [user=] mentioned=0\|1` | direct, cross-room | chat-notifications_20261005: relayed after a MSG broadcast to every session joined to a DIFFERENT channel whose account holds standing membership in `room` (room_members). Content-free — NO text rides it. `user=`/`name=` describe the SENDER; `mentioned=` was computed per RECIPIENT server-side (token-boundary `@name` match of the recipient's display name — a text-lifecycle scan, SEARCH precedent). Anonymous sessions, non-members, and the sender's own other-room sessions get nothing; history replay never produces ACTIVITY |
 | `HISTORY_DONE room= count= remaining=0\|1` | reply + AUTH-burst terminator | closes every HISTORY reply AND every successful AUTH's backfill burst (after the replayed MSG/REACTIONS lines — history-pagination_20261005); `remaining=1` means even older messages exist — the client's "load older" hides only on 0. Additive: pre-0.9 clients ignore the unknown line |
 | `ROSTER` | reply: `ROSTER count=N` + `ROSTER_ROW` rows | presence-status_20261005: the server-wide account roster (authenticated only); the request DOUBLES as the session's live-transition subscription |
@@ -146,6 +146,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `KICKED room= user= by=` | broadcast | moderation kick/ban notice (sender included; the target receives it before its socket is torn down). `user=` is an account id, or a room-member name for anonymous kicks |
 | `BANS count=N` + `BAN_ROW user= [reason=] [expires_ms=] [created_by=]` | listing | active bans, newest first; expired rows excluded lazily; optional fields omitted when unset (INVITE precedent) |
 | `MSGDEL msg=` | broadcast | message tombstoned (text cleared in history replay) |
+| `MSGEDITED msg= user= name= text= edited_ms=` | broadcast | an edit landed (message-editing_20261005): author + server-stamped time on every copy, the sender included — stateless clients converge |
 | `ROLE user= role=` | direct reply to ROLE_SET | the granted role (CLAIMED/INVITE precedent — no OK) |
 
 ## Media envelopes
@@ -243,6 +244,13 @@ server-to-server protocol**.
   (UNPUBLISHED relay).
 - `MSGDEL msg=` — author or moderator; tombstones the message (FTS delete
   trigger keeps search honest).
+- `MSGEDIT room= msg= text=` — **author-only** (the deliberate MSGDEL
+  asymmetry: moderators may delete others' messages, NOBODY edits them),
+  claimed accounts only, bots refused, tombstones refuse, `room=` must
+  match the joined room, `text=` non-empty and ≤ 4000 plain chars.
+  Replies direct `OK` then broadcasts `MSGEDITED`. Slowmode is NOT
+  consulted (an edit is not a post). The AFTER UPDATE OF text trigger
+  reindexes FTS (message-editing_20261005).
 
 
 ## Channel lifecycle (channel-lifecycle_20260929)

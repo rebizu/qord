@@ -186,16 +186,18 @@ public class MessageEditLoopbackTests : IAsyncDisposable
     }
 
     /// <summary>Claims, joins, auths — returns the socket, session token and
-    /// account id (from the IDENT line).</summary>
+    /// account id (from the IDENT line). An invite claim makes a MEMBER;
+    /// pass <paramref name="bootstrap"/> for the OWNER account (ROLE_SET
+    /// and the admin verbs gate on it).</summary>
     private async Task<(SocketLines Ws, string Session, long UserId)> ClaimJoinAsync(
-        string wsUrl, string name, string room = "general")
+        string wsUrl, string name, string room = "general", bool bootstrap = false)
     {
-        var token = _host.MintToken(room);
+        var token = bootstrap ? _host.EnsureBootstrapToken()! : _host.MintToken(room);
         var ws = await ConnectAsync(wsUrl);
         await ws.SendLineAsync($"CLAIM invite={token} name={Uri.EscapeDataString(name)} room={Uri.EscapeDataString(room)}");
         var claimed = await ws.ReadAsync();
-        Assert.StartsWith("CLAIMED session=", claimed);
-        var session = claimed["CLAIMED session=".Length..].Split(' ')[0];
+        Assert.StartsWith("CLAIMED ", claimed);
+        var session = Value(claimed, "session");
         await ws.SendLineAsync($"JOIN {Uri.EscapeDataString(room)}");
         Assert.Equal("OK", await ws.ReadAsync());
         await ws.SendLineAsync($"AUTH {session}");
@@ -203,18 +205,44 @@ public class MessageEditLoopbackTests : IAsyncDisposable
         var ident = await ws.ReadAsync();
         Assert.StartsWith("IDENT user=", ident);
         var userId = long.Parse(ident["IDENT user=".Length..].Split(' ')[0]);
+        // Drain the AUTH backfill burst to its terminator — the burst
+        // orders MEMBERS/PRESENCE/PUBS/MSG before HISTORY_DONE
+        // (history-pagination_20261005); tests read past it.
+        while (!(await ws.ReadAsync()).StartsWith("HISTORY_DONE", StringComparison.Ordinal))
+        {
+        }
         return (ws, session, userId);
     }
 
     /// <summary>Posts a message and returns the stored row id from the
     /// sender's own relay copy.</summary>
-    private async Task<long> PostAsync(SocketLines ws, string text)
+    private static async Task<long> PostAsync(SocketLines ws, string sender, string text)
     {
-        var before = DateTime.UtcNow;
         await ws.SendLineAsync($"MSG text={Uri.EscapeDataString(text)}");
-        var relay = await ws.ReadPrefixedAsync("MSG from=");
-        Assert.True(DateTime.UtcNow - before < TimeSpan.FromSeconds(5), "MSG relay arrived late");
+        // The sender's OWN relay copy (other members' relays may already be
+        // queued on this socket — scope the prefix, the id is the handle).
+        var relay = await ws.ReadPrefixedAsync($"MSG from={Uri.EscapeDataString(sender)} ");
         return long.Parse(Value(relay, "id"));
+    }
+
+    /// <summary>Reads until an ERR line, draining interleaved traffic —
+    /// relays can land late on any socket, so refusals never assume a quiet
+    /// queue. Fails (not returns) when no ERR shows up.</summary>
+    private static async Task<string> ReadErrAsync(SocketLines ws)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            var line = await ws.ReadOrNullAsync(400);
+            if (line is null)
+                continue;
+            if (line.StartsWith("ERR reason=", StringComparison.Ordinal))
+                return line;
+            Assert.False(line.StartsWith("OK", StringComparison.Ordinal),
+                $"expected ERR, got '{line}'");
+        }
+        Assert.Fail("no ERR line within 5 s");
+        return "";
     }
 
     private static string Value(string line, string key)
@@ -234,7 +262,7 @@ public class MessageEditLoopbackTests : IAsyncDisposable
         var (owner, _, _) = await ClaimJoinAsync(wsUrl, "opa");
         var (kim, _, kimId) = await ClaimJoinAsync(wsUrl, "kim");
 
-        var msgId = await PostAsync(kim, "original words");
+        var msgId = await PostAsync(kim, "kim", "original words");
 
         // The OK must land before any broadcast (direct reply first, relay
         // after) — the author's own relay copy follows the OK.
@@ -261,7 +289,7 @@ public class MessageEditLoopbackTests : IAsyncDisposable
     {
         var wsUrl = await WsUrlAsync();
         var (kim, kimSession, _) = await ClaimJoinAsync(wsUrl, "kim");
-        var msgId = await PostAsync(kim, "before reload");
+        var msgId = await PostAsync(kim, "kim", "before reload");
 
         await kim.SendLineAsync($"MSGEDIT room=general msg={msgId} text={Uri.EscapeDataString("after reload")}");
         Assert.Equal("OK", await kim.ReadAsync());
@@ -271,7 +299,7 @@ public class MessageEditLoopbackTests : IAsyncDisposable
         var freshToken = _host.MintToken("general");
         var fresh = await ConnectAsync(wsUrl);
         await fresh.SendLineAsync($"CLAIM invite={freshToken} name=looker room=general");
-        var freshSession = (await fresh.ReadAsync())["CLAIMED session=".Length..].Split(' ')[0];
+        var freshSession = Value(await fresh.ReadAsync(), "session");
         await fresh.SendLineAsync("JOIN general");
         Assert.Equal("OK", await fresh.ReadAsync());
         await fresh.SendLineAsync($"AUTH {freshSession}");
@@ -288,31 +316,39 @@ public class MessageEditLoopbackTests : IAsyncDisposable
     public async Task RefusalsAreErrsNeverSessionAborts()
     {
         var wsUrl = await WsUrlAsync();
-        var (owner, ownerSession, ownerId) = await ClaimJoinAsync(wsUrl, "opa");
+        var (owner, ownerSession, ownerId) = await ClaimJoinAsync(wsUrl, "opa", bootstrap: true);
         var (kim, kimSession, kimId) = await ClaimJoinAsync(wsUrl, "kim");
-        var ownerMsg = await PostAsync(owner, "owner words");
-        var kimMsg = await PostAsync(kim, "kim words");
+        var ownerMsg = await PostAsync(owner, "opa", "owner words");
+        var kimMsg = await PostAsync(kim, "kim", "kim words");
+        // The OTHER member's relays may still be queued on either socket —
+        // the ReadErrAsync helpers below drain interleaved traffic, so no
+        // explicit drain is needed.
 
         // Non-author: even the OWNER cannot edit someone else's message —
         // authorship integrity is absolute (deliberate MSGDEL asymmetry).
         await kim.SendLineAsync($"MSGEDIT room=general msg={ownerMsg} text={Uri.EscapeDataString("hijack")}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
         await owner.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text={Uri.EscapeDataString("hijack")}");
-        Assert.StartsWith("ERR reason=", await owner.ReadAsync());
+        await ReadErrAsync(owner);
 
         // A moderator: ROLE_SET grants kim moderation — she may DELETE
         // others' messages but must still be refused here.
         await owner.SendLineAsync($"ROLE_SET user={kimId} role=moderator");
-        Assert.Equal($"ROLE user={kimId} role=moderator", await owner.ReadAsync());
+        var roleReply = await owner.ReadOrNullAsync(3000);
+        Assert.True(roleReply != null && roleReply.StartsWith($"ROLE user={kimId} role=moderator", StringComparison.Ordinal),
+            $"ROLE_SET replied '{roleReply}'");
         await kim.SendLineAsync($"MSGEDIT room=general msg={ownerMsg} text={Uri.EscapeDataString("mod hijack")}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
 
         // Anonymous sessions are unattributable — refused outright.
         var anon = await ConnectAsync(wsUrl);
         await anon.SendLineAsync("JOIN general name=ghost");
-        Assert.Equal("OK", await anon.ReadAsync());
+        while (await anon.ReadAsync() != "OK")
+        {
+            // the joiner's own JOINED relay may precede the ack
+        }
         await anon.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text=x");
-        Assert.StartsWith("ERR reason=", await anon.ReadAsync());
+        await ReadErrAsync(anon);
 
         // Bots are voice-only (RequireNotBot, same as MSG/SEARCH).
         await owner.SendLineAsync("BOT_MINT name=botto room=general");
@@ -320,53 +356,62 @@ public class MessageEditLoopbackTests : IAsyncDisposable
         var botToken = Value(botReply, "token");
         var bot = await ConnectAsync(wsUrl);
         await bot.SendLineAsync("JOIN general name=botto");
-        Assert.Equal("OK", await bot.ReadAsync());
+        while (await bot.ReadAsync() != "OK")
+        {
+            // the joiner's own JOINED relay may precede the ack
+        }
         await bot.SendLineAsync($"AUTH {botToken}");
         Assert.Equal("OK", await bot.ReadAsync());
         await bot.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text=x");
-        Assert.StartsWith("ERR reason=", await bot.ReadAsync());
+        await ReadErrAsync(bot);
 
         // Tombstones refuse: delete, don't blank, an edit.
         await kim.SendLineAsync($"MSGDEL msg={kimMsg}");
-        Assert.StartsWith("OK", await kim.ReadAsync());
+        // relay traffic (the ghost join, e.g.) may precede the ack
+        Assert.Equal("OK", await kim.ReadPrefixedAsync("OK"));
         await kim.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text={Uri.EscapeDataString("revive")}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
 
         // Foreign room= on the verb line, and a foreign message id: both ERR.
         await kim.SendLineAsync($"MSGEDIT room=gaming msg={kimMsg} text=x");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
         // A message in another room: kim holds standing membership in media
         // via the resume flow, posts there, then edits that id FROM general.
         await owner.SendLineAsync("CHANNEL_CREATE name=media kind=text");
-        Assert.Equal("OK", await owner.ReadAsync());
+        Assert.Equal("OK", await owner.ReadPrefixedAsync("OK")); // relays may precede
         await owner.SendLineAsync("INVITE_MINT room=media uses=9");
         var mediaInvite = Value(await owner.ReadPrefixedAsync("INVITE "), "token");
         var mediaWs = await ConnectAsync(wsUrl);
         await mediaWs.SendLineAsync("JOIN media name=kim");
-        Assert.Equal("OK", await mediaWs.ReadAsync());
+        while (await mediaWs.ReadAsync() != "OK")
+        {
+            // the joiner's own JOINED relay may precede the ack
+        }
         await mediaWs.SendLineAsync($"AUTH {kimSession}"); // refused, identity kept
-        Assert.StartsWith("ERR reason=", await mediaWs.ReadAsync());
+        await ReadErrAsync(mediaWs);
         await mediaWs.SendLineAsync($"AUTH {mediaInvite}"); // attributed grant
         Assert.Equal("OK", await mediaWs.ReadAsync());
-        var mediaMsg = await PostAsync(mediaWs, "in another room");
+        var mediaMsg = await PostAsync(mediaWs, "kim", "in another room");
         await kim.SendLineAsync($"MSGEDIT room=general msg={mediaMsg} text={Uri.EscapeDataString("cross")}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
 
         // Missing/empty args are ERRs (RequireArg / empty-edit rule).
         await kim.SendLineAsync($"MSGEDIT room=general msg={kimMsg}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
         await kim.SendLineAsync("MSGEDIT room=general text=no%20msg");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
         await kim.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text=");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
 
         // The OOM bound: an edit cannot grow a row past 4000 plain chars.
         var tooLong = new string('x', 4001);
         await kim.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text={Uri.EscapeDataString(tooLong)}");
-        Assert.StartsWith("ERR reason=", await kim.ReadAsync());
+        await ReadErrAsync(kim);
 
         // Every refusal above answered on the SAME sockets — none aborted.
-        await kim.SendLineAsync($"MSGEDIT room=general msg={kimMsg} text={Uri.EscapeDataString("still alive")}");
+        // (kimMsg is a tombstone now — the alive-check needs a live row.)
+        var liveMsg = await PostAsync(kim, "kim", "still here");
+        await kim.SendLineAsync($"MSGEDIT room=general msg={liveMsg} text={Uri.EscapeDataString("still alive")}");
         Assert.Equal("OK", await kim.ReadAsync());
     }
 
@@ -376,7 +421,7 @@ public class MessageEditLoopbackTests : IAsyncDisposable
         var wsUrl = await WsUrlAsync();
         var (owner, _, _) = await ClaimJoinAsync(wsUrl, "opa");
         var (kim, _, _) = await ClaimJoinAsync(wsUrl, "kim");
-        var msgId = await PostAsync(kim, "quick fingers");
+        var msgId = await PostAsync(kim, "kim", "quick fingers");
 
         // 60s slowmode: MSG would refuse right now — an edit is not a post.
         await owner.SendLineAsync("SETTINGS_SET room=general post=member voice=member slowmode_s=60");

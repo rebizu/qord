@@ -10,8 +10,8 @@ namespace Qord.Sfu.Sessions;
 public static class ChatRelay
 {
     public static string Line(string from, long tsMs, string text, long? senderUid = null,
-        long? messageId = null, bool deleted = false)
-        => Protocol.SfuLines.Chat(from, tsMs, text, senderUid, messageId, deleted);
+        long? messageId = null, bool deleted = false, long editedMs = 0)
+        => Protocol.SfuLines.Chat(from, tsMs, text, senderUid, messageId, deleted, editedMs);
 
     /// <summary>Persisted message reaches every room member, the sender
     /// included — clients render only what the server feeds back.</summary>

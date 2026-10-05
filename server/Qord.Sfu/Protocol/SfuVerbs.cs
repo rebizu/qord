@@ -100,6 +100,12 @@ public static class SfuVerbs
     public const string BanRowReply = "BAN_ROW";
     public const string MsgDelReply = "MSGDEL";
 
+    // Message editing (message-editing_20261005). MSGEDIT is the client
+    // verb (author-only); MSGEDITED is the room-wide broadcast — the
+    // server-stamped edit time lets stateless clients converge.
+    public const string MsgEdit = "MSGEDIT";
+    public const string MsgEditedReply = "MSGEDITED";
+
     // Reaction lines (reactions_20260929). REACTED/UNREACTED carry the
     // post-apply aggregate so stateless clients converge; REACTIONS is the
     // history-replay row (BAN_ROW/RECORDING_ROW precedent — own verb so a
@@ -548,11 +554,24 @@ public static class SfuLines
     public static string Pong(ulong micros) => $"PONG t={micros}";
 
     public static string Chat(string from, long tsMs, string text, long? userId = null,
-        long? id = null, bool deleted = false)
+        long? id = null, bool deleted = false, long editedMs = 0)
         => $"MSG from={Uri.EscapeDataString(from)} ts={tsMs} text={Uri.EscapeDataString(text)}"
            + (userId is null ? "" : $" user={userId}")
            + (id is null ? "" : $" id={id}")
-           + (deleted ? " deleted=1" : "");
+           + (deleted ? " deleted=1" : "")
+           + (editedMs > 0 ? $" edited_ms={editedMs}" : "");
+
+    /// <summary>Client edit verb (message-editing_20261005): author-only on
+    /// the wire; text rides URL-escaped like every text arg.</summary>
+    public static string MsgEdit(string room, long msg, string text)
+        => $"MSGEDIT room={Uri.EscapeDataString(room)} msg={msg} text={Uri.EscapeDataString(text)}";
+
+    /// <summary>Room-wide edit broadcast: the author + server-stamped time
+    /// ride every copy, so stateless clients converge (REACTED precedent —
+    /// the author's own relay copy included).</summary>
+    public static string MsgEdited(long msg, long userId, string name, string text, long editedMs)
+        => $"MSGEDITED msg={msg} user={userId} name={Uri.EscapeDataString(name)}"
+           + $" text={Uri.EscapeDataString(text)} edited_ms={editedMs}";
 
     /// <summary>Cross-channel unread (chat-notifications_20261005): relayed
     /// to other-room standing members after a MSG broadcast — a content-free
