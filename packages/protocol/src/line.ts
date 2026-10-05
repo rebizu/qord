@@ -333,9 +333,10 @@ export const REACTION_PALETTE: readonly string[] = ['👍', '❤️', '😂', '�
 /** Sharing kind of a publication; null = camera default (M3 screens). */
 export type PubKind = 'screen' | null;
 
-/** Account role on IDENT/CLAIMED lines. `bot` marks an admin-minted
+/** Account role on IDENT/CLAIMED lines. `moderator` sits between member
+ * and admin (moderation-core_20260929); `bot` marks an admin-minted
  * voice-only machine account (bot-api_20260924). */
-export type UserRole = 'owner' | 'admin' | 'member' | 'bot';
+export type UserRole = 'owner' | 'admin' | 'moderator' | 'member' | 'bot';
 
 /** Server → client event lines, parsed into typed shapes. Identity fields
  * (`user`/`discrim`) are present only for claimed accounts. */
