@@ -148,6 +148,13 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("activity").GetString(),
             SfuLines.Activity("general", 3, "owner", true));
 
+        // HISTORY (history-pagination_20261005): page-before verb + the
+        // HISTORY_DONE terminator closing every paged reply.
+        Assert.Equal(lines.GetProperty("history").GetString(),
+            SfuLines.History("general", 41, 2));
+        Assert.Equal(serverLines.GetProperty("historyDone").GetString(),
+            SfuLines.HistoryDone("general", 2, true));
+
         // Recording server lines (m4-vod-selfhost_20260922).
         Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),
             SfuLines.Recording(1, 3, "started"));

@@ -60,7 +60,8 @@
     "categoryCreate": "CATEGORY_CREATE name=Work",
     "categoryUpdate": "CATEGORY_UPDATE name=Work new_name=Projects pos=2",
     "categoryDelete": "CATEGORY_DELETE name=Projects",
-    "leaveVerb": "LEAVE"
+    "leaveVerb": "LEAVE",
+    "history": "HISTORY room=general before=41 limit=2"
   },
   "serverLines": {
     "ok": "OK",
@@ -124,7 +125,8 @@
     "channelRowArchived": "CHANNEL_ROW name=projects kind=text pos=2 catpos=-1 anon=1 disc=0 archived=1",
     "channel": "CHANNEL name=dev kind=voice pos=3 catpos=1 category=Work anon=0 disc=1 archived=0",
     "home": "HOME room=general node=https://b.example:8443",
-    "activity": "ACTIVITY room=general name=owner user=3 mentioned=1"
+    "activity": "ACTIVITY room=general name=owner user=3 mentioned=1",
+    "historyDone": "HISTORY_DONE room=general count=2 remaining=1"
   },
   "events": {
     "ok": {
@@ -561,7 +563,13 @@
       "name": "owner",
       "user": 3,
       "mentioned": true
+    },
+    "historyDone": {
+      "kind": "historyDone",
+      "room": "general",
+      "count": 2,
+      "remaining": true
     }
   },
-  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape. ACTIVITY (chat-notifications_20261005) rides the MSG relay to other-room standing members; user= names the SENDER (claimed only), mentioned= is the RECIPIENT-scoped server-side scan."
+  "_comment": "Golden control transcript — single fixture executed by both @qord/protocol (node) and Qord.Sfu.Tests (xUnit). Change a verb here and both sides must move in the same commit (handoff §7). Note: the published/unpublished events name the sharing kind 'pubKind' because 'kind' is the event discriminator in the TS shape. ACTIVITY (chat-notifications_20261005) rides the MSG relay to other-room standing members; user= names the SENDER (claimed only), mentioned= is the RECIPIENT-scoped server-side scan. HISTORY (history-pagination_20261005) pages strictly-older history: OK first, then MSG lines in backfill shape/order, then the HISTORY_DONE terminator."
 }
