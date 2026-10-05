@@ -1,0 +1,49 @@
+# Plan: Message Editing
+
+Track: `message-editing_20261005` · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). Wire lands as golden fixture + BOTH sides +
+docs/PROTOCOL.md in ONE commit.
+
+## Phase 1: Storage — edits (C#, TDD, provider parity)
+
+- [ ] Task: Write failing xUnit tests — edited_ms additive column migrates
+  idempotently (user_version / schema_migrations); EditAsync updates text +
+  stamps edited_ms ONLY for the author on a non-tombstoned row in the
+  room; non-author/moderator/bot/anonymous/tombstone refusals surface at
+  the store seam; the FTS UPDATE trigger reindexes (SQLite: SEARCH returns
+  new text post-edit)
+- [ ] Task: Implement on SQLite to green; mirror Postgres + MySQL
+  (tsvector / FULLTEXT rewrite paths) + parity suites
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: Verbs + protocol (dual contract, one commit)
+
+- [ ] Task: Write failing tests — golden transcript fixture (MSGEDIT /
+  MSGEDITED / edited replay) executed by BOTH sides; loopback: OK precedes
+  broadcast, author receives own copy, ERR matrix (non-author incl.
+  moderator, bot RequireNotBot, anonymous, tombstone, foreign room,
+  RequireArg/empty text), slowmode NOT consulted
+- [ ] Task: Implement the verb + additive MSG edited_ms replay in
+  SfuVerbs/WebSocketSession; extend @qord/protocol (builder +
+  parseServerLine + apply-to-list reducer) — TS green SAME commit;
+  docs/PROTOCOL.md same commit
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Client
+
+- [ ] Task: Chat.svelte — Edit on own messages (inline textarea, Enter/Esc),
+  MSGEDITED applies live, "edited" suffix from live + replayed edited_ms;
+  node tests for the reducer path
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Gate + battery + close
+
+- [ ] Task: Live gate (tools/gate): edit round trip across two members,
+  refusal matrix incl. moderator-cannot-edit-others, search-honesty check,
+  reload replay; full battery: `npm run selftest`,
+  `dotnet test server/Qord.slnx`, `pnpm -r build` green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase: Review Fixes
+- [ ] Task: Apply review suggestions

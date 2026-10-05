@@ -1,0 +1,8 @@
+{
+  "id": "message-editing_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "MSGEDIT room= msg= text= (author-only, claimed-only, tombstones refuse, not slowmode-coupled) + MSGEDITED broadcast + additive MSG edited_ms replay; FTS UPDATE-trigger reindex pinned by test on all providers; client inline edit UI"
+}
