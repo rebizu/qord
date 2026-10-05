@@ -20,18 +20,19 @@ Phase notes: share-id minting itself lives in the MANAGER (the store only
 rejects conflicts); absolute-path verification lands with the manager tests
 in Phase 2. dotnet 402/402 incl. 5 store facts + parity blocks.
 
-## Phase 2: HTTP surface (C#, TDD)
+## Phase 2: HTTP surface (C#, TDD) [checkpoint: 0c731e4]
 
-- [ ] Task: Write failing endpoint tests — POST gates (membership 403,
+- [x] Task: Write failing endpoint tests — POST gates (membership 403,
   cap 413 one-past-the-byte, sanitized filename), GET no-session + range
   206 + verbatim content-type + unknown 404, DELETE gates (uploader /
   admin / other-member 403 / unknown 404), CORS headers on the new paths,
   Upload:RetentionDays sweep (Program.cs-only timer — never in tests)
-- [ ] Task: Implement UploadEndpoints + UploadManager (bytes under
+- [x] Task: Implement UploadEndpoints + UploadManager (bytes under
   QORD_UPLOADS, absolute paths at insert) to green; compose env gains
   QORD_UPLOADS + UPLOAD_* caps; routes on /uploads/* + /u/* with the
-  static-asset exclusion documented
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  static-asset exclusion documented. Findings: ASP.NET keeps %2F encoded
+  in query values (explicit Uri.UnescapeDataString, verb semantics)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client — attach, embed, render (TS TDD + Svelte)
 
