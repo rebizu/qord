@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
     SfuConnection,
     AuthFlow,
@@ -120,10 +121,15 @@
     searchExpected = -1;
   }
 
-  // Switching rooms invalidates the results (searches are per-room).
+  // Switching rooms invalidates the results (searches are per-room) and
+  // the paging state (a fresh connection replays a fresh backfill).
   $effect(() => {
     void room;
     clearSearch();
+    historyRemaining = false;
+    historyLoading = false;
+    replayWindow = false;
+    stagedPage = [];
   });
 
   function toggleVoice() {
@@ -187,8 +193,31 @@
   // the notifications glue (module singleton, persists per origin); the
   // version counter re-renders the sidebar badges. Everything before the
   // MEMBERS backfill lands is the AUTH replay — the past never counts.
-  let backfillDone = false;
+  // AUTH-burst tracking (history-pagination_20261005): the burst orders
+  // MEMBERS/PRESENCE/PUBS before the history replay and ends with a
+  // HISTORY_DONE terminator — replayWindow is the between-state, and the
+  // DONE's remaining flag is the honest "load older" signal.
+  let replayWindow = $state(false);
   let bellOn = $state(notificationsEnabled());
+  // History pagination (history-pagination_20261005): the AUTH backfill is
+  // capped at 50 — "load older" pages strictly-older history through the
+  // HISTORY verb. Paged MSG lines stage until HISTORY_DONE (they must not
+  // append, and must never count as unread), then PREPEND with the viewport
+  // pinned to the previously-oldest message.
+  let historyRemaining = $state(false);
+  let historyLoading = $state(false);
+  let stagedPage: ChatEntry[] = [];
+
+  let pageBoundary = 0;
+
+  function loadOlder() {
+    const oldest = messages.find((m) => m.wireId !== undefined);
+    if (historyLoading || oldest === undefined) return;
+    historyLoading = true;
+    pageBoundary = oldest.wireId!; // live traffic during the page rides ABOVE this
+    stagedPage = [];
+    connection.send(Verbs.history(room, oldest.wireId!));
+  }
   $effect(() => {
     setNotificationIdentity(me);
     setNotificationOpener(onSwitchRoom);
@@ -286,10 +315,23 @@
         watchRelay = null;
         break;
       case 'msg':
+        if (historyLoading) {
+          // A HISTORY page in flight: stage (never appends, never counts).
+          stagedPage = [...stagedPage, {
+            id: nextId++,
+            from: ev.from,
+            tsMs: ev.tsMs,
+            text: ev.text,
+            wireId: ev.id,
+            deleted: ev.deleted === true,
+            senderUid: ev.user ?? 0,
+          }];
+          break;
+        }
         // Unread/mentions (chat-notifications_20261005): the AUTH replay
-        // burst (everything before MEMBERS) never counts; a mention in it
-        // still flags so a hidden window can notify.
-        feedChatMessage(room, { from: ev.from, text: ev.text, wireId: ev.id, replay: !backfillDone });
+        // burst (after PUBS, until its HISTORY_DONE) never counts; a
+        // mention in it still flags so a hidden window can notify.
+        feedChatMessage(room, { from: ev.from, text: ev.text, wireId: ev.id, replay: replayWindow });
         channelsVersion++;
         messages.push({
           id: nextId++,
@@ -302,6 +344,52 @@
         });
         messages = messages;
         queueMicrotask(scrollToBottom);
+        break;
+      case 'historyDone':
+        if (ev.room !== room) break;
+        if (!historyLoading) {
+          // The AUTH burst terminator: the replay window closes and the
+          // honest remaining flag takes over the load-older control.
+          replayWindow = false;
+          historyRemaining = ev.remaining;
+          break;
+        }
+        // Terminator of a HISTORY page: prepend the staged burst with the
+        // viewport pinned (scroll-anchor preservation).
+        {
+          historyLoading = false;
+          historyRemaining = ev.remaining;
+          // Live messages that raced the in-flight page have ids above the
+          // boundary — they append in kind instead of prepending.
+          const older = stagedPage.filter((m) => (m.wireId ?? Number.MAX_SAFE_INTEGER) < pageBoundary);
+          const raced = stagedPage.filter((m) => (m.wireId ?? Number.MAX_SAFE_INTEGER) >= pageBoundary);
+          stagedPage = [];
+          if (older.length > 0) {
+            // Viewport pin, element-relative: remember the topmost rendered
+            // message, prepend, then compensate whatever the flush (DOM
+            // growth, the control unmounting) did to the scroll position —
+            // the anchor message must sit at the same viewport top after.
+            const el = listEl;
+            const anchor = el?.querySelector('li .text') ?? null;
+            const anchorTop = anchor ? anchor.getBoundingClientRect().top : null;
+            messages = [...older, ...messages];
+            // rAF, not tick: the adjustment must land AFTER the browser's
+            // layout+anchoring pass. The scroller is whichever one actually
+            // moved — the list when it overflows, else the document (the
+            // pane layout lets the list grow unbounded).
+            requestAnimationFrame(() => {
+              const now = anchor ? anchor.getBoundingClientRect().top : null;
+              const drift = now !== null && anchorTop !== null ? now - anchorTop : null;
+              if (drift !== null && drift !== 0) {
+                if (el && el.scrollHeight > el.clientHeight) el.scrollTop += drift;
+                else window.scrollBy(0, drift);
+              }
+            });
+          }
+          for (const entry of raced) {
+            messages = [...messages, entry];
+          }
+        }
         break;
       case 'msgdel':
         // Moderation tombstone (moderation-core_20260929): the row keeps
@@ -331,10 +419,15 @@
         feedChatMessage(ev.room, { from: ev.name, text: '', mentioned: ev.mentioned });
         channelsVersion++;
         break;
+      case 'pubs':
+        // The AUTH burst orders MEMBERS/PRESENCE/PUBS BEFORE the chat
+        // history replay — the replay window opens here and closes at the
+        // burst's HISTORY_DONE terminator.
+        replayWindow = true;
+        break;
       case 'members': {
         // Post-AUTH backfill replaces the provisional list. Backfill names
         // carry no user ids — skip our own name, the user-keyed entry exists.
-        backfillDone = true;
         const self = members.filter((m) => m.name === me);
         members = self.length > 0 ? self : [{ key: memberKey(me, identity?.user), name: me }];
         for (const name of ev.names) {
@@ -524,6 +617,12 @@
 
     {#if watchRelay}
       <WatchStage {connection} {identity} watch={watchRelay} onLeave={() => (watchRelay = null)} />
+    {/if}
+
+    {#if historyRemaining && !historyLoading}
+      <button type="button" class="load-older" onclick={loadOlder}>load older</button>
+    {:else if historyLoading}
+      <span class="load-older loading">loading older messages…</span>
     {/if}
 
     <ul class="messages" bind:this={listEl}>
@@ -786,11 +885,32 @@
   .search-results .empty {
     color: var(--fg-2);
   }
+  .load-older {
+    align-self: center;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--fg-1);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 14px;
+  }
+  .load-older:hover {
+    color: var(--fg-0);
+    border-color: var(--fg-2);
+  }
+  .load-older.loading {
+    border: none;
+    color: var(--fg-2);
+    cursor: default;
+    font-size: 11px;
+  }
   .messages {
     list-style: none;
     margin: 0;
     padding: 14px 18px;
     overflow-y: auto;
+    overflow-anchor: auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
