@@ -3,6 +3,85 @@
 All notable changes to qord. Versions follow the milestone tiers in
 `conductor/product.md`; dates are ship dates (project started 2026-09-21).
 
+## [1.0.0] — 2026-10-05
+
+The v1.0 gap-closure batch: eight tracks of the polish and
+can't-live-without features identified in the gap analysis, plus the
+closing container re-verification. Client-first by design — only three
+additive wire families landed (`ACTIVITY`, `HISTORY`, `MSGEDIT`/
+`MSGEDITED`; `TYPING` shares the grammar of one-way announcements) and
+every one followed the fixture-both-sides-one-commit rule.
+
+- **Chat notifications** (`chat-notifications_20261005`): @mentions,
+  per-channel unread + mention badges, desktop notifications for
+  hidden windows, and the cross-channel `ACTIVITY` pointer relay
+  (content-free, per-recipient mention flag computed server-side).
+  The track also fixed two latent client bugs: a type-only
+  `SfuConnection` import that broke every sidebar channel switch, and
+  a mount-time event subscription that left switched-to channels deaf.
+- **History pagination** (`history-pagination_20261005`): `HISTORY
+  room= before= [limit=]` + the `HISTORY_DONE` terminator (which now
+  also ends every AUTH backfill burst); "load older" in the client
+  with the viewport pinned across prepends.
+- **Chat uploads** (`chat-uploads_20261005`): drag/paste/attach files
+  onto member-gated opaque-blob uploads; unguessable range-served
+  `/u/{share}` links inline as images or file cards; retention sweep
+  via `Upload:*` env caps.
+- **Markdown lite** (`markdown-lite_20261005`): escape-first renderer
+  (code, bold/italic/strike, autolink) — the app's only `{@html}`
+  path, XSS matrix pinned by tests and a live gate.
+- **Presence status** (`presence-status_20261005`): server-wide
+  account roster (`ROSTER`/`ROSTER_SET`/`ROSTER_ROW`) with online =
+  live authenticated socket and client-driven away; the sidebar shows
+  the roster with away dots.
+- **Settings + quick switcher** (`settings-screen_20261005`): one calm
+  settings surface — device pickers (live output switching),
+  rebindable mute/deafen/survival chords per origin (collisions
+  flagged, never silent), the survival toggle + a default rung pin,
+  notification toggle, about panel; Ctrl+K fuzzy channel switcher
+  riding the existing fresh-connection switch path. Dark remains the
+  only theme, by design.
+- **Message editing** (`message-editing_20261005`): author-only
+  `MSGEDIT` (the deliberate MSGDEL asymmetry — moderators delete,
+  nobody edits others' text), `MSGEDITED` broadcast with a
+  server-stamped `edited_ms`, additive replay, FTS reindex pinned on
+  all three providers; inline editor with an "(edited)" suffix.
+- **Typing indicators** (`typing-indicators_20261005`): ephemeral
+  `TYPING` with a ≈1/2s per-session bucket (over-bucket answers OK and
+  relays nothing); nothing stored or replayed; the composer renders
+  "A is typing…" through a node-tested throttle + reducer.
+- **Polish sweep**: multiline composer (Shift+Enter newlines), focus
+  traps on the settings dialog and quick switcher, tombstone styling,
+  gate process-group cleanup (no more orphaned SFU servers), and the
+  AGENTS notes for the whole batch.
+
+## [0.9.0] — 2026-10-02
+
+The editor sprint, container-re-verified — plus post-tag work that
+never got its entry until this catch-up.
+
+- **Edit sharing** (`editor-share-mix_20261001`): mintable public
+  share ids on `/edits` (idempotent, Crockford 8-char, migrated on all
+  providers), member-gated resolve, and the `/e/<share>` replay page
+  riding the same playback pair as the editor; EDL v4 per-segment
+  gain/pan shared by the preview graph and the export mixdown.
+- **Editor QoL** (`editor-qol_20261001`): honest durations for
+  stream-uptime recordings (bot files show their real length),
+  filmstrip hover-scrubbing, overlay finishing (z-order, opacity,
+  drag snapping with alignment guides, auto-wrap, font palette; EDL
+  v5 additive).
+- **Fresh-install setup panel** (`fresh-install-setup_20261001`,
+  post-tag): `/auth/methods` gains `hasOwner`; a fresh server shows a
+  setup card (claim the owner account with the boot token) instead of
+  a bare login; boot log labels both tokens.
+- **Guides** (post-tag): the feature guide (`docs/GUIDE.md`) with
+  live-captured screenshots and the tour that captures them, plus the
+  bot development guide (`docs/BOTS.md`); example bot `--room`.
+- **Post-tag fixes**: the AUTH backfill burst replays to late roster
+  subscribers; member-list render fixes (missing import, false archive
+  banner, stale re-render) and the previously-orphaned AuditPanel
+  mounted.
+
 ## [0.8.0] — 2026-09-30
 
 Container re-verification release after the biggest batch since v0.7.0
