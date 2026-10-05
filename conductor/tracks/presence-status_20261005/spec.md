@@ -2,11 +2,13 @@
 
 ## Overview
 
-Handoff §3 M1 promised "presence: online/away"; what shipped is per-room
-JOINED/LEFT + speaking rings only — there is no server-wide online roster,
-no away/idle state. This track delivers a MINIMAL honest presence v1, with
-an explicit owner decision gate up front (gap analysis 2026-10-05 flagged
-presence as "polish — or consciously scope out").
+Handoff §3 M1 promised "presence: online/away". What shipped with M1 is
+ROOM-scoped presence (verified at HEAD: `PRESENCE name= muted= deafened=`
+backfill + live relays per room, `PresenceLoopbackTests`) + speaking rings.
+What does NOT exist is the server-wide online roster and away/idle — this
+track delivers that MINIMAL honest presence v1, with an explicit owner
+decision gate up front (gap analysis 2026-10-05 flagged presence as
+"polish — or consciously scope out").
 
 ## Phase 0 — Owner decision (blocks everything below)
 
