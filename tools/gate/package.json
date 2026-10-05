@@ -2,7 +2,7 @@
   "name": "@qord/gate",
   "version": "0.1.0",
   "private": true,
-  "description": "Milestone wire gates \u2014 run against a live SFU (m3: node screen sharer + two shaped viewers)",
+  "description": "Milestone wire gates — run against a live SFU (m3: node screen sharer + two shaped viewers)",
   "type": "module",
   "scripts": {
     "m3": "esbuild m3_screen.ts --bundle --platform=node --format=cjs --outfile=m3_screen.cjs --log-level=warning && node m3_screen.cjs",
@@ -22,7 +22,8 @@
     "notifications": "esbuild notifications.ts --bundle --platform=node --format=cjs --outfile=notifications.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node notifications.cjs",
     "uploads": "esbuild uploads.ts --bundle --platform=node --format=cjs --outfile=uploads.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node uploads.cjs",
     "markdown": "esbuild markdown.ts --bundle --platform=node --format=cjs --outfile=markdown.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node markdown.cjs",
-    "roster": "esbuild roster.ts --bundle --platform=node --format=cjs --outfile=roster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node roster.cjs"
+    "roster": "esbuild roster.ts --bundle --platform=node --format=cjs --outfile=roster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node roster.cjs",
+    "settings": "esbuild settings.ts --bundle --platform=node --format=cjs --outfile=settings.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node settings.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",

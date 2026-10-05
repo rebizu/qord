@@ -265,7 +265,7 @@
 
     <section>
       <h3>network</h3>
-      <div class="row">
+      <div class="row survival-row">
         <span>survival mode</span>
         <button
           type="button"
