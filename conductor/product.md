@@ -115,6 +115,14 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   status (owner decision gate), settings + quick switcher, message
   editing, typing indicators, release-cut v1.0.0 (changelog catch-up
   incl. the missing 0.9.0 entry).
+- **v1.0 gap-closure batch (2026-10-05, cont.)** — chat history
+  pagination (`history-pagination_20261005`, **shipped** — `HISTORY
+  room= before= [limit=]` + `HISTORY_DONE` terminator, which now ALSO
+  ends every AUTH backfill burst making the client's replay window
+  wire-honest; per-provider page-before store query with parity suites;
+  client "load older" with an element-relative viewport pin; the track
+  also surfaced that the pane layout lets the message list grow
+  unbounded, so the document is often the real scroller).
 
 ## Non-goals for v1
 
