@@ -647,6 +647,16 @@ async function main(): Promise<number> {
       return items.some((el) => el.textContent === 'seen two');
     })()`, 'live messages render', 10_000);
     check(await ws.evaluate(`${badgeOf('general')} === null`) === true, 'own-room live lines never badge');
+
+    // Seed 60 more BEFORE the reload: the resume burst then covers only the
+    // newest 50 of 65, so the burst's HISTORY_DONE carries remaining=1 and
+    // the load-older control has a real older window to page.
+    for (let i = 0; i < 60; i++) owner.sendMessage(`hist ${i}`);
+    await pollPage(ws, `(() => {
+      const items = [...document.querySelectorAll('.messages .text')];
+      return items.some((el) => el.textContent === 'hist 59');
+    })()`, 'fresh messages render', 15_000);
+
     await ws.evaluate(`location.reload()`);
     await new Promise((r) => setTimeout(r, 1200));
     await pollPage(ws, `document.querySelector('.composer') !== null`, 'session auto-resumes after reload', 20_000);
@@ -654,6 +664,60 @@ async function main(): Promise<number> {
     check(await ws.evaluate(`${badgeOf('general')} === null`) === true, 'backfill replay never counts as unread');
     check(await ws.evaluate(`document.title`) === 'qord', 'title clean after reload');
     await screenshot(ws, `${SHOT_DIR}/5-after-reload.png`);
+
+    // --- History pagination (history-pagination_20261005): the resume
+    // burst covered the newest 50 of 65; "load older" must page the 15
+    // behind it and then exhaust.
+    await pollPage(ws, `(() => {
+      const items = [...document.querySelectorAll('.messages .text')];
+      return items.some((el) => el.textContent === 'hist 10');
+    })()`, 'backfill window renders (hist 10 is the window edge)', 15_000);
+    try {
+      await pollPage(ws, `document.querySelector('.load-older') !== null`,
+        'load-older control appears (honest remaining=1)', 10_000);
+    } catch (e) {
+      const dump = await ws.evaluate(`JSON.stringify({
+        lis: document.querySelectorAll('.messages li').length,
+        firstText: document.querySelector('.messages li .text') ? document.querySelector('.messages li .text').textContent : null,
+        paneButtons: [...document.querySelectorAll('.pane button')].map((b) => b.textContent.trim()).slice(0, 10),
+        errs: (window.__errs || []).slice(0, 2),
+      })`);
+      console.log(`  ..  debug dump: ${dump}`);
+      throw e;
+    }
+
+    // The viewport pin: the topmost rendered message must stay at the same
+    // viewport position across the prepend.
+    const anchorBefore = await ws.evaluate(`(() => {
+      const list = document.querySelector('.messages');
+      list.scrollTop = list.scrollHeight; // bottom, like a real reader
+      const first = list.querySelector('li .text');
+      void cs;
+      return JSON.stringify({ top: first ? first.getBoundingClientRect().top : null });
+    })()`);
+    await ws.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'load older')?.click()`);
+    await pollPage(ws, `(() => {
+      const items = [...document.querySelectorAll('.messages .text')];
+      return items.some((el) => el.textContent === 'lunch?');
+    })()`, 'older page prepends the pre-backfill messages', 15_000);
+    const anchorAfter = await ws.evaluate(`(() => {
+      const list = document.querySelector('.messages');
+      const first = [...list.querySelectorAll('li .text')]
+        .find((el) => el.textContent === 'hist 10');
+      return JSON.stringify({ top: first ? first.getBoundingClientRect().top : null });
+    })()`);
+    // ≤8px: the load-older control unmounts above the list once the page
+    // exhausts — a few pixels of layout collapse are the acceptable residue.
+    const before = JSON.parse(String(anchorBefore)) as { top: number | null };
+    const after = JSON.parse(String(anchorAfter)) as { top: number | null };
+    check(before.top !== null && after.top !== null
+      && Math.abs(after.top - before.top) <= 8,
+      `viewport pinned across the prepend (${before.top} → ${after.top})`);
+    await pollPage(ws, `document.querySelector('.load-older') === null`,
+      'load-older hides when the history exhausts', 10_000);
+    check(await ws.evaluate(`document.querySelectorAll('.messages li').length`) >= 65,
+      'all 65 messages render after paging');
+    await screenshot(ws, `${SHOT_DIR}/6-paged-history.png`);
 
     for (const c of [owner]) {
       try { await c.close(); } catch { /* best effort */ }
