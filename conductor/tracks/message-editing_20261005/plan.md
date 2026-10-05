@@ -19,15 +19,15 @@ docs/PROTOCOL.md in ONE commit.
 
 ## Phase 2: Verbs + protocol (dual contract, one commit)
 
-- [ ] Task: Write failing tests — golden transcript fixture (MSGEDIT /
+- [x] Task: Write failing tests — golden transcript fixture (MSGEDIT /
   MSGEDITED / edited replay) executed by BOTH sides; loopback: OK precedes
   broadcast, author receives own copy, ERR matrix (non-author incl.
   moderator, bot RequireNotBot, anonymous, tombstone, foreign room,
-  RequireArg/empty text), slowmode NOT consulted
-- [ ] Task: Implement the verb + additive MSG edited_ms replay in
+  RequireArg/empty text), slowmode NOT consulted [01845f2]
+- [x] Task: Implement the verb + additive MSG edited_ms replay in
   SfuVerbs/WebSocketSession; extend @qord/protocol (builder +
   parseServerLine + apply-to-list reducer) — TS green SAME commit;
-  docs/PROTOCOL.md same commit
+  docs/PROTOCOL.md same commit [bec2dc1]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Client
