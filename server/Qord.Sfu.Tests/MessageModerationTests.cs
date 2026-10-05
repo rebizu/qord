@@ -23,6 +23,10 @@ public class MessageModerationTests : IAsyncDisposable
     private readonly SfuHost _host;
     private readonly List<ClientWebSocket> _sockets = new();
 
+    /// <summary>The replayed history window of the most recent authed
+    /// join — burst-content assertions read it here.</summary>
+    private List<string> BurstHistory { get; set; } = new();
+
     public MessageModerationTests()
     {
         _host = new SfuHost(dbPath: _dbPath);
@@ -51,6 +55,10 @@ public class MessageModerationTests : IAsyncDisposable
         while (!(await ReadLineAsync(ws)).StartsWith("PUBS"))
         {
         }
+        BurstHistory = new List<string>();
+        string line;
+        while (!(line = await ReadLineAsync(ws)).StartsWith("HISTORY_DONE room="))
+            BurstHistory.Add(line); // the replayed window (history-pagination_20261005)
         return ws;
     }
 
@@ -170,10 +178,11 @@ public class MessageModerationTests : IAsyncDisposable
 
         // History replay marks the tombstone: empty text + deleted=1.
         var fresh = await AuthedSocketAsync(wsUrl, ownerSession, name: "rene2");
-        var tombstone = await ExpectLineAsync(fresh, "MSG from=");
+        var tombstone = BurstHistory.Single(l => l.StartsWith("MSG from=") && l.Contains($"id={messageId} "));
         Assert.Contains("deleted=1", tombstone);
         Assert.Contains("text=", tombstone);
         Assert.DoesNotContain("secret", tombstone);
+        _ = fresh;
     }
 
     [Fact]

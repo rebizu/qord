@@ -44,7 +44,11 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         while (true)
         {
             var line = await ReadLineAsync(ws);
-            if (line.StartsWith("PUBS")) break; // IDENT/MEMBERS/PRESENCE/history consumed
+            if (line.StartsWith("PUBS"))
+            {
+                await ReadLineAsync(ws); // HISTORY_DONE burst terminator
+                break; // IDENT/MEMBERS/PRESENCE/history consumed
+            }
         }
         return (ws, userId);
     }
@@ -197,7 +201,11 @@ public class RoomPermissionLoopbackTests : IAsyncDisposable
         while (true)
         {
             var line = await ReadLineAsync(anon);
-            if (line.StartsWith("PUBS")) break; // MEMBERS/PRESENCE backfill consumed
+            if (line.StartsWith("PUBS"))
+            {
+                await ReadLineAsync(anon); // HISTORY_DONE burst terminator
+                break; // MEMBERS/PRESENCE backfill consumed
+            }
         }
         Assert.StartsWith("JOINED name=ghost", await ReadLineAsync(opa)); // relay to the owner
 

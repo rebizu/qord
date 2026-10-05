@@ -142,6 +142,7 @@ public class ActivityLoopbackTests : IAsyncDisposable
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ws.ReadAsync());
         Assert.StartsWith("PUBS", await ws.ReadAsync());
+        Assert.StartsWith("HISTORY_DONE room=", await ws.ReadAsync()); // burst terminator (history-pagination_20261005)
     }
 
     private static string ParseValue(string line, string key)
@@ -191,6 +192,7 @@ public class ActivityLoopbackTests : IAsyncDisposable
                 for (var p = 0; p < count; p++)
                     Assert.StartsWith("PRESENCE name=", await ws.ReadAsync());
                 Assert.StartsWith("PUBS", await ws.ReadAsync());
+                Assert.StartsWith("HISTORY_DONE room=", await ws.ReadAsync()); // burst terminator (history-pagination_20261005)
                 continue;
             }
             Assert.True(

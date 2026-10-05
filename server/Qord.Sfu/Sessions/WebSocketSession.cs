@@ -336,7 +336,15 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 if (authSessionToken)
                 {
                     await SendPresenceBackfillAsync(ct);
-                    await ReplayHistoryAsync(ct);
+                    var history = await ReplayHistoryAsync(ct);
+                    // The burst terminator (history-pagination_20261005):
+                    // every successful AUTH's backfill ends with
+                    // HISTORY_DONE — remaining=1 when even older history
+                    // exists behind the 50-message window. Old clients
+                    // ignore the unknown line (additive).
+                    var older = history.Count > 0
+                        && (await _chat.PageBeforeAsync(RoomName!, history[0].Id, 1)).Remaining;
+                    await SendLineAsync(SfuLines.HistoryDone(RoomName!, history.Count, older), ct);
                 }
                 break;
 
@@ -2011,7 +2019,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         }
     }
 
-    private async ValueTask ReplayHistoryAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<ChatMessage>> ReplayHistoryAsync(CancellationToken ct)
     {
         var history = await _chat.RecentAsync(RoomName!, limit: 50);
         foreach (var msg in history)
@@ -2023,6 +2031,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         foreach (var row in _reactions!.ForMessages(ids))
             await SendLineAsync(SfuLines.Reactions(row.MessageId, row.Summary.Emoji,
                 row.Summary.Count, row.Summary.Names), ct);
+        return history;
     }
 
     private Room Room()

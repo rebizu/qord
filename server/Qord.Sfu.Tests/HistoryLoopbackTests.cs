@@ -163,6 +163,7 @@ public class HistoryLoopbackTests : IAsyncDisposable
         for (var i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ws.ReadAsync());
         Assert.StartsWith("PUBS", await ws.ReadAsync());
+        Assert.StartsWith("HISTORY_DONE room=", await ws.ReadAsync()); // burst terminator (history-pagination_20261005)
         return (ws, session);
     }
 
@@ -339,6 +340,7 @@ public class HistoryLoopbackTests : IAsyncDisposable
         Assert.StartsWith("PUBS", await bot.ReadAsync());
         for (var i = 0; i < 2; i++)
             Assert.StartsWith("MSG from=", await bot.ReadAsync());
+        Assert.StartsWith("HISTORY_DONE room=", await bot.ReadAsync()); // burst terminator (history-pagination_20261005)
         await bot.SendLineAsync($"HISTORY room=general before={lastId}");
         Assert.StartsWith("ERR reason=bots%20are%20voice-only", await bot.ReadAsync());
 

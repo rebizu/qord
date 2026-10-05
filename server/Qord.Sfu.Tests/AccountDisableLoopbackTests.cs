@@ -16,6 +16,11 @@ public class AccountDisableLoopbackTests : IAsyncDisposable
     private readonly SfuHost _host = new();
     private readonly List<ClientWebSocket> _sockets = new();
 
+    /// <summary>The replayed history window of the most recent authed
+    /// join — burst-content assertions read it here (xUnit creates a fresh
+    /// instance per test, so the static carry-over is safe).</summary>
+    private static List<string> BurstHistory { get; set; } = new();
+
     private async Task<string> WsUrlAsync()
     {
         var url = await _host.StartAsync();
@@ -180,8 +185,9 @@ public class AccountDisableLoopbackTests : IAsyncDisposable
 
         // History replay still carries pat's message.
         var fresh = await AuthedAsync(wsUrl, "boss2", MakeAccount("boss2", UserRoles.Member).session);
-        var history = await ExpectLineAsync(fresh, "MSG");
+        var history = Assert.Single(BurstHistory, l => l.StartsWith("MSG from=pat"));
         Assert.Contains("visible%20forever", history);
+        _ = fresh;
 
         // The audit trail records the disable (actor + target + ok).
         await SendLineAsync(ownerWs, "AUDIT action=ACCOUNT_DISABLE");
@@ -237,6 +243,10 @@ public class AccountDisableLoopbackTests : IAsyncDisposable
         for (var i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        BurstHistory = new List<string>();
+        string line;
+        while (!(line = await ReadLineAsync(ws)).StartsWith("HISTORY_DONE room="))
+            BurstHistory.Add(line); // the replayed window (history-pagination_20261005)
     }
 
     private static async Task SendLineAsync(WebSocket ws, string line)

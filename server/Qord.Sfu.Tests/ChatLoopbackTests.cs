@@ -43,7 +43,17 @@ public class ChatLoopbackTests : IAsyncDisposable
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        BurstHistory = new List<string>();
+        string line;
+        while (!(line = await ReadLineAsync(ws)).StartsWith("HISTORY_DONE room="))
+            BurstHistory.Add(line); // the replayed window (history-pagination_20261005)
     }
+
+    /// <summary>The replayed history window of the MOST RECENT JoinAuthAsync
+    /// — tests asserting on backfill content read it here instead of the
+    /// socket (the helper consumes the burst through its terminator; xUnit
+    /// creates a fresh instance per test, so the static carry-over is safe).</summary>
+    private static List<string> BurstHistory { get; set; } = new();
 
     private static async Task SendLineAsync(WebSocket ws, string line)
     {
@@ -79,9 +89,9 @@ public class ChatLoopbackTests : IAsyncDisposable
         // A later joiner gets the message replayed as history after AUTH.
         // (alice has a queued JOINED name=bob broadcast — not consumed here.)
         var bob = await JoinAuthAsync(wsUrl, "bob");
-        var history = await ReadLineAsync(bob);
-        Assert.StartsWith("MSG from=alice ts=", history);
+        var history = Assert.Single(BurstHistory, l => l.StartsWith("MSG from=alice"));
         Assert.Contains(" text=hello%20world", history); // text stays escaped; id= rides additively (MSGDEL handle)
+        _ = bob;
     }
 
     [Fact]

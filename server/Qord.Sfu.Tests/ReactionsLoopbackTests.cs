@@ -51,6 +51,7 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         while (!(await ReadLineAsync(ws)).StartsWith("PUBS"))
         {
         }
+        await ReadLineAsync(ws); // HISTORY_DONE burst terminator (history-pagination_20261005)
         return ws;
     }
 
@@ -224,6 +225,9 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         while (!(await ReadLineAsync(anon)).StartsWith("PUBS"))
         {
         }
+        while (!(await ReadLineAsync(anon)).StartsWith("HISTORY_DONE room="))
+        {
+        } // burst terminator (history-pagination_20261005) — history lines ride between
         await SendLineAsync(anon, $"REACT room=general msg={msgId} emoji={ThumbUp}");
         Assert.StartsWith("ERR reason=", await ReadEventLineAsync(anon));
 
@@ -236,6 +240,9 @@ public class ReactionsLoopbackTests : IAsyncDisposable
         while (!(await ReadLineAsync(bot)).StartsWith("PUBS"))
         {
         }
+        while (!(await ReadLineAsync(bot)).StartsWith("HISTORY_DONE room="))
+        {
+        } // burst terminator (history-pagination_20261005) — history lines ride between
         await SendLineAsync(bot, $"REACT room=general msg={msgId} emoji={ThumbUp}");
         var botErr = await ReadEventLineAsync(bot);
         Assert.StartsWith("ERR reason=", botErr);

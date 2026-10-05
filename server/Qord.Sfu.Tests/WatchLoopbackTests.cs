@@ -74,6 +74,7 @@ public class WatchLoopbackTests : IAsyncDisposable
         for (var i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(ws)); // burst terminator (history-pagination_20261005)
     }
 
     private async Task<ClientWebSocket> OwnerAsync(string wsUrl, string name = "opa")
@@ -198,6 +199,7 @@ public class WatchLoopbackTests : IAsyncDisposable
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
         Assert.Matches($"^WATCH rec={recId} pos=0 state=paused by=opa%23[0-9]+ at=[0-9]+$", await ReadLineAsync(ws));
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(ws)); // burst terminator (history-pagination_20261005)
     }
 
     [Fact]

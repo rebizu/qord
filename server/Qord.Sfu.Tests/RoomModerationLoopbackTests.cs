@@ -111,6 +111,7 @@ public class RoomModerationLoopbackTests : IAsyncDisposable
         while (!(await ReadLineAsync(ws)).StartsWith("PUBS"))
         {
         }
+        await ReadLineAsync(ws); // HISTORY_DONE burst terminator (history-pagination_20261005)
         return ws;
     }
 

@@ -25,6 +25,12 @@ public class IdentityLoopbackTests : IAsyncDisposable
     private readonly SfuHost _host;
     private readonly List<ClientWebSocket> _sockets = new();
 
+    /// <summary>The replayed history window of the most recent joined
+    /// session — burst-content assertions read it here (the join helper
+    /// consumes the burst through its terminator; xUnit creates a fresh
+    /// instance per test, so the static carry-over is safe).</summary>
+    private static List<string> BurstHistory { get; set; } = new();
+
     public IdentityLoopbackTests()
     {
         _host = new SfuHost(dbPath: _dbPath);
@@ -74,6 +80,10 @@ public class IdentityLoopbackTests : IAsyncDisposable
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        BurstHistory = new List<string>();
+        string line;
+        while (!(line = await ReadLineAsync(ws)).StartsWith("HISTORY_DONE room="))
+            BurstHistory.Add(line); // the replayed window (history-pagination_20261005)
     }
 
     /// <summary>JOIN + AUTH session, consuming OK, IDENT and the backfill.</summary>
@@ -293,7 +303,7 @@ public class IdentityLoopbackTests : IAsyncDisposable
         // History replay attributes the same way.
         var rejoin = await ConnectAsync(wsUrl);
         await JoinWithSessionAsync(rejoin, "general", bobSession, "IDENT user=2 name=bob");
-        var replayed = await ReadLineAsync(rejoin);
+        var replayed = Assert.Single(BurstHistory, l => l.StartsWith("MSG from=alice"));
         Assert.StartsWith("MSG from=alice ts=", replayed);
         Assert.Contains(" user=1", replayed);
     }

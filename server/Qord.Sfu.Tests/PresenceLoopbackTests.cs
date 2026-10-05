@@ -44,6 +44,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         for (int i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(ws)); // burst terminator (history-pagination_20261005)
     }
 
     private static async Task SendLineAsync(WebSocket ws, string line)
@@ -86,6 +87,7 @@ public class PresenceLoopbackTests : IAsyncDisposable
         Assert.Equal("MEMBERS names=alice", members);
         Assert.StartsWith("PRESENCE name=alice", await ReadLineAsync(alice));
         Assert.Equal("PUBS", await ReadLineAsync(alice)); // no publications yet: bare verb, no empty k=v
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(alice)); // burst terminator (history-pagination_20261005)
     }
 
     [Fact]
@@ -118,7 +120,8 @@ public class PresenceLoopbackTests : IAsyncDisposable
         Assert.Contains(presenceLines, l => l.StartsWith("PRESENCE name=bob muted=false deafened=false"));
 
         var pubs = await ReadLineAsync(bob);
-        Assert.StartsWith("PUBS", pubs); // empty room: bare verb
+        Assert.StartsWith("PUBS", pubs); // empty room: bare verb, no empty k=v
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(bob)); // burst terminator
     }
 
     [Fact]

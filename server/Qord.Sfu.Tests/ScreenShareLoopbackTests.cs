@@ -250,6 +250,7 @@ public class ScreenShareLoopbackTests : IAsyncDisposable
             for (int i = 0; i < count; i++)
                 Assert.StartsWith("PRESENCE name=", await ReadLineAsync());
             Assert.StartsWith("PUBS", await ReadLineAsync());
+            Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync()); // burst terminator (history-pagination_20261005)
         }
 
         public void DisposeSocket()

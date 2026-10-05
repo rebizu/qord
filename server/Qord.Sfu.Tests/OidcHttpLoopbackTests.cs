@@ -418,6 +418,7 @@ public class OidcHttpLoopbackTests : IAsyncDisposable
         for (var i = 0; i < count; i++)
             Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
         Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+        Assert.StartsWith("HISTORY_DONE room=", await ReadLineAsync(ws)); // burst terminator (history-pagination_20261005)
     }
 
     private IReadOnlyList<QordUser> AllUsers()
