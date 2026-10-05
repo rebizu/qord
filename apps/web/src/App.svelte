@@ -3,7 +3,7 @@
   import Login from './lib/Login.svelte';
   import { activeSessionToken, bootServers, setActiveOrigin, wsUrlFor } from './lib/servers';
   import { bindNotifications } from './lib/notifications';
-  import type { SfuConnection, Identity, ServerList } from '@qord/protocol';
+  import { SfuConnection, type Identity, type ServerList } from '@qord/protocol';
 
   // Multi-server runtime (federation-client_20260928): one live connection
   // at a time; activeOrigin decides which origin every socket, fetch and
