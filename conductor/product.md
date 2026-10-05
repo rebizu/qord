@@ -145,6 +145,20 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   closes the handoff M1 presence promise at the server-wide level; the
   wire family is named ROSTER — PRESENCE stays M1's room-scoped voice
   state).
+- **v1.0 gap-closure batch (2026-10-05, cont. 5)** — settings + quick
+  switcher (`settings-screen_20261005`, **shipped** — one Esc-closable
+  settings surface: device pickers (output applies live via
+  AudioContext.setSinkId, mic/camera at next open), rebindable
+  mute/deafen/survival chords stored per origin (collisions flagged,
+  never silent; every chord carries a modifier), the survival toggle
+  and a default rung pin for new video tiles (materialized through the
+  existing RungOverride seam), and an about panel (manifest identity,
+  client version, identity, leave/logout); Ctrl+K fuzzy channel
+  switcher riding the existing fresh-connection switch path; dark
+  stays the only theme by design. The gate surfaced a product-shaped
+  edge worth knowing: channel switching is membership-gated — the
+  switcher reaches only channels your account holds a membership row
+  for).
 
 ## Non-goals for v1
 
