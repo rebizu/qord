@@ -34,28 +34,33 @@ here touches the golden fixture.
   event; PROTOCOL.md section in the same commit (8a5e6ae)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client — badges, title, desktop notifications
+## Phase 3: Client — badges, title, desktop notifications [checkpoint: 30c8ffc]
 
-- [ ] Task: Chat.svelte feeds live MSG lines + `activity` events into the
+- [x] Task: Chat.svelte feeds live MSG lines + `activity` events into the
   glue; ChannelSidebar renders unread + mention-accent badges;
   document.title prefix; bell toggle (permission ask on enable, denied =
   silent badge-only); notification dispatcher (hidden-only mentions, click
-  focuses/switches)
-- [ ] Task: Live visual pass (owner-run where a real mic/notification surface
-  is needed; CDP-verifiable halves scripted): badges converge across two
-  members, no phantom unread after reload
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  focuses/switches) (6b60a94, 9894b8a)
+- [x] Task: Live pass exposed TWO production bugs at HEAD, fixed in-track:
+  (1) App imported SfuConnection type-only — EVERY sidebar switch threw
+  ReferenceError (b8adef3); (2) the chat event subscription ran once at
+  mount, so a switch left the client DEAF in the new channel — the
+  subscription now rides an effect keyed on the connection prop, and the
+  sidebar is a keyed subtree (the prop-reading $derived form loops the
+  production effect scheduler; dev mode masked both) (30c8ffc)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate + battery + close
+## Phase 4: Gate + battery + close [checkpoint: c68d023]
 
-- [ ] Task: Live gate `pnpm --filter @qord/gate notifications` — real SFU +
+- [x] Task: Live gate `pnpm --filter @qord/gate notifications` — real SFU +
   real Chrome: two members over two channels, badge delta on plain + mention
   ACTIVITY, accent on mention, clear-on-activate, notification fires in a
-  hidden tab (wait on the notification event, NOT intervals — hidden-tab
-  timers throttle, editor-qol lesson); reload shows no phantom unread from
-  the backfill; full battery: `npm run selftest`,
-  `dotnet test server/Qord.slnx`, `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  hidden tab (FakeNotification intercept; real OS surfaces stay owner-run),
+  no phantom unread after reload; node probe on kim's session proves the
+  server fanout independently of the client. GREEN twice consecutively;
+  full battery: selftest GREEN, dotnet 386/386, `pnpm -r build` clean
+  (c68d023)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
