@@ -30,6 +30,9 @@ public static class FederationEndpoints
         "/clips",
         "/edits",
         "/bots",
+        "/u",
+        "/uploads",
+        "/rooms",
     };
 
     public static void MapFederation(this WebApplication app, FederationOptions federation)

@@ -26,6 +26,7 @@ public static class SfuApp
         OidcOptions? oidc = null,
         RecordingManager? recordings = null,
         ClipManager? clips = null,
+        UploadManager? uploads = null,
         IRoomAccessStore? roomAccess = null,
         IEditStore? edits = null,
         IReactionStore? reactions = null,
@@ -54,6 +55,7 @@ public static class SfuApp
         app.MapBots(identity!);
         app.MapRecordings(recordings, identity!);
         app.MapClips(clips, recordings, identity!, rooms);
+        app.MapUploads(uploads, identity!);
         if (edits is not null)
             app.MapEdits(identity!, edits);
         app.MapFederation(federation ?? new FederationOptions());
@@ -105,11 +107,13 @@ public sealed class SfuHost : IAsyncDisposable
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
         OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null,
+        UploadManager? uploads = null,
         FederationOptions? federation = null, IDbConnectionFactory? db = null)
     {
         Oidc = oidc;
         Recordings = recordings;
         Clips = clips;
+        Uploads = uploads;
         Federation = federation ?? new FederationOptions();
 
         // One shared database (storage-providers_20260929): the schema
@@ -160,6 +164,7 @@ public sealed class SfuHost : IAsyncDisposable
 
     /// <summary>Clip manager this host was composed with (null = off).</summary>
     public ClipManager? Clips { get; }
+    public UploadManager? Uploads { get; }
 
     /// <summary>Public server identity this host advertises
     /// (federation-client_20260928).</summary>
@@ -202,7 +207,7 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, RoomAccess, Edits,
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, Uploads, RoomAccess, Edits,
             Reactions, Channels, Audit, Federation, ClusterRuntime);
         await _app.StartAsync(ct);
 

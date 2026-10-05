@@ -25,6 +25,7 @@ services:
       # Clip share blobs (inline-clips/vod-completion): WITHOUT this the
       # container writes /app/clips — ephemeral, lost on recreate.
       QORD_CLIPS: /data/clips
+      QORD_UPLOADS: /data/uploads
       # Recording caps (m4-vod-selfhost_20260922); defaults shown.
       Recording__MaxConcurrent: ${RECORDING_MAX_CONCURRENT:-2}
       Recording__MaxFileBytes: ${RECORDING_MAX_FILE_BYTES:-1073741824}

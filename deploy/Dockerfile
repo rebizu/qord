@@ -31,6 +31,7 @@ ENV QORD_URLS=http://0.0.0.0:8080 \
     QORD_DB=/data/qord.db \
     QORD_RECORDINGS=/data/recordings \
     QORD_CLIPS=/data/clips
+    QORD_UPLOADS=/data/uploads
 # QORD_CLIPS must be pinned: the server default is CWD-relative "clips"
 # (/app/clips), which sits OUTSIDE the /data volume — uploads died on
 # container recreate while their db rows survived (dead share links).

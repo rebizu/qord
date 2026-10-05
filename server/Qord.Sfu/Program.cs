@@ -103,11 +103,18 @@ catch (Exception e)
 // QORD_CLIPS, share ids in the shared db, caps from the Clip config section.
 var clipsDir = Environment.GetEnvironmentVariable("QORD_CLIPS") ?? "clips";
 var clipRetentionDays = builder.Configuration.GetValue("Clip:RetentionDays", 0);
+var uploadRetentionDays = builder.Configuration.GetValue("Upload:RetentionDays", 0);
 var clips = new ClipManager(storage.Clips, clipsDir, new ClipCaps(
     MaxBytes: builder.Configuration.GetValue("Clip:MaxBytes", 64L << 20)));
 
+// Chat uploads (chat-uploads_20261005): opaque client-declared blobs under
+// QORD_UPLOADS — absolute paths at insert, caps from the Upload section.
+var uploadsDir = Environment.GetEnvironmentVariable("QORD_UPLOADS") ?? "uploads";
+var uploads = new UploadManager(storage.Uploads, uploadsDir,
+    builder.Configuration.GetValue("Upload:MaxBytes", 25L << 20));
+
 // Retention sweep on an hourly cadence (0 days = keep forever, no timer).
-if (recordingRetentionDays > 0 || clipRetentionDays > 0)
+if (recordingRetentionDays > 0 || clipRetentionDays > 0 || uploadRetentionDays > 0)
 {
     var sweeper = new PeriodicTimer(TimeSpan.FromHours(1));
     _ = Task.Run(async () =>
@@ -118,6 +125,8 @@ if (recordingRetentionDays > 0 || clipRetentionDays > 0)
             {
                 recordings.SweepExpired(recordingRetentionDays, DateTimeOffset.UtcNow);
                 clips.SweepExpired(clipRetentionDays, DateTimeOffset.UtcNow);
+                if (uploadRetentionDays > 0)
+                    uploads.SweepExpired(uploadRetentionDays, DateTimeOffset.UtcNow);
             }
             catch (Exception e)
             {
@@ -192,7 +201,7 @@ var oidc = OidcOptions.FromConfiguration(builder.Configuration,
 // Public server identity for the federation manifest (Server:Name etc.).
 var federation = FederationOptions.FromConfiguration(builder.Configuration);
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, roomAccess, edits,
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, uploads, roomAccess, edits,
     reactions, storage.Channels, storage.Audit, federation, clusterRuntime, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
