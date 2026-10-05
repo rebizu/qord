@@ -32,7 +32,7 @@ docs/PROTOCOL.md in ONE commit.
 
 ## Phase 3: Client
 
-- [ ] Task: Chat.svelte — Edit on own messages (inline textarea, Enter/Esc),
+- [x] Task: Chat.svelte — Edit on own messages (inline textarea, Enter/Esc),
   MSGEDITED applies live, "edited" suffix from live + replayed edited_ms;
   node tests for the reducer path
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)

@@ -14,6 +14,7 @@
     moderationTarget,
     KeybindStore,
     chordFromEvent,
+    EditState,
     type Identity,
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
@@ -88,6 +89,9 @@
     deleted?: boolean;
     /** The claiming author's account id; 0/absent = anonymous. */
     senderUid?: number;
+    /** Server-stamped last-edit time from the replay row (message-editing
+     * _20261005); live edits live in the EditState map. */
+    editedMs?: number;
   }
 
   // Moderation actions show for account-level moderators and up
@@ -241,6 +245,62 @@
   // this version counter makes Svelte re-render the chips when events land.
   const reactionState = new ReactionState(identity?.user ?? null, identity?.name ?? null);
   let reactionsVersion = $state(0);
+  // Message editing (message-editing_20261005): live MSGEDITED broadcasts
+  // land in the reducer (node-tested in @qord/protocol); the version
+  // counter re-renders the affected rows (reactions precedent).
+  const editState = new EditState();
+  let editsVersion = $state(0);
+  let editingId = $state<number | null>(null);
+  let editText = $state('');
+
+  /** The rendered text: a live edit wins over the replayed row. */
+  function currentText(m: ChatEntry): string {
+    const live = m.wireId !== undefined ? editState.entry(m.wireId) : undefined;
+    return live?.text ?? m.text;
+  }
+
+  /** The edited stamp from either surface (0/undefined = never). */
+  function editedStamp(m: ChatEntry): number | undefined {
+    const live = m.wireId !== undefined ? editState.entry(m.wireId) : undefined;
+    return live?.editedMs ?? m.editedMs;
+  }
+
+  /** Author-only editing (the wire refuses anyone else; the UI just
+   * never offers it). Anonymous rows are never editable. */
+  function isOwn(m: ChatEntry): boolean {
+    return identity !== null && m.senderUid !== undefined && m.senderUid === identity.user;
+  }
+
+  function startEdit(m: ChatEntry): void {
+    editingId = m.id;
+    editText = currentText(m);
+  }
+
+  function cancelEdit(): void {
+    editingId = null;
+    editText = '';
+  }
+
+  function saveEdit(): void {
+    const m = messages.find((e) => e.id === editingId);
+    const text = editText.trim();
+    if (m === undefined || m.wireId === undefined || text.length === 0) return;
+    connection.send(Verbs.msgEdit(room, m.wireId, text));
+    // The row re-renders on the relayed MSGEDITED copy (clients render
+    // only what the server feeds back).
+    cancelEdit();
+  }
+
+  function editKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      if (editText.trim().length > 0) saveEdit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEdit();
+    }
+  }
   // Channel sidebar state (channel-lifecycle_20260929): reducer in
   // @qord/protocol; the version counter drives Svelte re-renders.
   const channelState = new ChannelListState();
@@ -423,6 +483,7 @@
             wireId: ev.id,
             deleted: ev.deleted === true,
             senderUid: ev.user ?? 0,
+            editedMs: ev.editedMs,
           }];
           break;
         }
@@ -439,6 +500,7 @@
           wireId: ev.id,
           deleted: ev.deleted === true,
           senderUid: ev.user ?? 0,
+          editedMs: ev.editedMs,
         });
         messages = messages;
         queueMicrotask(scrollToBottom);
@@ -497,6 +559,15 @@
           m.wireId === ev.msg ? { ...m, deleted: true, text: '' } : m);
         reactionState.clear(ev.msg);
         reactionsVersion++;
+        break;
+      case 'msgEdited':
+        // Live edit (message-editing_20261005): the reducer holds the
+        // authoritative text; the version counter re-renders the row. A
+        // tombstone never re-appears — the server refuses those edits.
+        editState.apply(ev);
+        editsVersion++;
+        messages = messages.map((m) =>
+          m.wireId === ev.msg ? { ...m, text: ev.text, editedMs: ev.editedMs } : m);
         break;
       case 'reactions':
         reactionState.backfill(ev.msg, ev.emoji, ev.count, ev.names);
@@ -800,16 +871,42 @@
           <span class="when">{clockTime(message.tsMs)}</span>
           {#if message.deleted}
             <span class="text tombstone">message deleted</span>
+          {:else if editingId === message.id}
+            <!-- inline edit (message-editing_20261005): Enter saves,
+                 Esc cancels, empty text disables save. Removal is the ✕
+                 affordance's job (MSGDEL), not an empty edit. -->
+            <form class="edit-box" onsubmit={(e) => { e.preventDefault(); saveEdit(); }}>
+              <textarea
+                bind:value={editText}
+                onkeydown={editKeydown}
+                maxlength="2000"
+                rows="2"
+                aria-label="edit message"
+              ></textarea>
+              <button type="submit" disabled={editText.trim().length === 0}>save</button>
+              <button type="button" onclick={cancelEdit}>cancel</button>
+            </form>
           {:else}
             <!-- markdown-lite (markdown-lite_20261005): the ONLY {@html}
                  path in the chat — escape-first renderer. Embed cards below
                  parse the RAW text; search results and tombstones stay
-                 plain. -->
-            <span class="text">{@html renderMarkdown(message.text)}</span>
-            {#each parseClipLinks(message.text) as clipId (clipId)}
+                 plain. Live edits re-render through currentText(). -->
+            <span class="text">{@html renderMarkdown((editsVersion, currentText(message)))}</span>
+            {#if editedStamp(message) !== undefined}
+              <span class="edited" title="edited {new Date(editedStamp(message)!).toLocaleTimeString()}">(edited)</span>
+            {/if}
+            {#if isOwn(message) && message.wireId !== undefined && editingId === null}
+              <button
+                type="button"
+                class="edit"
+                title="edit message"
+                onclick={() => startEdit(message)}
+              >✎</button>
+            {/if}
+            {#each parseClipLinks(currentText(message)) as clipId (clipId)}
               <ClipCard shareId={clipId} />
             {/each}
-            {#each parseUploadLinks(message.text) as upload (upload.shareId)}
+            {#each parseUploadLinks(currentText(message)) as upload (upload.shareId)}
               {#if isImageName(upload.name)}
                 <a class="upload-image" href={upload.url} target="_blank" rel="noopener">
                   <img src={upload.url} alt={upload.name} loading="lazy" />
@@ -1292,5 +1389,42 @@
     flex-basis: 100%;
     color: var(--accent);
     font-size: 13px;
+  }
+  .edited {
+    color: var(--fg-2);
+    font-size: 10px;
+  }
+  .edit {
+    background: none;
+    border: none;
+    cursor: pointer;
+    opacity: 0;
+    padding: 0 0.15rem;
+  }
+  li:hover .edit {
+    opacity: 0.6;
+  }
+  .edit-box {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  .edit-box textarea {
+    flex: 1;
+    background: var(--bg-2);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--fg-0);
+    padding: 5px 8px;
+    font-size: 13px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  .edit-box textarea:focus {
+    outline: none;
+  }
+  .edit-box button {
+    font-size: 11px;
   }
 </style>
