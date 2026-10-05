@@ -150,6 +150,19 @@ public sealed class MyDb : IDbConnectionFactory
             INDEX idx_clips_recording (recording_id, id)
         ) DEFAULT CHARSET=utf8mb4;
 
+        CREATE TABLE IF NOT EXISTS uploads (
+            id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+            room         VARCHAR(100) NOT NULL,
+            uploader     BIGINT NOT NULL,
+            share_id     VARCHAR(8) NOT NULL UNIQUE,
+            name         VARCHAR(255) NOT NULL,
+            content_type VARCHAR(255) NOT NULL,
+            file_path    VARCHAR(512) NOT NULL,
+            size_bytes   BIGINT NOT NULL,
+            created_ms   BIGINT NOT NULL,
+            INDEX idx_uploads_created (created_ms, id)
+        ) DEFAULT CHARSET=utf8mb4;
+
         CREATE TABLE IF NOT EXISTS bots (
             id         BIGINT AUTO_INCREMENT PRIMARY KEY,
             user_id    BIGINT NOT NULL,

@@ -169,6 +169,21 @@ public sealed class QordDb : IDbConnectionFactory
         );
         CREATE INDEX IF NOT EXISTS idx_clips_recording ON clips(recording_id, id);
 
+        -- Chat uploads (chat-uploads_20261005): opaque byte blobs under
+        -- QORD_UPLOADS; the share id IS the serving key (no session at GET).
+        CREATE TABLE IF NOT EXISTS uploads (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            room         TEXT    NOT NULL,
+            uploader     INTEGER NOT NULL,
+            share_id     TEXT    NOT NULL UNIQUE,
+            name         TEXT    NOT NULL,
+            content_type TEXT    NOT NULL,
+            file_path    TEXT    NOT NULL,
+            size_bytes   INTEGER NOT NULL,
+            created_ms   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_uploads_created ON uploads(created_ms, id);
+
         -- Bot accounts (bot-api_20260924): admin-minted voice-only citizens.
         -- The bot_ token is hashed at rest like sessions; the room is fixed
         -- at mint (one room per bot token); revocation never deletes the

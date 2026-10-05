@@ -53,6 +53,7 @@ public class PostgresParityTests : IDisposable
         var edits = family.Edits;
         var recordings = new PgRecordingStore(db);
         var clips = new PgClipStore(db);
+        var uploads = family.Uploads;
         var reactions = family.Reactions;
 
         var user = users.Create("rene", UserRoles.Member);
@@ -75,6 +76,16 @@ public class PostgresParityTests : IDisposable
         var bigPage = await chat.PageBeforeAsync("general", long.MaxValue, limit: 10);
         Assert.Equal(2, bigPage.Messages.Count);
         Assert.True(bigPage.Messages[0].Id < bigPage.Messages[1].Id);
+
+        // Uploads parity (chat-uploads_20261005): verbatim metadata, share
+        // conflict surfaces as StorageConflictException, delete is real.
+        uploads.Insert("general", user.Id, "ABCD2345", "parity.png", "image/png", "/x/p", 3, 7);
+        Assert.Equal("parity.png", uploads.FindByShareId("ABCD2345")!.Name);
+        Assert.Throws<StorageConflictException>(
+            () => uploads.Insert("general", user.Id, "ABCD2345", "other.png", "image/png", "/x/o", 1, 8));
+        var upRow = uploads.FindByShareId("ABCD2345")!;
+        uploads.Delete(upRow.Id);
+        Assert.Null(uploads.FindByShareId("ABCD2345"));
 
         var invite = invites.Mint("general", 1);
         Assert.True(invites.TryConsume(invite, "general", nowMs: 2));

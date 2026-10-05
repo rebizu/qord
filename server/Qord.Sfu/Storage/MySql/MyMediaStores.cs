@@ -317,3 +317,63 @@ public sealed class MyReactionStore : IReactionStore
             + " WHERE r.message_id = @messageId AND r.emoji = @emoji ORDER BY r.id LIMIT @limit",
             new { messageId, emoji, limit = IReactionStore.MaxNames }).AsList();
 }
+
+/// <summary>MySQL-backed upload metadata (chat-uploads_20261005) — the
+/// SQLite family's identical contract; aliases preserved case per the
+/// provider notes.</summary>
+public sealed class MyUploadStore : IUploadStore
+{
+    private const string SelectUpload =
+        """
+        SELECT id AS Id, room AS Room, uploader AS Uploader, share_id AS ShareId,
+               name AS Name, content_type AS ContentType, file_path AS FilePath,
+               size_bytes AS SizeBytes, created_ms AS CreatedMs
+        FROM uploads
+        """;
+
+    private readonly IDbConnectionFactory _db;
+
+    public MyUploadStore(IDbConnectionFactory db) => _db = db;
+
+    public UploadRow Insert(string room, long uploader, string shareId, string name,
+        string contentType, string filePath, long sizeBytes, long createdMs)
+    {
+        using var connection = _db.Open();
+        long id;
+        try
+        {
+            id = connection.QuerySingle<long>(
+                """
+                INSERT INTO uploads (room, uploader, share_id, name, content_type, file_path, size_bytes, created_ms)
+                VALUES (@room, @uploader, @shareId, @name, @contentType, @filePath, @sizeBytes, @createdMs);
+                SELECT LAST_INSERT_ID()
+                """,
+                new { room, uploader, shareId, name, contentType, filePath, sizeBytes, createdMs });
+        }
+        catch (MySqlConnector.MySqlException e) when (StorageConflicts.IsUniqueConstraint(e))
+        {
+            throw StorageConflicts.Conflict(e);
+        }
+        return FindByShareId(shareId)!;
+    }
+
+    public UploadRow? FindByShareId(string shareId)
+    {
+        using var connection = _db.Open();
+        return connection.QuerySingleOrDefault<UploadRow>($"{SelectUpload} WHERE share_id = @shareId",
+            new { shareId });
+    }
+
+    public IReadOnlyList<UploadRow> ListExpired(long cutoffMs)
+    {
+        using var connection = _db.Open();
+        return connection.Query<UploadRow>($"{SelectUpload} WHERE created_ms < @cutoffMs ORDER BY id",
+            new { cutoffMs }).ToList();
+    }
+
+    public void Delete(long id)
+    {
+        using var connection = _db.Open();
+        connection.Execute("DELETE FROM uploads WHERE id = @id", new { id });
+    }
+}
