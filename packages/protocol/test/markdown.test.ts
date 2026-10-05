@@ -46,10 +46,12 @@ function main(): number {
   check(renderMarkdown('**bold**') === '<strong>bold</strong>', 'bold transforms');
   check(renderMarkdown('*soft*') === '<em>soft</em>', 'italic transforms');
   check(renderMarkdown('~~gone~~') === '<del>gone</del>', 'strikethrough transforms');
-  check(renderMarkdown('**a *b* c**') === '<strong>a *b* c</strong>' ||
-        renderMarkdown('**a *b* c**').startsWith('<strong>'), 'bold is non-greedy across inner stars');
-  check(renderMarkdown('*a*b*') === '*a<b>b</b>*' || renderMarkdown('*a*b*').includes('<em>b</em>'),
-    'mismatched stars stay honest');
+  // v1 has NO nesting guarantees (spec): inner stars degrade the outer
+  // transform to literal text — honest, never mangled.
+  check(renderMarkdown('**a *b* c**').includes('<em>') &&
+        !renderMarkdown('**a *b* c**').includes('<strong>'),
+        'nested stars degrade to italic fragments, never bold (no nesting in v1)');
+  check(renderMarkdown('*a*b*') === '<em>a</em>b*', 'first pair wins, trailing star stays literal');
 
   console.log('autolinks — http/https only:');
   const link = renderMarkdown('see https://example.com/x?a=1&b=2 now');

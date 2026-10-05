@@ -12,5 +12,6 @@ export * from './moderation';
 export * from './reactions';
 export * from './notifications';
 export * from './uploads';
+export * from './markdown';
 export * from './channels';
 export * from './edits';
