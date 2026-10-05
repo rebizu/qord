@@ -1046,3 +1046,73 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
   the owner's still-open chat). Kill chromes by process GROUP
   (spawn detached + `kill(-pid)`), and never `pkill -f` a string your
   own command line contains — it kills your own shell mid-command.
+
+## v1.0 gap-closure batch notes (added after release-cut-v1_20261005)
+
+Eight tracks (notifications, history-pagination, uploads, markdown-lite,
+presence, settings+switcher, message-editing, typing) + the release cut.
+
+- **Svelte 5 scheduler traps (production only, dev masks them)**: a
+  `$derived` reading a template-read signal loops the production
+  scheduler; an effect writing a signal it also reads does the same.
+  House patterns: effects only SUBSCRIBE (`$effect(() =>
+  onNotificationsChange(() => channelsVersion++))`), plain-TS reducer
+  state renders through version counters read INSIDE the template
+  expression (`(version, state.rows())`), keyed subtrees (`{#key}`) for
+  component swaps. `queueMicrotask` runs BEFORE Svelte flushes — use
+  `tick()`/rAF for post-flush DOM work.
+- **Scoped-store keys MUST start with `qord.`** — `scopeKey` only
+  namespaces `qord.*` keys; a bare `keybind.mute` silently ignored the
+  origin (caught by the persisted-key test). Shapes now in use:
+  `qord.<origin>.session`, `.qord.keybind.<action>`, `.qord.survival`,
+  `.qord.device.{mic,camera,output}`, `.qord.rung.default`,
+  `.qord.unread.v1`, `.qord.notify.v1`, `.qord.servers`.
+- **The author-only edit seam** is one WHERE clause
+  (`sender_uid = @uid AND deleted = 0`) — anonymous rows store NULL and
+  can never match; moderators deliberately cannot edit others' text.
+  FTS honesty rides SQLite's `AFTER UPDATE OF text` trigger, PG's
+  generated tsvector, MySQL's InnoDB FULLTEXT — pinned by parity tests
+  (new text found, old gone).
+- **`SfuEvent` replays to late subscribers** (c1c3658 — the fix that
+  made reloads/switches render rosters). Consequence for TESTS: a
+  waiter attached after living traffic receives the buffered past —
+  gates call `events.clearBuffer()` (the checkpoint) before attaching
+  waiters, or stale events win races (moderation's mute checks lost to
+  a replayed ses-refusal). `Map.get` returns undefined: raw-buffer
+  assertions need `.has()` — `undefined === null` is false.
+- **Multi-token AUTH is the resume flow**: `authTokens: [ses, inv]` —
+  the ses refusal keeps the identity, the invite grants and attaches.
+  Gates must NOT emulate it with a failed `connect()` + manual
+  `authWithToken` — that fights the reconnect machinery and the
+  refused handshake's retries race later waiters.
+- **Serving a web page in an iframe-adjacent shell?** N/A — but the
+  headless-voice rule is: fake devices (`--use-fake-device/
+  ui-for-media-stream`) AND `--autoplay-policy=no-user-gesture-
+  required` — AudioContext.resume() waits for a REAL gesture and
+  synthetic clicks are not gestures; the voice join hangs at
+  'connecting' forever without it.
+- **Gate herding, third generation**: `timeout` SIGTERMs node and
+  SKIPS the cleanup finally — leaked chromes (WebCodecs poisoning
+  under memory pressure) and leaked SFUs follow; prefer generous
+  timeouts inside the gate over outer `timeout`. Backgrounding
+  `DIR=$(…) && server … &` makes `$!` the SUBSHELL — the kill hits the
+  wrapper and the server survives (20 orphans, owner-spotted); spawn
+  the server as its own statement. Stale `.cjs` bundles embed old
+  grammars — rebuild (bot `--gate` grew a value) before live gates.
+  ONE CDP debug port per chrome: a leaked shell holds port 9223 AND
+  poisons the next run's pages silently. The owner runs desktop
+  Chrome + 8080 (deploy compose): never `pkill chrome`; kill gate
+  chromes by their `/tmp/qord-*` user-data-dir, and parameterize
+  probes away from 8080 (`QORD_M3_PORT`).
+- **m3_screen retired** from the standing battery: its M3-era wire
+  driver rotted (media checks fail at HEAD) and the scenario
+  (screen share at the low rung) is superseded by mixed-browser's
+  screen legs.
+- **The Dockerfile is battery-covered**: the uploads track's ENV line
+  lost its continuation backslash and the image was unbuildable until
+  the release battery caught it. Any deploy/ edit re-runs the image
+  build + fresh-setup.
+- **Channel switching is membership-gated** (token model: ses AUTH
+  requires a standing membership row) — the quick switcher reaches
+  only channels the account belongs to. Gates seed membership via the
+  resume flow. Owner decision pending: auto-grant on open channels.
