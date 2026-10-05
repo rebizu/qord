@@ -142,8 +142,11 @@ async function main(): Promise<number> {
     const conn = new SfuConnection({ url: WS_URL, room: 'general', name, token: identity.session });
     await conn.connect();
     const sample = buildSampleStream();
+    const errs: string[] = [];
+    conn.events.add((ev) => { if (ev.kind === 'err') errs.push(ev.reason); });
     conn.send(Verbs.publish(sid, 'video', 1));
     conn.send(Verbs.config(sid, Buffer.from(sample.header).toString('base64')));
+    setTimeout(() => { if (errs.length > 0) console.log(`  ..  ${name} errs: ${JSON.stringify(errs)}`); }, 1500);
     const sender = new QovStreamSender((packet) => conn.sendMedia(writeMediaEnvelope(sid, 0, packet)), {
       fecGroupSize: 0,
     });
@@ -185,6 +188,10 @@ async function main(): Promise<number> {
 
   // Mid-session joiner: publish + CONFIG auto-attaches.
   const p3 = await makePublisher('pub3', invites[2], 5);
+  p3.conn.events.add((ev) => {
+    if (ev.kind === 'recording' || ev.kind === 'sessionStarted')
+      console.log(`  ..  pub3 saw: ${ev.kind} ${JSON.stringify(ev)}`);
+  });
   check(await waitUntil(() => startedRecs.length >= 3), 'mid-session publisher auto-attached (RECORDING started)');
   check(sessionStarted !== null && startedRecs.length === 3, 'three tracks started, one session');
 

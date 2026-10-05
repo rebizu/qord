@@ -12,7 +12,9 @@ import type { ServerEvent } from '@qord/protocol';
 import { QovEncoder, QovStreamSender, QovStreamReceiver, QovStreamingDecoder } from '@qord/qov';
 import { SimulcastRouter, screenRungSpecs, SCREEN_PRESET, type ScreenRungSpec } from '@qord/voice';
 
-const WS_URL = 'ws://127.0.0.1:8080/ws';
+// Port overridable: the owner's live instance commonly holds 8080
+// (deploy compose), and probes must never run against it.
+const WS_URL = `ws://127.0.0.1:${process.env.QORD_M3_PORT ?? '8080'}/ws`;
 const TEXT_TOKEN = process.argv[2] ?? '';
 const CAPTURE_W = 1280; // under the 1920×1080 cap: rung1 720p, rung2 640×360
 const CAPTURE_H = 720;
