@@ -1,0 +1,8 @@
+{
+  "id": "presence-status_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Minimal server-wide presence: account-level online (≥1 authed socket) + client-driven away, per-node in-memory registry; PRESENCE/PRESENCE_LIST/PRESENCE_SET verbs (golden fixture both sides); sidebar online roster + idle detection; closes the handoff M1 presence promise"
+}
