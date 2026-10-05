@@ -18,12 +18,22 @@ let activeChannel: string | null = null;
 let opener: ((channel: string) => void) | null = null;
 const listeners = new Set<() => void>();
 
+let scheduled = false;
+
 function emit(): void {
   if (typeof document !== 'undefined') {
     const total = tracker?.totals().unread ?? 0;
     document.title = total > 0 ? `(${total}) qord` : 'qord';
   }
-  for (const cb of listeners) cb();
+  // Listeners write Svelte state — notify on a MICROTASK so a call from
+  // inside an effect run never writes signals synchronously (an effect
+  // that writes a template-read signal loops the scheduler).
+  if (scheduled) return;
+  scheduled = true;
+  queueMicrotask(() => {
+    scheduled = false;
+    for (const cb of [...listeners]) cb();
+  });
 }
 
 /** Re-bind to an origin (App boot + every server switch). Counters live in

@@ -26,7 +26,7 @@
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
   import { activeSessionToken } from './servers';
-  import { parseUploadLinks, isImageName } from '@qord/protocol';
+  import { parseUploadLinks, isImageName, renderMarkdown } from '@qord/protocol';
   import { uploadAttachment } from './uploads';
   import { activeOrigin } from './servers';
   import {
@@ -221,16 +221,16 @@
     stagedPage = [];
     connection.send(Verbs.history(room, oldest.wireId!));
   }
+  $effect(() => onNotificationsChange(() => channelsVersion++));
   $effect(() => {
     setNotificationIdentity(me);
     setNotificationOpener(onSwitchRoom);
     // Marks the channel seen on switch (clearing its badge); the disposer
     // only clears while this channel is still active (a switch mounts the
-    // next Chat before this one unmounts). Badge refresh rides
-    // channelsVersion — written from ws-event context and here, never in a
-    // cycle with this effect's own dependencies.
+    // next Chat before this one unmounts). Badge refresh rides the glue's
+    // DEFERRED listener — a signal write inside this effect would loop the
+    // scheduler (captured live by the gate's loop log).
     setActiveChannel(room);
-    channelsVersion++;
   });
 
   async function onBell() {
@@ -678,7 +678,11 @@
           {#if message.deleted}
             <span class="text tombstone">message deleted</span>
           {:else}
-            <span class="text">{message.text}</span>
+            <!-- markdown-lite (markdown-lite_20261005): the ONLY {@html}
+                 path in the chat — escape-first renderer. Embed cards below
+                 parse the RAW text; search results and tombstones stay
+                 plain. -->
+            <span class="text">{@html renderMarkdown(message.text)}</span>
             {#each parseClipLinks(message.text) as clipId (clipId)}
               <ClipCard shareId={clipId} />
             {/each}
