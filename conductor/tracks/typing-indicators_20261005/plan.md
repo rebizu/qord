@@ -25,7 +25,7 @@ docs/PROTOCOL.md in ONE commit.
   aggregate
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate + battery + close [checkpoint: pending]
+## Phase 3: Gate + battery + close [checkpoint: 715102c]
 
 - [x] Task: Live gate (tools/gate): two members, indicator appears/expires/
   clears-on-message, bucket drops bursts; full battery: `npm run selftest`,
