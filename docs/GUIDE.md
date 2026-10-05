@@ -228,6 +228,53 @@ first-run server connect screen, tray integration, and
 `qord://join/…` deep links. Linux AppImage/deb are build-verified;
 macOS/Windows packaging is owner-run (see `apps/native`).
 
+## The v1.0 chat surface
+
+Captured live by `tools/guide/tour-batch.ts` — the same
+nothing-mocked rule as every shot above.
+
+### Presence — the roster
+
+The channel sidebar lists every account with a live socket, server-wide.
+Away (hollow dot) is client-driven: a hidden window for five minutes.
+
+![presence roster](img/34-roster.png)
+
+### Settings — one calm surface
+
+The ⚙ in the header opens devices (output switches live, mic/camera at
+the next open), rebindable mute/deafen/survival chords stored per
+server, the survival toggle, a default rung for new video tiles,
+notifications, and the about panel.
+
+![settings](img/35-settings.png)
+
+### Ctrl+K — the quick switcher
+
+Fuzzy filter over the channel list with category headers; Enter lands in
+the channel through a fresh connection, so history and presence come
+back fully. The sidebar's "find channel" affordance opens the same
+switcher.
+
+![quick switcher](img/36-quick-switcher.png)
+
+### Editing your own messages
+
+Hover a message you sent → ✎ → inline editor (Enter saves, Esc
+cancels). Author-only by design: moderators can delete others'
+messages but nobody edits another person's text. Edited rows show an
+"(edited)" suffix, and search finds the new wording, not the old.
+
+![message editing](img/37-message-edit.png)
+
+### Typing indicators
+
+Live-only, never stored: a small line above the composer ("owner is
+typing…" — several people at three or more), expiring after four
+seconds of silence and cleared the instant the message lands.
+
+![typing indicator](img/38-typing.png)
+
 ## Self-hosting & operations
 
 Everything runs in one container (self-contained SFU + web client)
