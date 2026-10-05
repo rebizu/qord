@@ -1,0 +1,8 @@
+{
+  "id": "history-pagination_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "HISTORY room= before= [limit=] verb + HISTORY_DONE terminator (golden fixture both sides, one commit) over a per-provider page-before query; client 'load older' with scroll-anchor preservation"
+}
