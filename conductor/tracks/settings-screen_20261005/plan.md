@@ -23,7 +23,7 @@ checkpoints, git notes). Client-only; zero wire change.
   (one scoped key, both re-render); text-input guard for chords [7c241eb]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Quick switcher
+## Phase 3: Quick switcher [checkpoint: 0d34a23]
 
 - [x] Task: Ctrl+K overlay over CHANNELS (group headers, ↑↓/Enter/Esc,
   switch via the existing per-channel fresh-connection path), sidebar
