@@ -23,15 +23,15 @@ checkpoints, git notes). Depends on ALL eight batch tracks; lands LAST.
   provider containers without --rm, fresh DBs) [e60b075]
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [e60b075]
 
-## Phase 3: Docs re-audit + close
+## Phase 3: Docs re-audit + close [checkpoint: 5fa293a]
 
-- [ ] Task: README feature list + caps table (Upload:*), OPERATIONS.md env
+- [x] Task: README feature list + caps table (Upload:*), OPERATIONS.md env
   + retention, GUIDE.md tour sections with live-captured screenshots
   (extend tools/guide/tour.ts — nothing mocked), PROTOCOL.md whole-file
   audit vs the wire
-- [ ] Task: Owner fresh-eyes pass (self-host from README < 10 min), version
-  bumps, tag v1.0.0
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Owner fresh-eyes pass (self-host from README < 10 min), version
+  bumps, tag v1.0.0 [5fa293a]
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [5fa293a]
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
