@@ -14,14 +14,14 @@ checkpoints, git notes). Depends on ALL eight batch tracks; lands LAST.
   switcher, editing, typing)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Container battery at HEAD (vs the packaged image)
+## Phase 2: Container battery at HEAD (vs the packaged image) [checkpoint: e60b075]
 
-- [ ] Task: Build the image; run the full standing gate battery with a
+- [x] Task: Build the image; run the full standing gate battery with a
   fresh data cycle per boot-consuming gate + the batch's new gates;
   Postgres/MySQL parity for uploads + message edits; served-client boot
   with zero console errors; herding rules (kill chrome process groups,
-  provider containers without --rm, fresh DBs)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  provider containers without --rm, fresh DBs) [e60b075]
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [e60b075]
 
 ## Phase 3: Docs re-audit + close
 
