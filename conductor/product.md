@@ -130,6 +130,13 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   the unguessable Crockford id, uploader/admin DELETE, retention sweep;
   sharing = a normal MSG carrying the `/u` link with inline image/file
   embeds client-side — zero WS change; attach button + paste/drop).
+- **v1.0 gap-closure batch (2026-10-05, cont. 3)** — markdown lite
+  (`markdown-lite_20261005`, **shipped** — escape-first renderer in
+  @qord/protocol: fenced/inline code, bold/italic/strike, http(s)
+  autolink; the app's ONLY {@html} path, XSS matrix node-tested and
+  live-gated; embed cards still parse raw text; the track also fixed an
+  effect-scheduler loop — signal writes inside effect runs now ride a
+  microtask-deferred listener).
 
 ## Non-goals for v1
 
