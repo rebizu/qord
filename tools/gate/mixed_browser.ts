@@ -385,7 +385,15 @@ async function main(): Promise<number> {
     const ws = await CdpWs.connect(page.webSocketDebuggerUrl);
 
     // WebCodecs must exist for the opus path the combined publisher uses.
-    check(await ws.evaluate(`typeof AudioEncoder !== 'undefined'`) === true,
+    const webcodecsOk = await ws.evaluate(`typeof AudioEncoder !== 'undefined'`);
+    if (webcodecsOk !== true) {
+      const diag = await ws.evaluate(`JSON.stringify({
+        href: location.href, title: document.title, ready: document.readyState,
+        ua: navigator.userAgent.slice(0, 60),
+      })`);
+      console.log(`  ..  WebCodecs diag: ${diag}`);
+    }
+    check(webcodecsOk === true,
       'page has WebCodecs AudioEncoder (opus path available)');
 
     await ws.evaluate(PAGE_HELPERS);
@@ -475,7 +483,15 @@ async function main(): Promise<number> {
     // --- survival: camera off → toggle → camera on ⇒ video-only low rung
     await ws.evaluate(`window.__qg.clickText('camera off')`);
     await pollPage(ws, `window.__qordSession.publishedVideoSids.length === 0`, 'camera off', 15_000);
-    await ws.evaluate(`window.__qg.clickText('survival mode')`);
+    // The survival button carries a chord label span now (settings-screen)
+    // — exact-text clickText no longer matches; find it structurally.
+    await ws.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('aside.voice .controls button')]
+        .find((b) => b.textContent.includes('survival mode'));
+      if (!btn) throw new Error('survival button not found');
+      btn.click();
+      return true;
+    })()`);
     await ws.evaluate(`window.__qg.clickText('camera on')`);
     await pollPage(ws, `window.__qordSession.publishedVideoSids.length === 1`, 'survival publish', 20_000);
     const survivalSid = await ws.evaluate(`window.__qordSession.publishedVideoSids[0]`) as number;
