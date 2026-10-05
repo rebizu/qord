@@ -37,7 +37,7 @@ docs/PROTOCOL.md in ONE commit.
   node tests for the reducer path
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate + battery + close
+## Phase 4: Gate + battery + close [checkpoint: e19ea6b]
 
 - [x] Task: Live gate (tools/gate): edit round trip across two members,
   refusal matrix incl. moderator-cannot-edit-others, search-honesty check,
