@@ -38,6 +38,8 @@ public static class SfuVerbs
     public const string RoleSet = "ROLE_SET";
     public const string MsgDel = "MSGDEL";
     public const string History = "HISTORY";
+    public const string Roster = "ROSTER";
+    public const string RosterSet = "ROSTER_SET";
     public const string React = "REACT";
     public const string Unreact = "UNREACT";
     public const string BanList = "BANLIST";
@@ -572,6 +574,20 @@ public static class SfuLines
     /// terminator follows it. remaining=1 means even older messages exist.</summary>
     public static string HistoryDone(string room, int count, bool remaining)
         => $"HISTORY_DONE room={Uri.EscapeDataString(room)} count={count} remaining={(remaining ? "1" : "0")}";
+
+    /// <summary>Server-wide roster request (presence-status_20261005);
+    /// authenticated sessions only. Reply: ROSTER count=N + ROSTER_ROW rows.</summary>
+    public static string Roster() => "ROSTER";
+
+    public static string RosterSet(string state) => $"ROSTER_SET state={state}";
+
+    public static string RosterCount(int count) => $"ROSTER count={count}";
+
+    /// <summary>Doubles as the live transition broadcast: state=offline
+    /// removes the account. bot=1 rides additively (JOINED precedent).</summary>
+    public static string RosterRow(long userId, string name, string state, bool bot)
+        => $"ROSTER_ROW user={userId} name={Uri.EscapeDataString(name)} state={state}"
+           + (bot ? " bot=1" : "");
 
     public static string MediaName(SfuMedia media) => media switch
     {

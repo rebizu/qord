@@ -201,8 +201,9 @@ var oidc = OidcOptions.FromConfiguration(builder.Configuration,
 // Public server identity for the federation manifest (Server:Name etc.).
 var federation = FederationOptions.FromConfiguration(builder.Configuration);
 
-var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, uploads, roomAccess, edits,
-    reactions, storage.Channels, storage.Audit, federation, clusterRuntime, configure: app =>
+var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings, clips, uploads,
+    roomAccess: roomAccess, edits: edits, reactions: reactions, channels: storage.Channels,
+    audit: storage.Audit, federation: federation, cluster: clusterRuntime, configure: app =>
 {
     // The web client dist is served when present (apps/web build output).
     var webDist = Environment.GetEnvironmentVariable("QORD_WEBDIST")

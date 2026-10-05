@@ -1,6 +1,7 @@
 using Qord.Sfu.Auth;
 using Qord.Sfu.Recordings;
 using Qord.Sfu.Rooms;
+using Qord.Sfu.Sessions;
 using Qord.Sfu.Storage;
 
 namespace Qord.Sfu;
@@ -27,6 +28,7 @@ public static class SfuApp
         RecordingManager? recordings = null,
         ClipManager? clips = null,
         UploadManager? uploads = null,
+        PresenceRegistry? presence = null,
         IRoomAccessStore? roomAccess = null,
         IEditStore? edits = null,
         IReactionStore? reactions = null,
@@ -48,6 +50,11 @@ public static class SfuApp
         // One watch-together registry per process (watch-together_20260924):
         // per-room in-memory sessions, shared by every connection.
         var watches = new Rooms.WatchRegistry();
+
+        // Server-wide presence (presence-status_20261005): account-level,
+        // per-node, in-memory — sessions register on AUTH and broadcast
+        // transitions through it.
+        presence ??= new PresenceRegistry(rooms);
 
         app.UseWebSockets();
 
@@ -71,7 +78,7 @@ public static class SfuApp
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions, channels, audit, cluster);
+            await using var session = new Sessions.WebSocketSession(socket, tokens, chat, rooms, identity!, recordings, roomAccess, watches, reactions, channels, audit, cluster, presence);
             await session.RunAsync(context.RequestAborted);
         });
 
@@ -107,9 +114,10 @@ public sealed class SfuHost : IAsyncDisposable
 
     public SfuHost(ITokenStore? tokens = null, IChatStore? chatStore = null, string? dbPath = null,
         OidcOptions? oidc = null, RecordingManager? recordings = null, ClipManager? clips = null,
-        UploadManager? uploads = null,
+        UploadManager? uploads = null, PresenceRegistry? presence = null,
         FederationOptions? federation = null, IDbConnectionFactory? db = null)
     {
+        Presence = presence;
         Oidc = oidc;
         Recordings = recordings;
         Clips = clips;
@@ -165,6 +173,7 @@ public sealed class SfuHost : IAsyncDisposable
     /// <summary>Clip manager this host was composed with (null = off).</summary>
     public ClipManager? Clips { get; }
     public UploadManager? Uploads { get; }
+    public PresenceRegistry? Presence { get; }
 
     /// <summary>Public server identity this host advertises
     /// (federation-client_20260928).</summary>
@@ -207,8 +216,9 @@ public sealed class SfuHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
-        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, Uploads, RoomAccess, Edits,
-            Reactions, Channels, Audit, Federation, ClusterRuntime);
+        _app = SfuApp.Build(builder, _tokens, _chat, Rooms, Identity, Oidc, Recordings, Clips, Uploads,
+            roomAccess: RoomAccess, edits: Edits, reactions: Reactions, channels: Channels,
+            audit: Audit, federation: Federation, cluster: ClusterRuntime, presence: Presence);
         await _app.StartAsync(ct);
 
         Url = _app.Urls.First();

@@ -13,5 +13,6 @@ export * from './reactions';
 export * from './notifications';
 export * from './uploads';
 export * from './markdown';
+export * from './roster';
 export * from './channels';
 export * from './edits';

@@ -282,6 +282,16 @@ export const Verbs = {
     const base = `HISTORY room=${encodeURIComponent(room)} before=${before}`;
     return limit === undefined ? base : `${base} limit=${limit}`;
   },
+
+  /** Server-wide roster request (presence-status_20261005); doubles as a
+   * live-transition subscription for the session. */
+  roster(): string {
+    return 'ROSTER';
+  },
+
+  rosterSet(state: 'online' | 'away'): string {
+    return `ROSTER_SET state=${state}`;
+  },
   /** Per-channel permissions (channel-permissions_20260923): read a
    * room's action thresholds (member-visible). */
   settings(room: string): string {
@@ -406,6 +416,8 @@ export type ServerEvent =
   | { kind: 'reactions'; msg: number; emoji: string; count: number; names: string[] }
   | { kind: 'activity'; room: string; user?: number; name: string; mentioned: boolean }
   | { kind: 'historyDone'; room: string; count: number; remaining: boolean }
+  | { kind: 'rosterCount'; count: number }
+  | { kind: 'rosterRow'; user: number; name: string; state: 'online' | 'away' | 'offline'; bot?: boolean }
   | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
 
@@ -449,6 +461,16 @@ export function parseServerLine(line: string): ServerEvent {
         user: parsed.args['user'] !== undefined ? Number(parsed.args['user']) : undefined,
         name: decodeArg(parsed.args['name'] ?? ''),
         mentioned: parsed.args['mentioned'] === '1',
+      };
+    case 'ROSTER':
+      return { kind: 'rosterCount', count: Number(parsed.args['count'] ?? '0') };
+    case 'ROSTER_ROW':
+      return {
+        kind: 'rosterRow',
+        user: Number(parsed.args['user'] ?? '0'),
+        name: decodeArg(parsed.args['name'] ?? ''),
+        state: (parsed.args['state'] ?? 'online') as 'online' | 'away' | 'offline',
+        bot: parsed.args['bot'] === '1' || undefined,
       };
     case 'HISTORY_DONE':
       // Terminator closing every HISTORY reply (history-pagination_20261005):

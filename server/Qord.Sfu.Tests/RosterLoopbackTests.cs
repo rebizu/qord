@@ -34,6 +34,20 @@ public class RosterLoopbackTests : IAsyncDisposable
             _pump = PumpAsync();
         }
 
+        public void Dispose()
+        {
+            _pumpCts.Cancel();
+            try
+            {
+                _pump.Wait(100);
+            }
+            catch
+            {
+            }
+            _signal.Dispose();
+            _ws.Dispose();
+        }
+
         public WebSocket Ws => _ws;
 
         private async Task PumpAsync()
@@ -127,18 +141,14 @@ public class RosterLoopbackTests : IAsyncDisposable
         return "";
     }
 
-    /// <summary>Claims a session; the raw socket comes back WITHOUT a pump —
-    /// claim-phase reads use the raw helpers consistently.</summary>
-    private readonly List<ClientWebSocket> _rawSockets = new();
-
-    private async Task<(ClientWebSocket Raw, string Session)> ClaimAsync(string wsUrl, string name)
+    /// <summary>Claims a session; everything (claim included) rides the
+    /// pump so no raw read races a socket closing mid-test.</summary>
+    private async Task<(SocketLines Ws, string Session)> ClaimAsync(string wsUrl, string name)
     {
         var token = _host.MintToken("general");
-        var ws = new ClientWebSocket();
-        await ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
-        _rawSockets.Add(ws);
-        await SendLineAsync(ws, $"CLAIM invite={token} name={Uri.EscapeDataString(name)} room=general");
-        var session = ParseValue(await ReadLineAsync(ws), "session");
+        var ws = await ConnectAsync(wsUrl);
+        await ws.SendLineAsync($"CLAIM invite={token} name={Uri.EscapeDataString(name)} room=general");
+        var session = ParseValue(await ws.ReadAsync(), "session"); // CLAIMED
         return (ws, session);
     }
 
@@ -169,8 +179,9 @@ public class RosterLoopbackTests : IAsyncDisposable
     public async Task ListingTransitionsAndRemovalFlow()
     {
         var wsUrl = await WsUrlAsync();
-        var (ownerRaw, ownerSession) = await ClaimAsync(wsUrl, "opa");
-        var owner = await ConnectAsync(wsUrl);
+        var (ownerClaim, ownerSession) = await ClaimAsync(wsUrl, "opa");
+        var owner = ownerClaim;
+        _ = ownerClaim;
         await owner.SendLineAsync("JOIN general");
         Assert.Equal("OK", await owner.ReadAsync());
         await owner.SendLineAsync($"AUTH {ownerSession}");
@@ -198,9 +209,9 @@ public class RosterLoopbackTests : IAsyncDisposable
         }
 
         // kim comes online: the owner's session sees the transition.
-        var (kimRaw, kimSession) = await ClaimAsync(wsUrl, "kim");
-        var kim = await ConnectAsync(wsUrl);
-        await kim.SendLineAsync("JOIN vc:general");
+        var (kim, kimSession) = await ClaimAsync(wsUrl, "kim");
+        // kim joins in the test body below
+        await kim.SendLineAsync("JOIN general");
         Assert.Equal("OK", await kim.ReadAsync());
         await kim.SendLineAsync($"AUTH {kimSession}");
         Assert.Equal("OK", await kim.ReadAsync());
@@ -212,15 +223,19 @@ public class RosterLoopbackTests : IAsyncDisposable
         Assert.StartsWith("PUBS", await kim.ReadAsync());
         Assert.StartsWith("HISTORY_DONE room=", await kim.ReadAsync());
 
-        var kimOnline = await owner.ReadOrNullAsync();
-        Assert.StartsWith("ROSTER_ROW user=", kimOnline);
+        // Room relays (JOINED etc.) legitimately interleave — wait for the
+        // roster transition itself.
+        var kimOnline = string.Empty;
+        while (!kimOnline.StartsWith("ROSTER_ROW user=", StringComparison.Ordinal))
+            kimOnline = await owner.ReadAsync();
         Assert.Contains("state=online", kimOnline);
 
         // Away rides ROSTER_SET and broadcasts.
         await kim.SendLineAsync("ROSTER_SET state=away");
         Assert.Equal("OK", await kim.ReadAsync());
-        var kimAway = await owner.ReadOrNullAsync();
-        Assert.StartsWith("ROSTER_ROW user=", kimAway);
+        var kimAway = string.Empty;
+        while (!kimAway.StartsWith("ROSTER_ROW user=", StringComparison.Ordinal))
+            kimAway = await owner.ReadAsync();
         Assert.Contains("state=away", kimAway);
 
         // Bad state → ERR, never an abort.
@@ -231,24 +246,28 @@ public class RosterLoopbackTests : IAsyncDisposable
         var anon = await ConnectAsync(wsUrl);
         await anon.SendLineAsync("JOIN general name=ghost");
         Assert.Equal("OK", await anon.ReadAsync());
+        // The JOINED name=anon relay is room traffic, not a transition —
+        // drain through it before the negative window.
+        while ((await owner.ReadOrNullAsync(400)) is { } line)
+        {
+            if (line.StartsWith("JOINED name=anon"))
+                break;
+        }
         Assert.Null(await owner.ReadOrNullAsync()); // no transition for anon
 
         // kim's last socket closes → the offline transition reaches the owner.
         _sockets.Remove(kim);
         await kim.Ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-        _ = kimRaw;
-        var kimOffline = await owner.ReadOrNullAsync(3000);
-        Assert.StartsWith("ROSTER_ROW user=", kimOffline);
+        var kimOffline = string.Empty;
+        while (!kimOffline.StartsWith("ROSTER_ROW user=", StringComparison.Ordinal))
+            kimOffline = await owner.ReadAsync(3000);
         Assert.Contains("state=offline", kimOffline);
-        _ = kimRaw;
     }
 
     public async ValueTask DisposeAsync()
     {
         foreach (var s in _sockets)
             s.Dispose();
-        foreach (var ws in _rawSockets)
-            ws.Dispose();
         await _host.DisposeAsync();
     }
 }

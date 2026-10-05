@@ -29,6 +29,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     private readonly IChannelStore? _channels;
     private readonly IAuditStore? _audit;
     private readonly ClusterRuntime? _cluster;
+    private readonly PresenceRegistry? _presence;
 
     /// <summary>The reactable emoji set (reactions_20260929): the quick
     /// palette bounds the spam surface — a user can hold at most one
@@ -76,7 +77,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         IIdentityStores identity, Recordings.RecordingManager? recordings = null,
         IRoomAccessStore? roomAccess = null, Rooms.WatchRegistry? watches = null,
         IReactionStore? reactions = null, IChannelStore? channels = null, IAuditStore? audit = null,
-        ClusterRuntime? cluster = null)
+        ClusterRuntime? cluster = null, PresenceRegistry? presence = null)
     {
         _socket = socket;
         _tokens = tokens;
@@ -90,6 +91,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         _channels = channels;
         _audit = audit;
         _cluster = cluster;
+        _presence = presence;
         Name = "anon";
         ConnectionId = Guid.NewGuid().ToString("N");
     }
@@ -102,6 +104,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
     public string Name { get; set; }
 
     public string? RoomName { get; set; }
+
+    /// <summary>Set by the ROSTER request — live transitions broadcast only
+    /// to subscribed sessions (presence-status_20261005).</summary>
+    public bool WantsRoster { get; private set; }
 
     public bool Joined { get; private set; }
 
@@ -140,8 +146,11 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         finally
         {
             // Same in-place teardown as LEAVE and archive kicks (BYE, abrupt
-            // disconnect, host shutdown alike).
+            // disconnect, host shutdown alike). Presence: the account's
+            // socket count drops — offline broadcasts on the last one.
             await LeaveCurrentRoomAsync(CancellationToken.None);
+            if (_presence is not null && User is not null && User.Id != 0)
+                await _presence.OfflineAsync(User.Id, this);
         }
     }
 
@@ -335,6 +344,8 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var authSessionToken = await HandleAuthAsync(control, ct);
                 if (authSessionToken)
                 {
+                    if (_presence is not null && User is not null && User.Id != 0)
+                        await _presence.OnlineAsync(User.Id, User.Name, CurrentRole() == "bot", this);
                     await SendPresenceBackfillAsync(ct);
                     var history = await ReplayHistoryAsync(ct);
                     // The burst terminator (history-pagination_20261005):
@@ -1068,6 +1079,41 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                     await SendLineAsync(SfuLines.Chat(msg.Sender, msg.TsMs, msg.Text,
                         msg.AttributedUser, msg.Id, msg.Deleted), ct);
                 await SendLineAsync(SfuLines.HistoryDone(historyRoom, page.Messages.Count, page.Remaining), ct);
+                break;
+            }
+
+            case SfuVerbs.Roster:
+            {
+                // Server-wide roster (presence-status_20261005):
+                // authenticated sessions only (CHANNELS precedent), bots
+                // may list too (they ARE roster entries). The request
+                // doubles as a live-transition subscription for this
+                // session — clients that care send it once on connect.
+                RequireAuthenticated();
+                WantsRoster = true;
+                if (_presence is null)
+                    break;
+                var snapshot = _presence.Snapshot();
+                await SendLineAsync(SfuLines.RosterCount(snapshot.Count), ct);
+                foreach (var account in snapshot)
+                    await SendLineAsync(SfuLines.RosterRow(account.UserId,
+                        Uri.EscapeDataString(account.Name),
+                        account.Away ? "away" : "online", account.Bot), ct);
+                break;
+            }
+
+            case SfuVerbs.RosterSet:
+            {
+                RequireAuthenticated();
+                if (_presence is null)
+                    break;
+                var wanted = Uri.UnescapeDataString(RequireArg(control, "state"));
+                if (wanted is not ("away" or "online"))
+                    throw new ControlLineFormatException("state must be away or online");
+                if (User is null || User.Id == 0)
+                    break; // unattributed: nothing to set
+                await _presence.SetStateAsync(User.Id, wanted == "away", this);
+                await SendLineAsync(SfuLines.Ok(), ct);
                 break;
             }
 
