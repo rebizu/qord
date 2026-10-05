@@ -30,7 +30,7 @@ docs/PROTOCOL.md in ONE commit.
   docs/PROTOCOL.md same commit [bec2dc1]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client
+## Phase 3: Client [checkpoint: 905911a]
 
 - [x] Task: Chat.svelte — Edit on own messages (inline textarea, Enter/Esc),
   MSGEDITED applies live, "edited" suffix from live + replayed edited_ms;
