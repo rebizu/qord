@@ -6,15 +6,19 @@ checkpoints, git notes). Zero WS/wire change — HTTP + client only.
 
 ## Phase 1: Storage — uploads table + store (C#, TDD, provider parity)
 
-- [ ] Task: Write failing xUnit tests — uploads table migrates idempotently;
+- [x] Task: Write failing xUnit tests — uploads table migrates idempotently;
   Insert resolves a Crockford share id with mint-retry on
   StorageConflictException; Get by share; Delete; list-by-room for the
   sweep; absolute-path rule pinned at the store seam
-- [ ] Task: Implement schema + provider-neutral store (SQLite first) to
+- [x] Task: Implement schema + provider-neutral store (SQLite first) to
   green; register in StorageFamilies.Compose (the ONLY place that names
   provider families — the composition trap has fired FOUR times)
-- [ ] Task: Mirror on Postgres + MySQL; extend the env-gated parity suites
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Mirror on Postgres + MySQL; extend the env-gated parity suites
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+Phase notes: share-id minting itself lives in the MANAGER (the store only
+rejects conflicts); absolute-path verification lands with the manager tests
+in Phase 2. dotnet 402/402 incl. 5 store facts + parity blocks.
 
 ## Phase 2: HTTP surface (C#, TDD)
 
