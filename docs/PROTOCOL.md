@@ -147,6 +147,7 @@ count=N`, `ROOM_ROLES count=N`, `SESSIONS count=N`).
 | `BANS count=N` + `BAN_ROW user= [reason=] [expires_ms=] [created_by=]` | listing | active bans, newest first; expired rows excluded lazily; optional fields omitted when unset (INVITE precedent) |
 | `MSGDEL msg=` | broadcast | message tombstoned (text cleared in history replay) |
 | `MSGEDITED msg= user= name= text= edited_ms=` | broadcast | an edit landed (message-editing_20261005): author + server-stamped time on every copy, the sender included — stateless clients converge |
+| `TYPING room= user= name=` | broadcast | ephemeral composition signal (typing-indicators_20261005): live only — never stored, never replayed; `user=` rides claimed accounts only; sender's own copy included, clients ignore self |
 | `ROLE user= role=` | direct reply to ROLE_SET | the granted role (CLAIMED/INVITE precedent — no OK) |
 
 ## Media envelopes
@@ -244,6 +245,11 @@ server-to-server protocol**.
   (UNPUBLISHED relay).
 - `MSGDEL msg=` — author or moderator; tombstones the message (FTS delete
   trigger keeps search honest).
+- `TYPING room=` — composition signal (typing-indicators_20261005):
+  chat-eligibility gate (joined, anonymous-but-authed members may
+  announce, bots refused); ≈1 relay per 2s per session — over-bucket
+  replies `OK` and relays NOTHING (the bucket bounds spam without
+  erroring typers). Nothing stored, nothing replayed, no HTTP surface.
 - `MSGEDIT room= msg= text=` — **author-only** (the deliberate MSGDEL
   asymmetry: moderators may delete others' messages, NOBODY edits them),
   claimed accounts only, bots refused, tombstones refuse, `room=` must

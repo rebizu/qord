@@ -18,4 +18,4 @@ export * from './channels';
 export * from './edits';
 export * from './fuzzy';
 export * from './keybinds';
-export * from './edits';
+export * from './typing';

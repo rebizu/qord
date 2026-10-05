@@ -106,6 +106,12 @@ public static class SfuVerbs
     public const string MsgEdit = "MSGEDIT";
     public const string MsgEditedReply = "MSGEDITED";
 
+    // Typing indicators (typing-indicators_20261005). One verb both ways:
+    // the client announces, the room-wide relay carries the typer's
+    // identity additively (claimed accounts only). Ephemeral — never
+    // stored, never replayed.
+    public const string Typing = "TYPING";
+
     // Reaction lines (reactions_20260929). REACTED/UNREACTED carry the
     // post-apply aggregate so stateless clients converge; REACTIONS is the
     // history-replay row (BAN_ROW/RECORDING_ROW precedent — own verb so a
@@ -565,6 +571,17 @@ public static class SfuLines
     /// the wire; text rides URL-escaped like every text arg.</summary>
     public static string MsgEdit(string room, long msg, string text)
         => $"MSGEDIT room={Uri.EscapeDataString(room)} msg={msg} text={Uri.EscapeDataString(text)}";
+
+    /// <summary>Client composition signal (typing-indicators_20261005).</summary>
+    public static string Typing(string room)
+        => $"TYPING room={Uri.EscapeDataString(room)}";
+
+    /// <summary>The room-wide relay: identity rides additively — user=
+    /// only for claimed accounts; anonymous typers carry their name=.</summary>
+    public static string TypingRelay(string room, long? userId, string name)
+        => $"TYPING room={Uri.EscapeDataString(room)}"
+           + (userId is null ? "" : $" user={userId}")
+           + $" name={Uri.EscapeDataString(name)}";
 
     /// <summary>Room-wide edit broadcast: the author + server-stamped time
     /// ride every copy, so stateless clients converge (REACTED precedent —

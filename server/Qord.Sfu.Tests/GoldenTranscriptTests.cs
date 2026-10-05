@@ -89,13 +89,8 @@ public class GoldenTranscriptTests
         // URL-escaped; the room names the edited message's channel.
         Assert.Equal(lines.GetProperty("msgEdit").GetString(), SfuLines.MsgEdit("general", 41, "edited words"));
 
-        // Typing indicators (typing-indicators_20261005): one client verb,
-        // one relay shape — identity rides additively (claimed only).
+        // Typing indicators (typing-indicators_20261005): one client verb.
         Assert.Equal(lines.GetProperty("typing").GetString(), SfuLines.Typing("general"));
-        Assert.Equal(serverLines.GetProperty("typingRelay").GetString(),
-            SfuLines.TypingRelay("general", 7, "rene"));
-        Assert.Equal(serverLines.GetProperty("typingAnon").GetString(),
-            SfuLines.TypingRelay("general", null, "ghost"));
     }
 
     [Fact]
@@ -225,6 +220,13 @@ public class GoldenTranscriptTests
         // gains additive edited_ms (omitted when never edited).
         Assert.Equal(serverLines.GetProperty("msgEdited").GetString(),
             SfuLines.MsgEdited(41, 7, "rene", "edited words", 1790000050000));
+
+        // Typing relays (typing-indicators_20261005): identity rides
+        // additively — user= only for claimed accounts.
+        Assert.Equal(serverLines.GetProperty("typingRelay").GetString(),
+            SfuLines.TypingRelay("general", 7, "rene"));
+        Assert.Equal(serverLines.GetProperty("typingAnon").GetString(),
+            SfuLines.TypingRelay("general", null, "ghost"));
         Assert.Equal(serverLines.GetProperty("msgEditedReplay").GetString(),
             SfuLines.Chat("rene", 1789999999000, "edited words", 7, 41, deleted: false, editedMs: 1790000050000));
         Assert.DoesNotContain("edited_ms", SfuLines.Chat("rene", 1789999999000, "fresh", 7, 42));

@@ -325,6 +325,11 @@ export const Verbs = {
   msgEdit(room: string, msg: number, text: string): string {
     return `MSGEDIT room=${encodeURIComponent(room)} msg=${msg} text=${encodeURIComponent(text)}`;
   },
+  /** Composition signal (typing-indicators_20261005): ephemeral, live
+   * only — the server buckets to ≈1 relay per 2s per session. */
+  typing(room: string): string {
+    return `TYPING room=${encodeURIComponent(room)}`;
+  },
   react(room: string, msg: number, emoji: string): string {
     return `REACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
   },
@@ -372,6 +377,10 @@ export type ServerEvent =
   /** A room-wide edit broadcast (message-editing_20261005): author +
   * server-stamped edit time; the author's own relay copy included. */
   | { kind: 'msgEdited'; msg: number; user: number; name: string; text: string; editedMs: number }
+  /** Ephemeral composition signal (typing-indicators_20261005): live
+  * only — never stored, never replayed. user= rides claimed accounts
+  * only (additive identity precedent). */
+  | { kind: 'typing'; room: string; user?: number; name: string }
   | { kind: 'members'; names: string[] }
   | { kind: 'channels'; count: number }
   | { kind: 'audit'; count: number }
@@ -459,6 +468,13 @@ export function parseServerLine(line: string): ServerEvent {
       const editedRaw = parsed.args['edited_ms'];
       const editedMs = editedRaw !== undefined && editedRaw !== '' ? Number(editedRaw) : undefined;
       return { kind: 'msg', from, tsMs, text, user, id, deleted, editedMs };
+    }
+    case 'TYPING': {
+      const room = decodeArg(parsed.args['room'] ?? '');
+      const userRaw = parsed.args['user'];
+      const user = userRaw !== undefined ? Number(userRaw) : undefined;
+      const name = decodeArg(parsed.args['name'] ?? '');
+      return { kind: 'typing', room, user, name };
     }
     case 'MSGEDITED': {
       const msg = Number(parsed.args['msg'] ?? '0');

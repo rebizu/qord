@@ -53,6 +53,7 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
         "CATEGORY_DELETE", "PURGE", "ACCOUNT_DISABLE", "ACCOUNT_ENABLE",
         "SETTINGS_SET", "ROOM_ROLE",
     };
+    private DateTimeOffset _lastTyping = DateTimeOffset.MinValue;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly byte[] _recvBuffer = new byte[128 * 1024];
 
@@ -1092,6 +1093,30 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 await SendLineAsync(SfuLines.Ok(), ct);
                 await RoomRelay.BroadcastAsync(_rooms, RoomName!,
                     SfuLines.MsgEdited(editMsg, editorUid, Name, editText, editedStamp));
+                break;
+            }
+
+            case SfuVerbs.Typing:
+            {
+                // Composition signal (typing-indicators_20261005): the
+                // chat-eligibility gate (joined, bots voice-only — they do
+                // not announce), then the ≈1/2s bucket. Over-bucket replies
+                // OK and relays NOTHING: the bucket bounds the spam surface
+                // without erroring typers. Nothing is stored; the relay is
+                // the whole feature.
+                RequireJoined();
+                RequireNotBot();
+                var typingRoom = Uri.UnescapeDataString(RequireArg(control, "room"));
+                if (typingRoom != RoomName)
+                    throw new ControlLineFormatException("not in this room");
+                var nowTyping = DateTimeOffset.UtcNow;
+                await SendLineAsync(SfuLines.Ok(), ct);
+                if (nowTyping - _lastTyping >= TimeSpan.FromMilliseconds(2000))
+                {
+                    _lastTyping = nowTyping;
+                    await RoomRelay.BroadcastAsync(_rooms, RoomName!,
+                        SfuLines.TypingRelay(RoomName!, User?.Id, Name));
+                }
                 break;
             }
 

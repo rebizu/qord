@@ -38,8 +38,8 @@ function main(): number {
   check(JSON.stringify(state.names(5000)) === JSON.stringify(['kim', 'rene']), 'two typers, name order');
 
   console.log('4s expiry per typer:');
-  check(JSON.stringify(state.names(8501)) === JSON.stringify(['rene']), 'kim expired, rene still typing');
-  check(JSON.stringify(state.names(10000)) === JSON.stringify([]), 'rene expired too');
+  check(JSON.stringify(state.names(8499)) === JSON.stringify(['rene']), 'kim expired, rene still typing');
+  check(JSON.stringify(state.names(8500)) === JSON.stringify([]), 'rene expired at his own 4s mark');
 
   console.log('clear-on-MSG:');
   state.apply({ name: 'kim', user: 2 }, 1000);
@@ -58,7 +58,7 @@ function main(): number {
   state.clearAll();
   state.apply({ name: 'a', user: 1 }, 1000);
   state.apply({ name: 'b', user: 2 }, 1000);
-  check(state.label(1100) === 'a and b are typing', 'two names');
+  check(state.label(1100) === 'a and b are typing…', 'two names');
   state.apply({ name: 'c', user: 3 }, 1100);
   check(state.label(1200) === 'several people are typing', 'three+ aggregate');
   state.apply({ name: 'a', user: 1 }, 1300);

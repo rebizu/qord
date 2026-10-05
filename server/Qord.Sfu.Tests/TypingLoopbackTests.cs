@@ -201,12 +201,14 @@ public class TypingLoopbackTests : IAsyncDisposable
         var (owner, _, _) = await ClaimJoinAsync(wsUrl, "opa");
         var (kim, _, _) = await ClaimJoinAsync(wsUrl, "kim");
 
-        // A burst well past the ≈1/2s bucket: every reply is OK, but the
-        // owner must see exactly ONE relay (the first of the window).
+        // A burst well past the ≈1/2s bucket: six announces, every one
+        // acked OK, but exactly ONE relay leaves the room (the owner sees
+        // one; kim's own copies likewise). Ack ordering vs the relay copy
+        // is racy by design (OK first, fire-and-forget relay after).
         for (var i = 0; i < 6; i++)
         {
             await kim.SendLineAsync("TYPING room=general");
-            Assert.Equal("OK", await kim.ReadAsync());
+            await kim.ReadPrefixedAsync("OK");
         }
 
         var first = await owner.ReadPrefixedAsync("TYPING room=");
@@ -255,7 +257,10 @@ public class TypingLoopbackTests : IAsyncDisposable
         {
         }
         await bot.SendLineAsync($"AUTH {botToken}");
-        Assert.Equal("OK", await bot.ReadAsync());
+        while (await bot.ReadAsync() != "OK")
+        {
+            // the placeholder→account correction relay may precede the ack
+        }
         await bot.SendLineAsync("TYPING room=general");
         var botErr = await bot.ReadPrefixedAsync("ERR reason=");
         Assert.Contains("bot", Uri.UnescapeDataString(botErr.Split(' ').First(p => p.StartsWith("reason=", StringComparison.Ordinal))["reason=".Length..]));
@@ -270,7 +275,7 @@ public class TypingLoopbackTests : IAsyncDisposable
 
         // All sockets still serve: kim types for real one more time.
         await kim.SendLineAsync("TYPING room=general");
-        Assert.Equal("OK", await kim.ReadAsync());
+        Assert.Equal("OK", await kim.ReadPrefixedAsync("OK")); // relays may precede
         Assert.Contains("name=kim", await owner.ReadPrefixedAsync("TYPING room="));
     }
 
@@ -292,7 +297,8 @@ public class TypingLoopbackTests : IAsyncDisposable
             var line = await fresh.ReadOrNullAsync(300);
             if (line is null)
                 break;
-            Assert.DoesNotStartWith("TYPING", line);
+            Assert.False(line.StartsWith("TYPING", StringComparison.Ordinal),
+                $"ephemeral signal rode the backfill: '{line}'");
         }
     }
 
