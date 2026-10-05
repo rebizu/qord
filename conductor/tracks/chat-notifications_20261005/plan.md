@@ -19,10 +19,25 @@ here touches the golden fixture.
   break at HEAD, connection.test TS2367) (c6112d5)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Client — badges, title, desktop notifications
+## Phase 2: Wire — ACTIVITY relay (dual contract, one commit) [checkpoint: 8a5e6ae]
 
-- [ ] Task: Chat.svelte feeds live MSG lines + activation/focus events into
-  the tracker; ChannelSidebar renders unread + mention-accent badges;
+- [x] Task: Write failing tests — golden transcript fixture extended with
+  ACTIVITY (both sides, ONE commit); loopback xUnit: kim joined to `dev`
+  with standing membership in `general` receives `ACTIVITY room=general
+  name=owner mentioned=0|1` when owner posts there (flag = token-boundary
+  @name match of HER name), her general-joined session gets none (MSG
+  already rides), anonymous dev-joined session gets none, non-member gets
+  none, tombstones/deltas ride nothing; TS parse + node test for the
+  activity event (6a5aa03 — red)
+- [x] Task: Implement — C# mention scan + MSG-relay hook (other-room
+  standing-member sessions) + @qord/protocol parseServerLine/connection
+  event; PROTOCOL.md section in the same commit (8a5e6ae)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Client — badges, title, desktop notifications
+
+- [ ] Task: Chat.svelte feeds live MSG lines + `activity` events into the
+  glue; ChannelSidebar renders unread + mention-accent badges;
   document.title prefix; bell toggle (permission ask on enable, denied =
   silent badge-only); notification dispatcher (hidden-only mentions, click
   focuses/switches)
@@ -31,13 +46,14 @@ here touches the golden fixture.
   members, no phantom unread after reload
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Gate + battery + close
+## Phase 4: Gate + battery + close
 
-- [ ] Task: Live gate `pnpm --filter @qord/gate notifications` — two real
-  members over one SFU: badge delta on plain + mention, accent on mention,
-  clear-on-activate, notification fires in a hidden tab (wait on the
-  notification event, NOT intervals — hidden-tab timers throttle,
-  editor-qol lesson); full battery: `npm run selftest`,
+- [ ] Task: Live gate `pnpm --filter @qord/gate notifications` — real SFU +
+  real Chrome: two members over two channels, badge delta on plain + mention
+  ACTIVITY, accent on mention, clear-on-activate, notification fires in a
+  hidden tab (wait on the notification event, NOT intervals — hidden-tab
+  timers throttle, editor-qol lesson); reload shows no phantom unread from
+  the backfill; full battery: `npm run selftest`,
   `dotnet test server/Qord.slnx`, `pnpm -r build` green
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
