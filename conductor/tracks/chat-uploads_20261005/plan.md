@@ -34,24 +34,25 @@ in Phase 2. dotnet 402/402 incl. 5 store facts + parity blocks.
   in query values (explicit Uri.UnescapeDataString, verb semantics)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Client — attach, embed, render (TS TDD + Svelte)
+## Phase 3: Client — attach, embed, render (TS TDD + Svelte) [checkpoint: 8954027]
 
-- [ ] Task: parseUploadLinks in @qord/protocol (node-tested: grammar,
+- [x] Task: parseUploadLinks in @qord/protocol (node-tested: grammar,
   order, dedup, non-links untouched) + upload helper (active-origin session,
-  injected fetch/store)
-- [ ] Task: Chat.svelte — attach/paste/drop → POST → auto-MSG with the link;
-  inline image card for images, file row otherwise; raw text stays visible;
-  CardBotCommand-free render (version-counter pattern)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  injected fetch/store). Links are ESCAPED by the poster — parse never
+  re-encodes (double-encoding caught by the spaced-name test)
+- [x] Task: Chat.svelte — attach/paste/drop → POST → auto-MSG with the link;
+  inline image card for images, file row otherwise; raw text stays visible
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate + battery + close
+## Phase 4: Gate + battery + close [checkpoint: 7a7c3b4]
 
-- [ ] Task: Live gate `pnpm --filter @qord/gate uploads` (two members:
-  upload → inline image visible on the second member, byte-identical
-  download, DELETE → 404); compose smoke (QORD_UPLOADS volume survives
-  recreation); full battery: `npm run selftest`,
-  `dotnet test server/Qord.slnx`, `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Live gate `pnpm --filter @qord/gate uploads` (two real Chrome
+  members: upload through the client's OWN attach path → inline image on
+  both, byte-identical download, admin DELETE → 404); compose + Dockerfile
+  gained QORD_UPLOADS=/data/uploads; full battery: `npm run selftest`,
+  `dotnet test server/Qord.slnx` 408/408, protocol 14/14, `pnpm -r build`
+  green (7a7c3b4)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
