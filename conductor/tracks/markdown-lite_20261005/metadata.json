@@ -1,0 +1,8 @@
+{
+  "id": "markdown-lite_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Escape-first markdown-lite renderer in @qord/protocol (fenced/inline code, bold/italic/strike, http(s) autolink, br) rendered in Chat.svelte; embed-card interplay pinned; zero wire/server change"
+}
