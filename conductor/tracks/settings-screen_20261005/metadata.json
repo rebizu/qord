@@ -1,0 +1,8 @@
+{
+  "id": "settings-screen_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Consolidated settings surface (devices, keybind rebind, network incl. survival mirror + default rung pin, about) + Ctrl+K fuzzy quick switcher over channels; client-only, zero wire change"
+}
