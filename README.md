@@ -88,6 +88,32 @@ members and recordings with it; archiving hides a channel without
 touching its data (there is no hard delete). Fresh servers start with
 `general` and a `Lounge` voice channel.
 
+## The chat surface
+
+- **Markdown-lite** in messages: `` `code` ``, fenced blocks, **bold**,
+  *italic*, ~~strike~~, and `https://` autolinks — rendered
+  escape-first (the only HTML path in the client, XSS-matrix tested).
+- **Reactions**: a fixed quick palette per message with count chips.
+- **Editing**: hover your own message → ✎ (Enter saves, Esc cancels) —
+  author-only by design (moderators can delete others' messages but
+  never edit them); edited rows show an "(edited)" suffix and stay
+  search-honest.
+- **History**: "load older" pages back through `HISTORY` with the
+  viewport pinned.
+- **Uploads**: drag, paste, or 📎 — files become unguessable
+  `/u/{share}` links that inline as images or file cards. Caps via
+  `Upload:*` (see [docs/OPERATIONS.md](docs/OPERATIONS.md)).
+- **Typing indicators**: live-only, bucketed at ~1 announce per 2 s,
+  4 s expiry, cleared the moment the message lands.
+- **Presence**: the sidebar roster shows who is online (away when
+  their window hides for 5 minutes).
+- **Notifications**: unread + mention badges per channel, desktop
+  pings for mentions while the window is hidden (🔔 in the header).
+- **Settings (⚙) and Ctrl+K**: device pickers (output switches live),
+  rebindable mute/deafen/survival chords per server, the survival
+  toggle, a default video rung for new tiles, and a fuzzy channel
+  switcher. Dark is the only theme, on purpose.
+
 ## Moderation extras
 
 Beyond kick/ban/mute: owners and admins get an **audit trail** panel

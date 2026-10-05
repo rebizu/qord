@@ -37,6 +37,17 @@ to the binary (`Auth__Oidc__Enabled` style = .NET's `__` → `:` nesting).
 | `Clip:MaxBytes` | `67108864` (64 MiB) | per-clip upload cap (413 beyond) |
 | `Clip:RetentionDays` | `0` (forever) | hourly sweep deletes older clips |
 
+### Upload caps (chat uploads — chat-uploads_20261005)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `Upload:MaxBytes` | `26214400` (25 MiB) | per-file upload cap (413 beyond); the endpoint reads at most one byte past the cap |
+| `Upload:RetentionDays` | `0` (forever) | hourly sweep deletes older uploads (the `/u/{share}` link dies with the file) |
+
+Uploads are member-gated opaque blobs served sessionlessly from
+`/u/{share}/{name}` — the share id is the only capability. Files live
+next to clips under the data volume (`/data/uploads` in compose).
+
 Retention sweeps run hourly in the server process (never in tests).
 
 ### OIDC sign-in (opt-in)
