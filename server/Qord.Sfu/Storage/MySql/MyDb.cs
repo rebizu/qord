@@ -34,7 +34,7 @@ public sealed class MyDb : IDbConnectionFactory
         return connection;
     }
 
-    private static readonly long[] KnownVersions = [1, 2, 3, 4, 5];
+    private static readonly long[] KnownVersions = [1, 2, 3, 4, 5, 6];
 
     private const string SchemaV1 = """
         CREATE TABLE IF NOT EXISTS messages (
@@ -45,6 +45,7 @@ public sealed class MyDb : IDbConnectionFactory
             text       TEXT NOT NULL,
             ts_ms      BIGINT NOT NULL,
             deleted    INTEGER NOT NULL DEFAULT 0,
+            edited_ms  BIGINT NOT NULL DEFAULT 0,
             FULLTEXT KEY idx_messages_text (text),
             INDEX idx_messages_room (room, id)
         ) DEFAULT CHARSET=utf8mb4;
@@ -354,6 +355,21 @@ public sealed class MyDb : IDbConnectionFactory
                 catch (MySqlException e) when (e.Number == 1060)
                 {
                     // 1060 duplicate column: pre-flags database — done.
+                }
+            }
+            if (version == 6)
+            {
+                // message-editing_20261005: the last-edit stamp (0 = never
+                // edited) — MySQL has no ADD COLUMN IF NOT EXISTS, so
+                // versioned with the 1060 duplicate-column catch (fresh
+                // databases carry it in the base schema).
+                try
+                {
+                    connection.Execute("ALTER TABLE messages ADD COLUMN edited_ms BIGINT NOT NULL DEFAULT 0");
+                }
+                catch (MySqlException e) when (e.Number == 1060)
+                {
+                    // 1060 duplicate column: base schema already has it.
                 }
             }
             if (version == 5)

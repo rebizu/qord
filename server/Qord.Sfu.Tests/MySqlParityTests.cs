@@ -197,6 +197,28 @@ public class MySqlParityTests : IDisposable
     }
 
     [Fact]
+    public async Task EditReindexesSearchAndStampsEditedMs()
+    {
+        if (_connString is null)
+            return;
+        var db = new MyDb(_connString);
+        var chat = new MyChatStore(db);
+
+        var id = await chat.AppendAsync("general", "kim", 7, "grumpy cat demands snacks", 1);
+
+        // Author-only seam; InnoDB FULLTEXT reindexes across the UPDATE
+        // (3+-char tokens per the documented min-token-size caveat).
+        Assert.False(await chat.EditAsync(id, 9, "hijack", 1));
+        Assert.True(await chat.EditAsync(id, 7, "grumpy dog demands walks", 2000));
+        Assert.Single(await chat.SearchAsync("general", "grumpy"));
+        Assert.DoesNotContain(await chat.SearchAsync("general", "demands"),
+            r => r.Text.Contains("cat"));
+
+        var row = (await chat.RecentAsync("general", 10)).Single(m => m.Id == id);
+        Assert.Equal("grumpy dog demands walks", row.Text);
+        Assert.Equal(2000, row.EditedMs);
+    }
+    [Fact]
     public void ReopenHealsDroppedTableAndKeepsMigrationMarker()
     {
         if (_connString is null)

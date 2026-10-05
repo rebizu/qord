@@ -49,6 +49,11 @@ function startSfu(dir: string): Promise<Instance> {
       'dotnet',
       ['run', '--project', path.join(REPO, 'server', 'Qord.Sfu'), '--no-build'],
       {
+        // detached → own process group: the apphost re-execs the runtime
+        // into a DIFFERENT pid, so only a group kill reaches the listener —
+        // killing the dotnet-run wrapper orphans the real server (the
+        // exit bug: gate SFUs that never close; cluster-gate precedent).
+        detached: true,
         env: {
           ...process.env,
           QORD_DB: path.join(dir, 'gate.db'),
@@ -440,7 +445,7 @@ async function main(): Promise<number> {
       killTree(page.chrome);
       page.ws.close();
     }
-    sfu?.proc.kill('SIGKILL');
+    if (sfu) killTree(sfu.proc);
     await new Promise((r) => setTimeout(r, 400));
   }
 }

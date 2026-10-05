@@ -20,7 +20,7 @@ public class MigrationTests
         var _ = new QordDb(_dbPath);
 
         using var probe = Open();
-        Assert.Equal(10, probe.ExecuteScalar<long>("PRAGMA user_version"));
+        Assert.Equal(11, probe.ExecuteScalar<long>("PRAGMA user_version"));
         // The additive columns exist on a fresh database.
         Assert.Equal(1, ColumnCount(probe, "messages", "deleted"));
         Assert.Equal(1, ColumnCount(probe, "messages", "sender_uid"));
@@ -89,7 +89,7 @@ public class MigrationTests
         var _ = new QordDb(_dbPath);
 
         using var probe = Open();
-        Assert.Equal(10, probe.ExecuteScalar<long>("PRAGMA user_version"));
+        Assert.Equal(11, probe.ExecuteScalar<long>("PRAGMA user_version"));
         // The pre-migration row survived.
         Assert.Equal("legacy", probe.ExecuteScalar<string>("SELECT text FROM messages WHERE id = 1"));
     }
@@ -109,7 +109,7 @@ public class MigrationTests
         var _ = new QordDb(_dbPath); // legacy-shaped: version 0, columns present
 
         using var verified = Open();
-        Assert.Equal(10, verified.ExecuteScalar<long>("PRAGMA user_version"));
+        Assert.Equal(11, verified.ExecuteScalar<long>("PRAGMA user_version"));
     }
 
     private static long ColumnCount(SqliteConnection connection, string table, string column)

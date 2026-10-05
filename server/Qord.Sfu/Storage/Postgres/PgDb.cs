@@ -63,6 +63,9 @@ public sealed class PgDb : IDbConnectionFactory
             GENERATED ALWAYS AS (to_tsvector('simple', text)) STORED;
         CREATE INDEX IF NOT EXISTS idx_messages_tsv ON messages USING GIN (text_tsv);
 
+        -- message-editing_20261005: the last-edit stamp, 0 = never edited.
+        ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_ms BIGINT NOT NULL DEFAULT 0;
+
         CREATE TABLE IF NOT EXISTS tokens (
             token      TEXT PRIMARY KEY,
             room       TEXT   NOT NULL,

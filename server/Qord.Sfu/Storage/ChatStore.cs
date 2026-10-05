@@ -3,8 +3,10 @@ namespace Qord.Sfu.Storage;
 /// <summary>One chat message as stored and replayed. Timestamps are Unix ms;
 /// SenderUid is the claiming account's id, 0 for anonymous (M0-style)
 /// senders. Deleted marks a moderation tombstone: text cleared, the row
-/// kept so history renders a placeholder (moderation-core_20260929).</summary>
-public sealed record ChatMessage(string Sender, string Text, long TsMs, long SenderUid = 0, long Id = 0, bool Deleted = false)
+/// kept so history renders a placeholder (moderation-core_20260929).
+/// EditedMs is the server-stamped last-edit time, 0 = never
+/// (message-editing_20261005).</summary>
+public sealed record ChatMessage(string Sender, string Text, long TsMs, long SenderUid = 0, long Id = 0, bool Deleted = false, long EditedMs = 0)
 {
     /// <summary>The account id attributed on the wire; null when anonymous.</summary>
     public long? AttributedUser => SenderUid == 0 ? null : SenderUid;
@@ -34,6 +36,14 @@ public interface IChatStore
     /// <summary>Tombstones a message: text cleared, deleted set — the FTS
     /// triggers retire the text from the index (moderation-core_20260929).</summary>
     Task TombstoneAsync(long id);
+
+    /// <summary>Edits a message (message-editing_20261005): overwrites the
+    /// text and stamps the server-provided edited_ms — but ONLY on a
+    /// non-tombstoned row whose sender_uid equals <paramref name="senderUid"/>
+    /// (author-only is the wire rule; the seam refuses any mismatch, and
+    /// uid 0 — anonymous — matches nothing). The FTS triggers reindex on the
+    /// UPDATE. False = refused (wrong author, tombstone, unknown row).</summary>
+    Task<bool> EditAsync(long id, long senderUid, string text, long editedMs);
 
     /// <summary>Returns up to <paramref name="limit"/> newest messages for the
     /// room, ordered oldest → newest (ready for replay).</summary>
@@ -109,6 +119,26 @@ public sealed class InMemoryChatStore : IChatStore
             }
         }
         return Task.CompletedTask;
+    }
+
+    public Task<bool> EditAsync(long id, long senderUid, string text, long editedMs)
+    {
+        lock (_gate)
+        {
+            foreach (var list in _rooms.Values)
+            {
+                var index = list.FindIndex(m => m.Id == id);
+                if (index >= 0)
+                {
+                    var row = list[index];
+                    if (row.Deleted || row.SenderUid != senderUid || senderUid == 0)
+                        return Task.FromResult(false);
+                    list[index] = row with { Text = text, EditedMs = editedMs };
+                    return Task.FromResult(true);
+                }
+            }
+            return Task.FromResult(false);
+        }
     }
 
     public Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)

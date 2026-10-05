@@ -19,9 +19,9 @@ public sealed class MyChatStore : IChatStore
     // NAME (aliases keep their case on MySQL) and requires exact reader
     // types (BIGINT→long, INTEGER→int); NULL bigint materializes as 0 —
     // the anonymous-sender sentinel anyway.
-    private sealed record MessageRow(long Id, string Sender, long SenderUid, string Text, long TsMs, int Deleted);
+    private sealed record MessageRow(long Id, string Sender, long SenderUid, string Text, long TsMs, int Deleted, long EditedMs);
 
-    private sealed record MessageWithRoom(string Sender, string Text, long TsMs, long SenderUid, int Deleted, long Id, string Room);
+    private sealed record MessageWithRoom(string Sender, string Text, long TsMs, long SenderUid, int Deleted, long Id, string Room, long EditedMs);
 
     public async Task<long> AppendAsync(string room, string sender, string text, long tsMs)
         => await AppendAsync(room, sender, null, text, tsMs);
@@ -42,12 +42,12 @@ public sealed class MyChatStore : IChatStore
     {
         using var connection = _db.Open();
         var row = connection.QuerySingleOrDefault<MessageWithRoom>(
-            "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, id AS Id, room AS Room FROM messages WHERE id = @id",
+            "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, edited_ms AS EditedMs, id AS Id, room AS Room FROM messages WHERE id = @id",
             new { id });
         if (row is null)
             return null;
         return new StoredMessage(
-            new ChatMessage(row.Sender, row.Text, row.TsMs, row.SenderUid, row.Id, row.Deleted != 0),
+            new ChatMessage(row.Sender, row.Text, row.TsMs, row.SenderUid, row.Id, row.Deleted != 0, row.EditedMs),
             row.Room);
     }
 
@@ -59,13 +59,26 @@ public sealed class MyChatStore : IChatStore
             new { id });
     }
 
+    /// <summary>Edits a message (message-editing_20261005): the WHERE clause
+    /// is the authorization seam — expected author, not a tombstone. InnoDB
+    /// maintains the FULLTEXT index across the UPDATE.</summary>
+    public async Task<bool> EditAsync(long id, long senderUid, string text, long editedMs)
+    {
+        using var connection = _db.Open();
+        var affected = await connection.ExecuteAsync(
+            "UPDATE messages SET text = @text, edited_ms = @editedMs"
+            + " WHERE id = @id AND sender_uid = @senderUid AND deleted = 0",
+            new { id, senderUid, text, editedMs });
+        return affected > 0;
+    }
+
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
         using var connection = _db.Open();
         var rows = await connection.QueryAsync<MessageRow>(
             """
-            SELECT id AS Id, sender AS Sender, sender_uid AS SenderUid, text AS Text, ts_ms AS TsMs, deleted AS Deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT id AS Id, sender AS Sender, sender_uid AS SenderUid, text AS Text, ts_ms AS TsMs, deleted AS Deleted, edited_ms AS EditedMs
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room
                   ORDER BY id DESC LIMIT @limit) AS recent
             ORDER BY Id
@@ -77,7 +90,8 @@ public sealed class MyChatStore : IChatStore
             r.TsMs,
             r.SenderUid,
             r.Id,
-            r.Deleted != 0)).ToList();
+            r.Deleted != 0,
+            r.EditedMs)).ToList();
     }
 
     /// <summary>Page-before history (history-pagination_20261005): the MySQL
@@ -88,8 +102,8 @@ public sealed class MyChatStore : IChatStore
         using var connection = _db.Open();
         var rows = await connection.QueryAsync<MessageRow>(
             """
-            SELECT id AS Id, sender AS Sender, sender_uid AS SenderUid, text AS Text, ts_ms AS TsMs, deleted AS Deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT id AS Id, sender AS Sender, sender_uid AS SenderUid, text AS Text, ts_ms AS TsMs, deleted AS Deleted, edited_ms AS EditedMs
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room AND id < @before
                   ORDER BY id DESC LIMIT @limitPlusOne) AS older
             ORDER BY Id
@@ -101,7 +115,8 @@ public sealed class MyChatStore : IChatStore
             r.TsMs,
             r.SenderUid,
             r.Id,
-            r.Deleted != 0)).ToList();
+            r.Deleted != 0,
+            r.EditedMs)).ToList();
         var remaining = messages.Count > limit;
         return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
     }

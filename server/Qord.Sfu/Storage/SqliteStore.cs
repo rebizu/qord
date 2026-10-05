@@ -395,6 +395,9 @@ public sealed class QordDb : IDbConnectionFactory
             CREATE UNIQUE INDEX IF NOT EXISTS idx_edits_share ON edits(share);
             """,
             c => ColumnExists(c, "edits", "share")),
+        // message-editing_20261005: the last-edit stamp, 0 = never edited.
+        new(11, "ALTER TABLE messages ADD COLUMN edited_ms INTEGER NOT NULL DEFAULT 0",
+            c => ColumnExists(c, "messages", "edited_ms")),
     ];
 
     private static void Migrate(SqliteConnection connection)
@@ -462,13 +465,13 @@ public sealed class SqliteChatStore : IChatStore
     {
         using var connection = _db.Open();
         var row = connection.QuerySingleOrDefault(
-            "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, room AS Room FROM messages WHERE id = @id",
+            "SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, deleted AS Deleted, edited_ms AS EditedMs, room AS Room FROM messages WHERE id = @id",
             new { id });
         if (row is null)
             return null;
         return new StoredMessage(
             new ChatMessage((string)row.Sender, (string)row.Text, (long)row.TsMs,
-                row.SenderUid is long uid ? uid : 0, id, (long)(row.Deleted ?? 0) != 0),
+                row.SenderUid is long uid ? uid : 0, id, (long)(row.Deleted ?? 0) != 0, (long)(row.EditedMs ?? 0)),
             (string)row.Room);
     }
 
@@ -482,6 +485,24 @@ public sealed class SqliteChatStore : IChatStore
             new { id });
     }
 
+    /// <summary>Edits a message (message-editing_20261005): the WHERE clause
+    /// IS the authorization seam — the row must belong to the expected
+    /// author and not be a tombstone (anonymous uid 0 matches nothing since
+    /// stored sender_uid is NULL for legacy rows). One-statement atomicity
+    /// keeps the authorship check race-free. The FTS UPDATE trigger
+    /// reindexes the new text in the same statement.</summary>
+    public async Task<bool> EditAsync(long id, long senderUid, string text, long editedMs)
+    {
+        using var connection = _db.Open();
+        var affected = await connection.ExecuteAsync(
+            """
+            UPDATE messages SET text = @text, edited_ms = @editedMs
+            WHERE id = @id AND sender_uid = @senderUid AND deleted = 0
+            """,
+            new { id, senderUid, text, editedMs });
+        return affected > 0;
+    }
+
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
         using var connection = _db.Open();
@@ -493,8 +514,8 @@ public sealed class SqliteChatStore : IChatStore
         // anonymous rows) maps to the 0 sentinel.
         var rows = await connection.QueryAsync(
             """
-            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted, edited_ms AS EditedMs
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room
                   ORDER BY id DESC LIMIT @limit)
             ORDER BY id
@@ -506,7 +527,8 @@ public sealed class SqliteChatStore : IChatStore
             (long)r.TsMs,
             r.SenderUid is long uid ? uid : 0,
             (long)r.Id,
-            (long)(r.Deleted ?? 0) != 0)).ToList();
+            (long)(r.Deleted ?? 0) != 0,
+            (long)(r.EditedMs ?? 0))).ToList();
     }
 
     /// <summary>Page-before history (history-pagination_20261005): up to
@@ -521,8 +543,8 @@ public sealed class SqliteChatStore : IChatStore
         // anonymous rows) maps to the 0 sentinel.
         var rows = await connection.QueryAsync(
             """
-            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted, edited_ms AS EditedMs
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room AND id < @before
                   ORDER BY id DESC LIMIT @limitPlusOne)
             ORDER BY id
@@ -534,7 +556,8 @@ public sealed class SqliteChatStore : IChatStore
             (long)r.TsMs,
             r.SenderUid is long uid ? uid : 0,
             (long)r.Id,
-            (long)(r.Deleted ?? 0) != 0)).ToList();
+            (long)(r.Deleted ?? 0) != 0,
+            (long)(r.EditedMs ?? 0))).ToList();
         var remaining = messages.Count > limit;
         return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
     }

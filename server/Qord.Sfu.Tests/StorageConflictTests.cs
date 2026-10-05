@@ -161,6 +161,8 @@ public class StorageConflictTests : IAsyncDisposable
 
         public Task TombstoneAsync(long id) => Task.CompletedTask;
 
+        public Task<bool> EditAsync(long id, long senderUid, string text, long editedMs) => Task.FromResult(false);
+
         public Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
             => Task.FromResult<IReadOnlyList<ChatMessage>>([]);
 

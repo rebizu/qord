@@ -40,20 +40,20 @@ public sealed class PgChatStore : IChatStore
     // BY NAME (case-insensitive, exact characters) — so these private rows
     // carry the PG column names verbatim. long (not long?): a NULL bigint
     // materializes as 0 — the anonymous-sender sentinel anyway.
-    private sealed record MessageRow(long id, string sender, long sender_uid, string text, long ts_ms, int deleted);
+    private sealed record MessageRow(long id, string sender, long sender_uid, string text, long ts_ms, int deleted, long edited_ms);
 
-    private sealed record MessageWithRoom(string sender, string text, long ts_ms, long sender_uid, int deleted, long id, string room);
+    private sealed record MessageWithRoom(string sender, string text, long ts_ms, long sender_uid, int deleted, long id, string room, long edited_ms);
 
     public StoredMessage? FindMessage(long id)
     {
         using var connection = _db.Open();
         var row = connection.QuerySingleOrDefault<MessageWithRoom>(
-            "SELECT sender, text, ts_ms, sender_uid, deleted, id, room FROM messages WHERE id = @id",
+            "SELECT sender, text, ts_ms, sender_uid, deleted, id, room, edited_ms FROM messages WHERE id = @id",
             new { id });
         if (row is null)
             return null;
         return new StoredMessage(
-            new ChatMessage(row.sender, row.text, row.ts_ms, row.sender_uid, row.id, row.deleted != 0),
+            new ChatMessage(row.sender, row.text, row.ts_ms, row.sender_uid, row.id, row.deleted != 0, row.edited_ms),
             row.room);
     }
 
@@ -65,13 +65,29 @@ public sealed class PgChatStore : IChatStore
             new { id });
     }
 
+    /// <summary>Edits a message (message-editing_20261005): the WHERE clause
+    /// is the authorization seam — expected author, not a tombstone. The
+    /// generated text_tsv tracks the new text automatically (the stored
+    /// GENERATED column needs no trigger).</summary>
+    public async Task<bool> EditAsync(long id, long senderUid, string text, long editedMs)
+    {
+        using var connection = _db.Open();
+        var affected = await connection.ExecuteAsync(
+            """
+            UPDATE messages SET text = @text, edited_ms = @editedMs
+            WHERE id = @id AND sender_uid = @senderUid AND deleted = 0
+            """,
+            new { id, senderUid, text, editedMs });
+        return affected > 0;
+    }
+
     public async Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
     {
         using var connection = _db.Open();
         var rows = await connection.QueryAsync<MessageRow>(
             """
-            SELECT id, sender, sender_uid, text, ts_ms, deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room
                   ORDER BY id DESC LIMIT @limit)
             ORDER BY id
@@ -83,7 +99,8 @@ public sealed class PgChatStore : IChatStore
             r.ts_ms,
             r.sender_uid,
             r.id,
-            r.deleted != 0)).ToList();
+            r.deleted != 0,
+            r.edited_ms)).ToList();
     }
 
     /// <summary>Page-before history (history-pagination_20261005): the same
@@ -94,8 +111,8 @@ public sealed class PgChatStore : IChatStore
         using var connection = _db.Open();
         var rows = await connection.QueryAsync<MessageRow>(
             """
-            SELECT id, sender, sender_uid, text, ts_ms, deleted
-            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+            SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted, edited_ms
                   FROM messages WHERE room = @room AND id < @before
                   ORDER BY id DESC LIMIT @limitPlusOne)
             ORDER BY id
@@ -107,7 +124,8 @@ public sealed class PgChatStore : IChatStore
             r.ts_ms,
             r.sender_uid,
             r.id,
-            r.deleted != 0)).ToList();
+            r.deleted != 0,
+            r.edited_ms)).ToList();
         var remaining = messages.Count > limit;
         return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
     }
