@@ -25,10 +25,10 @@ checkpoints, git notes). Client-only; zero wire change.
 
 ## Phase 3: Quick switcher
 
-- [ ] Task: Ctrl+K overlay over CHANNELS (group headers, ↑↓/Enter/Esc,
+- [x] Task: Ctrl+K overlay over CHANNELS (group headers, ↑↓/Enter/Esc,
   switch via the existing per-channel fresh-connection path), sidebar
   affordance; ChordK does not fire while composing (existing guard
-  pattern)
+  pattern) [0d34a23]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 4: Gate + battery + close
