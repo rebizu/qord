@@ -18,6 +18,7 @@ public sealed class UploadManager
     {
         _store = store;
         _root = Path.GetFullPath(root);
+        Directory.CreateDirectory(_root); // fresh dev/gate environments have no dir yet
         MaxBytes = maxBytes;
     }
 

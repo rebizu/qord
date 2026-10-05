@@ -172,6 +172,15 @@ flags `0` (QOA, pure-TS `QoaDecoder`).
   clip blobs (opaque bytes + self-reported `duration_ms`).
 - `GET /clips/{share}/bytes` and `/meta` — public share pages
   (`/c/<id>`); the 8-char Crockford share id is the key, no session.
+- `POST /rooms/{room}/uploads?token=&filename=&content_type=` —
+  chat-uploads_20261005: member-gated opaque blobs (client-declared
+  filename/content type stored verbatim, never sniffed; `Upload:MaxBytes`
+  cap 413). Reply 201 `{shareId, name, size, path}`.
+- `GET /u/{share}/{tail}` — sessionless range-served bytes; the
+  unguessable share id IS the key, the tail is opaque. 404 unknown/deleted.
+- `DELETE /uploads/{share}?token=` — uploader or account admin; the
+  message that carried the link keeps a dead link. Sharing = a normal MSG
+  whose text carries `/u/{share}/{name}` (inline-embeds client-side).
 - `POST/GET/DELETE /bots?token=<admin ses_>` — bot admin surface.
 - `/edits` CRUD — clip-editor EDLs (pure JSON metadata, ≤ 64 KiB,
   stored verbatim).
