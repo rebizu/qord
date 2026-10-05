@@ -1,0 +1,8 @@
+{
+  "id": "typing-indicators_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Ephemeral TYPING room= verb (chat-eligible gate, ~1/2s token bucket, over-bucket silent) + room relay; composer indicator with 4s expiry + clear-on-MSG; golden fixture both sides, one commit; no storage"
+}
