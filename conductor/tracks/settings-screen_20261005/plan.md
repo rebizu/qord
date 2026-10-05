@@ -4,7 +4,7 @@ Track: `settings-screen_20261005` · Spec: [spec.md](./spec.md)
 Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). Client-only; zero wire change.
 
-## Phase 1: Core modules (TDD, @qord/protocol, node-tested)
+## Phase 1: Core modules (TDD, @qord/protocol, node-tested) [checkpoint: ef80825]
 
 - [x] Task: Write failing node tests — fuzzyMatch (subsequence, scoring:
   contiguous > gapped, earlier > later, stable ties); keybind store
