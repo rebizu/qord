@@ -1,0 +1,8 @@
+{
+  "id": "chat-uploads_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Opaque-blob chat uploads: POST /rooms/{room}/uploads (member-gated, capped), unguessable /u/{share} range serving, uploader/admin DELETE, retention sweep; client attach + parseUploadLinks inline embeds; zero WS/wire change"
+}

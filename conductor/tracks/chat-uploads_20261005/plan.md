@@ -1,0 +1,52 @@
+# Plan: Chat Uploads
+
+Track: `chat-uploads_20261005` · Spec: [spec.md](./spec.md)
+Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
+checkpoints, git notes). Zero WS/wire change — HTTP + client only.
+
+## Phase 1: Storage — uploads table + store (C#, TDD, provider parity)
+
+- [ ] Task: Write failing xUnit tests — uploads table migrates idempotently;
+  Insert resolves a Crockford share id with mint-retry on
+  StorageConflictException; Get by share; Delete; list-by-room for the
+  sweep; absolute-path rule pinned at the store seam
+- [ ] Task: Implement schema + provider-neutral store (SQLite first) to
+  green; register in StorageFamilies.Compose (the ONLY place that names
+  provider families — the composition trap has fired FOUR times)
+- [ ] Task: Mirror on Postgres + MySQL; extend the env-gated parity suites
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 2: HTTP surface (C#, TDD)
+
+- [ ] Task: Write failing endpoint tests — POST gates (membership 403,
+  cap 413 one-past-the-byte, sanitized filename), GET no-session + range
+  206 + verbatim content-type + unknown 404, DELETE gates (uploader /
+  admin / other-member 403 / unknown 404), CORS headers on the new paths,
+  Upload:RetentionDays sweep (Program.cs-only timer — never in tests)
+- [ ] Task: Implement UploadEndpoints + UploadManager (bytes under
+  QORD_UPLOADS, absolute paths at insert) to green; compose env gains
+  QORD_UPLOADS + UPLOAD_* caps; routes on /uploads/* + /u/* with the
+  static-asset exclusion documented
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 3: Client — attach, embed, render (TS TDD + Svelte)
+
+- [ ] Task: parseUploadLinks in @qord/protocol (node-tested: grammar,
+  order, dedup, non-links untouched) + upload helper (active-origin session,
+  injected fetch/store)
+- [ ] Task: Chat.svelte — attach/paste/drop → POST → auto-MSG with the link;
+  inline image card for images, file row otherwise; raw text stays visible;
+  CardBotCommand-free render (version-counter pattern)
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase 4: Gate + battery + close
+
+- [ ] Task: Live gate `pnpm --filter @qord/gate uploads` (two members:
+  upload → inline image visible on the second member, byte-identical
+  download, DELETE → 404); compose smoke (QORD_UPLOADS volume survives
+  recreation); full battery: `npm run selftest`,
+  `dotnet test server/Qord.slnx`, `pnpm -r build` green
+- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+
+## Phase: Review Fixes
+- [ ] Task: Apply review suggestions
