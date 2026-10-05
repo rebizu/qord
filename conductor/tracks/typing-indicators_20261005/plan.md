@@ -19,7 +19,7 @@ docs/PROTOCOL.md in ONE commit.
 
 ## Phase 2: Client
 
-- [ ] Task: Node-tested throttle + reducer in @qord/protocol (send ≤1/2s
+- [x] Task: Node-tested throttle + reducer in @qord/protocol (send ≤1/2s
   while composing; receive: add/refresh, 4s expiry, clear-on-MSG,
   self-ignore); composer indicator line with the ≥3 "several people"
   aggregate

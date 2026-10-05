@@ -15,6 +15,8 @@
     KeybindStore,
     chordFromEvent,
     EditState,
+    TypingThrottle,
+    TypingState,
     type Identity,
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
@@ -141,6 +143,7 @@
     historyLoading = false;
     replayWindow = false;
     stagedPage = [];
+    typingState.clearAll(); // a fresh connection replays nothing ephemeral
   });
 
   function toggleVoice() {
@@ -250,6 +253,21 @@
   // counter re-renders the affected rows (reactions precedent).
   const editState = new EditState();
   let editsVersion = $state(0);
+  // Typing indicators (typing-indicators_20261005): the throttle bounds
+  // our announces to ≈1/2s; the reducer holds the room's typers with a
+  // 4-second lazy expiry. The version counter re-renders the indicator —
+  // a 500 ms tick makes expiry visible without any traffic.
+  const typingThrottle = new TypingThrottle();
+  const typingState = new TypingState();
+  let typingVersion = $state(0);
+
+  function composerInput(): void {
+    const now = Date.now();
+    if (typingThrottle.due(now)) {
+      typingThrottle.mark(now);
+      connection.send(Verbs.typing(room));
+    }
+  }
   let editingId = $state<number | null>(null);
   let editText = $state('');
 
@@ -343,6 +361,11 @@
     connection.send(Verbs.history(room, oldest.wireId!));
   }
   $effect(() => onNotificationsChange(() => channelsVersion++));
+  $effect(() => {
+    // Typing expiry is lazy in the reducer — this tick makes it visible.
+    const timer = setInterval(() => typingVersion++, 500);
+    return () => clearInterval(timer);
+  });
   $effect(() => {
     // Idle detection (client-owned): hidden ≥ 5 min → away; visible again →
     // online. The 5-min timer only RUNS while hidden (visibilitychange arms
@@ -503,6 +526,8 @@
           editedMs: ev.editedMs,
         });
         messages = messages;
+        typingState.clearBy(ev.from); // their indicator served its purpose
+        typingVersion++;
         queueMicrotask(scrollToBottom);
         break;
       case 'historyDone':
@@ -559,6 +584,16 @@
           m.wireId === ev.msg ? { ...m, deleted: true, text: '' } : m);
         reactionState.clear(ev.msg);
         reactionsVersion++;
+        break;
+      case 'typing':
+        // Ephemeral composition signal: ignore our own relay copy (by
+        // account id; anonymous sessions fall back to the name), refresh
+        // everyone else.
+        if (ev.user !== undefined && ev.user === identity?.user) break;
+        if (identity === null && ev.name === me) break;
+        if (ev.room !== room) break;
+        typingState.apply({ name: ev.name, user: ev.user }, Date.now());
+        typingVersion++;
         break;
       case 'msgEdited':
         // Live edit (message-editing_20261005): the reducer holds the
@@ -960,6 +995,9 @@
       {/each}
     </ul>
 
+    <div class="typing" aria-live="polite">
+      {(typingVersion, typingState.label(Date.now(), identity?.user ?? undefined))}
+    </div>
     <form
       class="composer"
       onsubmit={send}
@@ -985,6 +1023,7 @@
       >📎</button>
       <input
         bind:value={composer}
+        oninput={composerInput}
         placeholder="message # {room}"
         aria-label="message"
         maxlength="2000"
@@ -1426,5 +1465,11 @@
   }
   .edit-box button {
     font-size: 11px;
+  }
+  .typing {
+    min-height: 16px;
+    font-size: 11px;
+    color: var(--fg-2);
+    padding: 0 2px;
   }
 </style>
