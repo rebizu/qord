@@ -5,17 +5,19 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). All paths repo-relative. Zero wire change — nothing
 here touches the golden fixture.
 
-## Phase 1: Core — mentions + unread tracker (TDD, @qord/protocol)
+## Phase 1: Core — mentions + unread tracker (TDD, @qord/protocol) [checkpoint: c6112d5]
 
-- [ ] Task: Write failing node tests — extractMentions (token boundaries,
+- [x] Task: Write failing node tests — extractMentions (token boundaries,
   case-insensitive, unicode names, no @everyone); unread tracker reducer
   (live-line bump only when channel inactive; mention flag; backfill and
   HISTORY pages never count; own lines never count; clear on activate; clear
   on window focus while active; injected fake-store persistence round trip;
-  per-origin keying)
-- [ ] Task: Implement `notifications.ts` (mentions + tracker + store
-  adapter) in @qord/protocol to green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  per-origin keying) (78c5d29)
+- [x] Task: Implement `notifications.ts` (mentions + tracker + store
+  adapter) in @qord/protocol to green (90c50e4). Drive-by drift fix the
+  phase surfaced: UserRole gained 'moderator' (pre-existing `pnpm -r build`
+  break at HEAD, connection.test TS2367) (c6112d5)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Client — badges, title, desktop notifications
 
