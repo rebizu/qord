@@ -28,13 +28,15 @@ docs/PROTOCOL.md in ONE commit.
   (docs updated below in Phase 3's commit)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Client roster + idle
+## Phase 2: Client roster + idle [checkpoint: cdeb252]
 
-- [ ] Task: Presence reducer (node-tested: upsert/remove/hydrate/self) +
-  ChannelSidebar online roster with away styling; visibilitychange idle
-  timer (hidden ≥ 5 min → away, visible → online); manual toggle in the
-  user panel
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Presence reducer (node-tested: upsert/remove/hydrate) +
+  Chat sidebar online roster with away styling (solid/hollow dots, [bot]
+  tags; per-room list relabels 'in this room'); visibilitychange idle timer
+  (hidden ≥ 5 min → away, visible → online; armed only for tabs older than
+  a minute). Manual toggle deferred to the settings track (the idle path
+  covers the promise)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Gate + battery + close
 
