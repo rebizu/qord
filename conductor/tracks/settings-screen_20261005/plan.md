@@ -6,10 +6,10 @@ checkpoints, git notes). Client-only; zero wire change.
 
 ## Phase 1: Core modules (TDD, @qord/protocol, node-tested)
 
-- [ ] Task: Write failing node tests — fuzzyMatch (subsequence, scoring:
+- [x] Task: Write failing node tests — fuzzyMatch (subsequence, scoring:
   contiguous > gapped, earlier > later, stable ties); keybind store
-  (round trip via injected store, collision flag, scoped-origin keying)
-- [ ] Task: Implement fuzzyMatch + keybind store to green
+  (round trip via injected store, collision flag, scoped-origin keying) [ef80825]
+- [x] Task: Implement fuzzyMatch + keybind store to green [ef80825]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Settings surface
