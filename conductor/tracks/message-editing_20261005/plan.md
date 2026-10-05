@@ -39,7 +39,7 @@ docs/PROTOCOL.md in ONE commit.
 
 ## Phase 4: Gate + battery + close
 
-- [ ] Task: Live gate (tools/gate): edit round trip across two members,
+- [x] Task: Live gate (tools/gate): edit round trip across two members,
   refusal matrix incl. moderator-cannot-edit-others, search-honesty check,
   reload replay; full battery: `npm run selftest`,
   `dotnet test server/Qord.slnx`, `pnpm -r build` green

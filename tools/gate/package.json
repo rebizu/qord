@@ -23,7 +23,8 @@
     "uploads": "esbuild uploads.ts --bundle --platform=node --format=cjs --outfile=uploads.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node uploads.cjs",
     "markdown": "esbuild markdown.ts --bundle --platform=node --format=cjs --outfile=markdown.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node markdown.cjs",
     "roster": "esbuild roster.ts --bundle --platform=node --format=cjs --outfile=roster.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node roster.cjs",
-    "settings": "esbuild settings.ts --bundle --platform=node --format=cjs --outfile=settings.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node settings.cjs"
+    "settings": "esbuild settings.ts --bundle --platform=node --format=cjs --outfile=settings.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node settings.cjs",
+    "message-edit": "esbuild message_edit.ts --bundle --platform=node --format=cjs --outfile=message_edit.cjs --log-level=warning --alias:@qord/protocol=../../packages/protocol/src/index.ts && node message_edit.cjs"
   },
   "dependencies": {
     "@qord/protocol": "workspace:*",
