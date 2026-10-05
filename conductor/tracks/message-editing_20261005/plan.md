@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). Wire lands as golden fixture + BOTH sides +
 docs/PROTOCOL.md in ONE commit.
 
-## Phase 1: Storage — edits (C#, TDD, provider parity)
+## Phase 1: Storage — edits (C#, TDD, provider parity) [checkpoint: 3e09775]
 
 - [x] Task: Write failing xUnit tests — edited_ms additive column migrates
   idempotently (user_version / schema_migrations); EditAsync updates text +
