@@ -1,0 +1,8 @@
+{
+  "id": "chat-notifications_20261005",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-05",
+  "depends_on": [],
+  "description": "Mentions, unread badges, desktop notifications — client-side only (framework-free core in @qord/protocol, sidebar badges, title prefix, hidden-window mention notifications); zero wire change"
+}
