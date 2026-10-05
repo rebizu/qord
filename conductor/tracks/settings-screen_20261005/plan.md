@@ -31,13 +31,13 @@ checkpoints, git notes). Client-only; zero wire change.
   pattern) [0d34a23]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 4: Gate + battery + close
+## Phase 4: Gate + battery + close [checkpoint: 75021c4]
 
-- [ ] Task: Browser gate (CDP): rebind flow works end to end, Ctrl+K
+- [x] Task: Browser gate (CDP): rebind flow works end to end, Ctrl+K
   switch lands with fresh history, Esc closes, zero console errors; full
   battery: `npm run selftest`, `dotnet test server/Qord.slnx`,
-  `pnpm -r build` green
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+  `pnpm -r build` green [75021c4]
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [75021c4]
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
