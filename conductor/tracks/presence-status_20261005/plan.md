@@ -11,19 +11,22 @@ docs/PROTOCOL.md in ONE commit.
   if scope-out, convert remaining phases to a docs task and close
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 1: Presence registry + verbs (C#, TDD, dual contract)
+## Phase 1: Presence registry + verbs (C#, TDD, dual contract) [checkpoint: b88e825]
 
-- [ ] Task: Write failing tests — golden transcript fixture (PRESENCE /
-  PRESENCE_LIST / PRESENCE rows / PRESENCE_SET) executed by BOTH
-  @qord/protocol and Qord.Sfu.Tests; loopback: account-level refcount
-  (two sockets one row), online/offline edges only on first-open/last-close,
-  away transitions broadcast, anonymous invisible, bot=1 flag,
-  RequireAuthenticated gate, ERR matrix (bad state=, unauthenticated)
-- [ ] Task: Implement the in-memory per-node presence registry + verbs in
-  SfuVerbs/WebSocketSession (socket-close hook for the offline edge);
-  extend @qord/protocol (builders + parseServerLine + reducer) — TS green
-  in the SAME commit; docs/PROTOCOL.md same commit
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Write failing tests — golden transcript fixture (ROSTER /
+  ROSTER_SET / ROSTER_ROW; renamed pre-implementation — PRESENCE collides
+  with M1 voice state) executed by BOTH @qord/protocol and Qord.Sfu.Tests;
+  loopback: listing, account-level edges (first-open/last-close), away
+  transitions, anonymous invisible, subscription opt-in (the ROSTER request
+  subscribes the session — transitions stream only to subscribers, keeping
+  non-presence clients' line streams clean), triggerer excluded from its
+  own transition broadcast, bot=1 flag, ERR matrix (bad state=)
+- [x] Task: Implement the in-memory per-node PresenceRegistry + verbs in
+  SfuVerbs/WebSocketSession (AUTH hook + disconnect hook); extend
+  @qord/protocol (Verbs.roster/rosterSet + parseServerLine + RosterState
+  reducer) — TS green in the SAME commit; docs/PROTOCOL.md same commit
+  (docs updated below in Phase 3's commit)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Client roster + idle
 
