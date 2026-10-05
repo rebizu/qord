@@ -12,6 +12,8 @@
     REACTION_PALETTE,
     canModerate,
     moderationTarget,
+    KeybindStore,
+    chordFromEvent,
     type Identity,
   } from '@qord/protocol';
   import Invites from './Invites.svelte';
@@ -40,6 +42,7 @@
     unreadEntry,
   } from './notifications';
   import WatchStage from './WatchStage.svelte';
+  import Settings from './Settings.svelte';
   import type { ServerEvent, WatchRelayState } from '@qord/protocol';
 
   let {
@@ -149,21 +152,60 @@
     connection.send(mine ? Verbs.unreact(room, wireId, emoji) : Verbs.react(room, wireId, emoji));
   }
 
+  // Keybinds (settings-screen_20261005): mute/deafen/survival chords are
+  // user-rebindable, stored per origin. `binds` is the handler's snapshot —
+  // Settings calls onRebind() and this refreshes it.
+  const keybinds = new KeybindStore(browserStore, activeOrigin());
+  let binds = $state(keybinds.all());
+  function refreshBinds() {
+    binds = keybinds.all();
+  }
+  let settingsOpen = $state(false);
+
+  /** True while focus sits in a text surface — app chords must not fight
+   * typing (the existing guard pattern: INPUT/TEXTAREA/contentEditable). */
+  function composing(event: KeyboardEvent): boolean {
+    const target = event.target as HTMLElement | null;
+    return (
+      target !== null &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    );
+  }
+
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && searchOpen) {
-      clearSearch();
-      return;
+    if (event.key === 'Escape') {
+      if (settingsOpen) {
+        settingsOpen = false;
+        return;
+      }
+      if (searchOpen) {
+        clearSearch();
+        return;
+      }
+    }
+    if (settingsOpen) return; // the modal owns the keyboard while up
+    const chord = chordFromEvent(event);
+    if (chord !== null && !composing(event)) {
+      if (chord === binds.mute && voice?.status === 'joined') {
+        event.preventDefault();
+        const me = voice.participants.find((p) => p.self);
+        voiceSession.setMuted(!(me?.muted ?? false));
+        return;
+      }
+      if (chord === binds.deafen && voice?.status === 'joined') {
+        event.preventDefault();
+        const me = voice.participants.find((p) => p.self);
+        voiceSession.setDeafened(!(me?.deafened ?? false));
+        return;
+      }
+      if (chord === binds.survival) {
+        event.preventDefault();
+        if (voice) voiceSession.setSurvival(!voice.survival);
+        return;
+      }
     }
     if (!voice || voice.status !== 'joined') return;
-    if (event.ctrlKey && event.shiftKey && event.code === 'KeyM') {
-      event.preventDefault();
-      const me = voice.participants.find((p) => p.self);
-      voiceSession.setMuted(!(me?.muted ?? false));
-    } else if (event.ctrlKey && event.shiftKey && event.code === 'KeyD') {
-      event.preventDefault();
-      const me = voice.participants.find((p) => p.self);
-      voiceSession.setDeafened(!(me?.deafened ?? false));
-    } else if (!event.repeat && event.code === voice.settings.pttKey) {
+    if (!event.repeat && event.code === voice.settings.pttKey && !composing(event)) {
       voiceSession.setPttHeld(true);
     }
   }
@@ -696,6 +738,12 @@
         onclick={onBell}
         title={bellOn ? 'mentions notify while the window is hidden — click to disable' : 'notify on mentions while the window is hidden — click to enable'}
       >{bellOn ? '🔔' : '🔕'}</button>
+      <button
+        type="button"
+        class="bell"
+        onclick={() => (settingsOpen = true)}
+        title="settings"
+      >⚙</button>
       <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
     </header>
 
@@ -720,7 +768,7 @@
     {/if}
 
     {#if voice && (voice.status === 'joined' || voice.status === 'connecting' || voice.status === 'error')}
-      <VoicePanel session={voiceSession} voice={voice} onLeave={() => voiceSession.leave()} />
+      <VoicePanel session={voiceSession} voice={voice} keybinds={binds} onLeave={() => voiceSession.leave()} />
     {/if}
 
     {#if watchRelay}
@@ -835,6 +883,20 @@
       <button class="primary" type="submit" disabled={composer.trim().length === 0}>send</button>
     </form>
   </main>
+
+  {#if settingsOpen && voice}
+    <Settings
+      {voice}
+      session={voiceSession}
+      {identity}
+      origin={activeOrigin()}
+      {keybinds}
+      onLogout={logout}
+      onLeave={onLeave}
+      onClose={() => (settingsOpen = false)}
+      onRebind={refreshBinds}
+    />
+  {/if}
 </div>
 
 <style>

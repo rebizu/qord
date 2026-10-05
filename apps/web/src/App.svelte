@@ -3,6 +3,7 @@
   import Login from './lib/Login.svelte';
   import { activeSessionToken, bootServers, setActiveOrigin, wsUrlFor } from './lib/servers';
   import { bindNotifications } from './lib/notifications';
+  import { bindPrefs } from './lib/prefs';
   import { SfuConnection, type Identity, type ServerList } from '@qord/protocol';
 
   // Multi-server runtime (federation-client_20260928): one live connection
@@ -12,8 +13,12 @@
   const { servers, origin: bootOrigin }: { servers: ServerList; origin: string } = bootServers();
   setActiveOrigin(bootOrigin);
   // Unread counters + the bell flag live under the active origin's scoped
-  // store — rebound on every switch (chat-notifications_20261005).
+  // store — rebound on every switch (chat-notifications_20261005). The
+  // settings prefs (survival/devices/keybind surfaces read their own
+  // stores, but the legacy survival key migrates here) follow the same
+  // lifecycle (settings-screen_20261005).
   bindNotifications(bootOrigin);
+  bindPrefs(bootOrigin);
 
   let activeOrigin = $state(bootOrigin);
 
@@ -64,6 +69,7 @@
     activeOrigin = origin;
     setActiveOrigin(origin);
     bindNotifications(origin);
+    bindPrefs(origin);
   }
 
   /** The switcher lists every server the client holds a session for; the

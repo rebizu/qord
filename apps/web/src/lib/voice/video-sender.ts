@@ -37,6 +37,10 @@ export interface VideoSenderOptions {
    * both media. The header declares the real audio fields so the probe
    * classifies the recording `mixed`. */
   combined?: boolean;
+  /** Camera device pick (settings-screen_20261005): absent → browser
+   * default; applied at the next camera start (live sessions keep their
+   * capture). */
+  deviceId?: string | null;
   onError?: (message: string) => void;
 }
 
@@ -95,7 +99,12 @@ export class VideoSender {
     }
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 320, height: 240, frameRate: 15 },
+        video: {
+          width: 320,
+          height: 240,
+          frameRate: 15,
+          ...(this.options.deviceId ? { deviceId: { exact: this.options.deviceId } } : {}),
+        },
         audio: false,
       });
     } catch (e) {

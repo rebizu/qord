@@ -1,9 +1,13 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import pkg from './package.json';
 
 // Dev: /ws proxies to the local SFU so the browser talks to Kestrel;
 // /auth forwards the OIDC surface (methods/login/callback) the same way.
 export default defineConfig({
+  // Client version for the About panel (settings-screen_20261005) — the
+  // package version, bumped with release cuts.
+  define: { __QORD_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     svelte({
       // The whole app is runes-written ($props/$state/$effect). Forcing

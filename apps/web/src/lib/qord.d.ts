@@ -3,6 +3,8 @@
  * in a plain browser — every consumer must treat window.qord as optional.
  */
 declare global {
+  /** Client version, injected by vite define (About panel). */
+  const __QORD_VERSION__: string;
   interface Window {
     qord?: {
       platform: string;

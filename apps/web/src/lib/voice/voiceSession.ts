@@ -15,6 +15,7 @@ import { openMic, type MicCapture } from './capture';
 import { VideoSender } from './video-sender';
 import { VideoReceiver } from './video-receiver';
 import { ScreenSender } from './screen-sender';
+import { survivalPref, setSurvivalPref, devicePref, defaultRungPref, rungFromPref } from '../prefs';
 
 export interface VideoTileState {
   /** Tile identity: `name` plus the sharing kind (camera + screen are
@@ -93,7 +94,9 @@ export class VoiceSession {
     videoTiles: [],
     cameraOn: false,
     screenOn: false,
-    survival: typeof localStorage !== 'undefined' && localStorage.getItem('qord.survival') === '1',
+    // Survival lives under the active origin's scoped store
+    // (settings-screen_20261005 migrated it off the raw legacy key).
+    survival: survivalPref(),
     screenViewers: 0,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
@@ -182,10 +185,15 @@ export class VoiceSession {
 
       this.ctx = new AudioContext({ sampleRate: 48000 });
       await this.ctx.resume();
+      // Output device pick (settings-screen_20261005): applies live when
+      // the browser supports AudioContext.setSinkId (Chromium).
+      const output = devicePref('output');
+      if (output) this.applyOutputDevice(output);
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
       this.receiver = new VoiceReceiver(connection, this.ctx, this.master);
       this.videoReceiver = new VideoReceiver(connection);
+      this.videoReceiver.setDefaultRung(this.defaultRung);
       // Dev/debug hook: lets a console or driver inspect live stream state.
       (window as unknown as { __qordSession?: VoiceSession }).__qordSession = this;
 
@@ -193,7 +201,7 @@ export class VoiceSession {
       // pick, so retry on ERR until a free one is allocated.
       this.mySid = await this.publishMedia('audio');
 
-      this.mic = await openMic();
+      this.mic = await openMic(devicePref('mic'));
       this.sender = new VoiceSender(connection, {
         sid: this.mySid,
         dtx: this.state.settings.dtx,
@@ -248,12 +256,13 @@ export class VoiceSession {
     if (this.videoSender || !this.voiceConnection) return;
     try {
       const survival = this.state.survival;
+      const camera = devicePref('camera');
       if (survival) {
         const rung2 = await this.publishMedia('video', 2);
-        this.videoSender = new VideoSender(this.voiceConnection, { sids: [0, rung2] });
+        this.videoSender = new VideoSender(this.voiceConnection, { sids: [0, rung2], deviceId: camera });
       } else {
         const combined = await this.publishMedia('video', 1);
-        this.videoSender = new VideoSender(this.voiceConnection, { sids: [combined, 0], combined: true });
+        this.videoSender = new VideoSender(this.voiceConnection, { sids: [combined, 0], combined: true, deviceId: camera });
         // The mic leaves its own audio sid: transmitted windows are handed
         // to the combined stream, and the (now silent) audio sid goes away —
         // one recordable sid per person.
@@ -349,7 +358,7 @@ export class VoiceSession {
   setSurvival(on: boolean): void {
     const previous = this.state.survival;
     if (previous === on) return;
-    localStorage.setItem('qord.survival', on ? '1' : '0');
+    setSurvivalPref(on);
     this.update({ survival: on });
     this.videoReceiver?.setSurvival(on);
 
@@ -379,6 +388,35 @@ export class VoiceSession {
   private async republishNativeScreen(sender: ScreenSender): Promise<void> {
     const sid = await this.publishMedia('video', 1, 'screen');
     sender.retargetNative(sid);
+  }
+
+  /** Default rung pin (settings-screen_20261005): NEW video tiles start
+   * pinned here instead of 'auto' — persisted per origin (prefs), applied
+   * to the live receiver immediately so tiles created after the change
+   * honor it. Existing tiles keep their current override (manual picks
+   * always win). */
+  private defaultRung: RungMode = rungFromPref(defaultRungPref());
+
+  setDefaultRung(mode: RungMode): void {
+    this.defaultRung = mode;
+    this.videoReceiver?.setDefaultRung(mode);
+  }
+
+  getRungDefault(): RungMode {
+    return this.defaultRung;
+  }
+
+  /** Output device pick: persisted per origin and applied live to the
+   * session's AudioContext when the browser supports setSinkId. */
+  setOutputDevice(deviceId: string): void {
+    this.applyOutputDevice(deviceId);
+  }
+
+  private applyOutputDevice(deviceId: string): void {
+    const ctx = this.ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (ctx && typeof ctx.setSinkId === 'function') {
+      ctx.setSinkId(deviceId).catch(() => { /* device gone — the default stays */ });
+    }
   }
 
   /** Local screen <video> element for the sharer's own preview tile. */
@@ -466,6 +504,10 @@ export class VoiceSession {
         stats: { rung, kbps: 0, lossPercent: 0, framesRendered: 0, fps: 0 },
       };
       this.peerVideos.set(key, peer);
+      // Default rung pin (settings-screen_20261005): NEW tiles start where
+      // the network setting says — materialized as a per-tile override so
+      // badges/adaptation read the usual pinned vocabulary.
+      this.videoReceiver?.pinDefault(peer);
     }
     peer.sids[rung] = sid;
     this.videoSidOwners.set(sid, { key, rung });

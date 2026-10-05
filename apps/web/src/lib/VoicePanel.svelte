@@ -1,13 +1,18 @@
 <script lang="ts">
   import type { VoiceSession, VoiceState } from './voice/voiceSession';
+  import { chordLabel, type KeybindAction } from '@qord/protocol';
 
   let {
     session,
     voice,
+    keybinds,
     onLeave,
   }: {
     session: VoiceSession;
     voice: VoiceState;
+    /** The Chat component's rebind snapshot (chord per action) — the
+     * button labels stay honest with the settings screen. */
+    keybinds: Record<KeybindAction, string>;
     onLeave: () => void;
   } = $props();
 
@@ -224,11 +229,11 @@
     </button>
     <button type="button" onclick={toggleMute}>
       {voice.participants.find((p) => p.self)?.muted ? 'unmute' : 'mute'}
-      <span class="kbd">Ctrl+Shift+M</span>
+      <span class="kbd">{chordLabel(keybinds.mute)}</span>
     </button>
     <button type="button" onclick={toggleDeafen}>
       {voice.participants.find((p) => p.self)?.deafened ? 'undeafen' : 'deafen'}
-      <span class="kbd">Ctrl+Shift+D</span>
+      <span class="kbd">{chordLabel(keybinds.deafen)}</span>
     </button>
     <button
       type="button"
@@ -238,6 +243,7 @@
       onclick={() => session.setSurvival(!voice.survival)}
     >
       survival mode {voice.survival ? 'on' : ''}
+      <span class="kbd">{chordLabel(keybinds.survival)}</span>
     </button>
   </div>
   {#if voice.survival}

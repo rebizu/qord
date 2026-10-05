@@ -149,6 +149,24 @@ export class VideoReceiver {
     this.subscribe(peer, rung, canvas);
   }
 
+  /** Default rung pin (settings-screen_20261005): NEW tiles materialize
+   * this as a per-tile override at creation — badges, adaptation holds
+   * and SUBSCRIBE modes all read the usual pinned vocabulary, and a
+   * manual per-tile pick still wins. 'auto' = no default pin. */
+  private defaultRung: RungMode = 'auto';
+
+  setDefaultRung(mode: RungMode): void {
+    this.defaultRung = mode;
+  }
+
+  /** Called once when a peer tile is created (before its first
+   * SUBSCRIBE), so the pinned default applies from the first frame. */
+  pinDefault(peer: PeerVideo): void {
+    if (this.defaultRung !== 'auto' && !this.survival.active) {
+      this.overrides.set(this.tileKey(peer), this.defaultRung);
+    }
+  }
+
   /** Manual per-tile override (honest-adaptation_20260923): 'auto' resumes
    * the loss-driven adapter; a pinned rung suppresses it. Switching rungs
    * re-subscribes (server updates in place) and asks for a fast keyframe

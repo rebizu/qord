@@ -22,13 +22,17 @@ export interface MicCaptureOptions {
   pttHeld?: () => boolean;
 }
 
-export async function openMic(): Promise<MicCapture> {
+export async function openMic(deviceId?: string | null): Promise<MicCapture> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
+      // Settings device pick (settings-screen_20261005): absent → the
+      // browser default; present → exact so an unplugged-then-changed
+      // default label never silently reroutes capture.
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
     },
   });
   const ctx = new AudioContext({ sampleRate: MULTIRATE.sampleRate });

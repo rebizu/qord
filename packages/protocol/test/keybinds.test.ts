@@ -2,7 +2,7 @@
 // mute/deafen/survival chords — injected store, active-origin scoping,
 // collisions flagged never silently accepted, chords always carry a
 // modifier so composing text never triggers one. Node-tested.
-import { KeybindStore, chordFromEvent, DEFAULT_KEYBINDS, type AuthStore } from '../src/index';
+import { KeybindStore, chordFromEvent, chordLabel, DEFAULT_KEYBINDS, type AuthStore } from '../src/index';
 
 let failures = 0;
 function check(cond: boolean, label: string): void {
@@ -36,6 +36,11 @@ function main(): number {
   check(chordFromEvent(keyEvent('KeyK', { ctrl: true })) === 'ctrl+k', 'plain ctrl+k');
   check(chordFromEvent(keyEvent('ShiftLeft', { shift: true })) === null, 'bare modifier press is null');
   check(chordFromEvent(keyEvent('KeyM', {})) === null, 'modifier-less press is null (app chords carry modifiers)');
+
+  console.log('display labels:');
+  check(chordLabel('ctrl+shift+m') === 'Ctrl+Shift+M', 'canonical chord renders capitalized');
+  check(chordLabel(DEFAULT_KEYBINDS.survival) === 'Ctrl+Shift+S', 'survival default label');
+  check(chordLabel('') === '', 'empty chord renders empty');
 
   console.log('defaults and round trip:');
   const store = fakeStore();

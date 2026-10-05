@@ -63,6 +63,17 @@ export function normalizeChord(chord: string): string | null {
   return `${ordered.join('+')}+${base}`;
 }
 
+/** Display form of a canonical chord: 'ctrl+shift+m' → 'Ctrl+Shift+M'
+ * (button labels, the keybind list). Unknown tokens pass through
+ * capitalized as-is. */
+export function chordLabel(chord: string): string {
+  return chord
+    .split('+')
+    .filter((p) => p.length > 0)
+    .map((p) => (p.charAt(0).toUpperCase() + p.slice(1)))
+    .join('+');
+}
+
 export class KeybindStore {
   private readonly scoped: AuthStore;
 
