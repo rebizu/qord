@@ -10,5 +10,6 @@ export * from './federation';
 export * from './popup';
 export * from './moderation';
 export * from './reactions';
+export * from './notifications';
 export * from './channels';
 export * from './edits';
