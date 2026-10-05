@@ -100,6 +100,15 @@ function main(): number {
   t4.onLiveMessage('x', { from: 'kim', text: '@rene', seen: false });
   check(t4.entry('x').mentions === 1, 'mentions match after setMe');
 
+  console.log('the server-side mentioned flag overrides the text scan:');
+  const t5 = new UnreadTracker(fakeStore(), 'kim');
+  const r5 = t5.onLiveMessage('dev', { from: 'owner', text: '', wireId: 30, seen: false, mentioned: true });
+  check(r5.mentioned === true, 'an ACTIVITY mention flag rides');
+  check(t5.entry('dev').mentions === 1, 'the override counts as a mention');
+  const r6 = t5.onLiveMessage('dev', { from: 'owner', text: '', wireId: 31, seen: false, mentioned: false });
+  check(r6.mentioned === false && t5.entry('dev').mentions === 1,
+    'mentioned=0 stays a plain activity bump');
+
   console.log('unknown channels read as zero:');
   check(t.entry('nope').unread === 0 && t.entry('nope').mentions === 0, 'absent entry is zeroed');
 

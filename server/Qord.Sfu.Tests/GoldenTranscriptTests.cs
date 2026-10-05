@@ -142,6 +142,12 @@ public class GoldenTranscriptTests
         Assert.Equal(serverLines.GetProperty("msgTombstone").GetString(),
             SfuLines.Chat("target", 1790000000000, "", 4, id: 9, deleted: true));
 
+        // ACTIVITY (chat-notifications_20261005): cross-channel unread —
+        // user= names the SENDER (claimed only), mentioned= the
+        // RECIPIENT-scoped server-side scan.
+        Assert.Equal(serverLines.GetProperty("activity").GetString(),
+            SfuLines.Activity("general", 3, "owner", true));
+
         // Recording server lines (m4-vod-selfhost_20260922).
         Assert.Equal(serverLines.GetProperty("recordingStarted").GetString(),
             SfuLines.Recording(1, 3, "started"));
