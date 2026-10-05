@@ -12,6 +12,7 @@
     "keyframe": "KEYFRAME sid=3 frame_id=42",
     "config": "CONFIG sid=3 data=cXZvZg==",
     "msg": "MSG text=hello%20world",
+    "msgEdit": "MSGEDIT room=general msg=41 text=edited%20words",
     "presence": "PRESENCE muted=true deafened=false",
     "speaking": "SPEAKING state=on",
     "token": "TOKEN room=vc%3Ageneral",
@@ -73,6 +74,8 @@
     "joinedBot": "JOINED name=musicbot user=3 discrim=1234 bot=1",
     "msg": "MSG from=alice ts=1789999999000 text=hello%20world",
     "msgUser": "MSG from=alice ts=1789999999000 text=hello%20world user=1 id=41",
+    "msgEdited": "MSGEDITED msg=41 user=7 name=rene text=edited%20words edited_ms=1790000050000",
+    "msgEditedReplay": "MSG from=rene ts=1789999999000 text=edited%20words user=7 id=41 edited_ms=1790000050000",
     "members": "MEMBERS names=alice,bob",
     "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen",
     "presence": "PRESENCE name=alice muted=true deafened=false",
@@ -170,6 +173,23 @@
       "text": "hello world",
       "user": 1,
       "id": 41
+    },
+    "msgEdited": {
+      "kind": "msgEdited",
+      "msg": 41,
+      "user": 7,
+      "name": "rene",
+      "text": "edited words",
+      "editedMs": 1790000050000
+    },
+    "msgEditedReplay": {
+      "kind": "msg",
+      "from": "rene",
+      "tsMs": 1789999999000,
+      "text": "edited words",
+      "user": 7,
+      "id": 41,
+      "editedMs": 1790000050000
     },
     "members": {
       "kind": "members",

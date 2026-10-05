@@ -84,6 +84,10 @@ public class GoldenTranscriptTests
         // URL-escaped like every text arg.
         Assert.Equal(lines.GetProperty("react").GetString(), SfuLines.React("general", 41, "👍"));
         Assert.Equal(lines.GetProperty("unreact").GetString(), SfuLines.Unreact("general", 41, "👍"));
+
+        // Message editing (message-editing_20261005): text rides
+        // URL-escaped; the room names the edited message's channel.
+        Assert.Equal(lines.GetProperty("msgEdit").GetString(), SfuLines.MsgEdit("general", 41, "edited words"));
     }
 
     [Fact]
@@ -207,6 +211,15 @@ public class GoldenTranscriptTests
             SfuLines.Unreacted(41, 7, "rene", "👍", 1));
         Assert.Equal(serverLines.GetProperty("reactionsRow").GetString(),
             SfuLines.Reactions(41, "👍", 2, new[] { "rene", "bob" }));
+
+        // Message editing (message-editing_20261005): the broadcast carries
+        // the author + the server-stamped edit time; the replayed MSG row
+        // gains additive edited_ms (omitted when never edited).
+        Assert.Equal(serverLines.GetProperty("msgEdited").GetString(),
+            SfuLines.MsgEdited(41, 7, "rene", "edited words", 1790000050000));
+        Assert.Equal(serverLines.GetProperty("msgEditedReplay").GetString(),
+            SfuLines.Chat("rene", 1789999999000, "edited words", 7, 41, deleted: false, editedMs: 1790000050000));
+        Assert.DoesNotContain("edited_ms", SfuLines.Chat("rene", 1789999999000, "fresh", 7, 42));
     }
 
     [Fact]
@@ -236,6 +249,21 @@ public class GoldenTranscriptTests
         Assert.Equal(events.GetProperty("msg").GetProperty("tsMs").GetInt64(), long.Parse(msg.Args["ts"]));
         Assert.Equal(events.GetProperty("msg").GetProperty("text").GetString(),
             Uri.UnescapeDataString(msg.Args["text"]));
+
+        var msgEdited = ControlLine.Parse(serverLines.GetProperty("msgEdited").GetString()!);
+        Assert.Equal("MSGEDITED", msgEdited.Verb);
+        Assert.Equal(events.GetProperty("msgEdited").GetProperty("msg").GetInt64(), long.Parse(msgEdited.Args["msg"]));
+        Assert.Equal(events.GetProperty("msgEdited").GetProperty("user").GetInt64(), long.Parse(msgEdited.Args["user"]));
+        Assert.Equal(events.GetProperty("msgEdited").GetProperty("name").GetString(),
+            Uri.UnescapeDataString(msgEdited.Args["name"]));
+        Assert.Equal(events.GetProperty("msgEdited").GetProperty("text").GetString(),
+            Uri.UnescapeDataString(msgEdited.Args["text"]));
+        Assert.Equal(events.GetProperty("msgEdited").GetProperty("editedMs").GetInt64(), long.Parse(msgEdited.Args["edited_ms"]));
+
+        var msgEditedReplay = ControlLine.Parse(serverLines.GetProperty("msgEditedReplay").GetString()!);
+        Assert.Equal("MSG", msgEditedReplay.Verb);
+        Assert.Equal(events.GetProperty("msgEditedReplay").GetProperty("editedMs").GetInt64(),
+            long.Parse(msgEditedReplay.Args["edited_ms"]));
 
         var viewers = ControlLine.Parse(serverLines.GetProperty("viewers").GetString()!);
         Assert.Equal("VIEWERS", viewers.Verb);

@@ -174,6 +174,16 @@ function main(): number {
 
   check(parseQovpHeader(new Uint8Array(10)) === null, 'short header rejected');
 
+  // --- message editing (message-editing_20261005): live broadcast + replay
+  const msgEdited = parseServerLine('MSGEDITED msg=41 user=7 name=rene text=edited%20words edited_ms=1790000050000');
+  check(msgEdited.kind === 'msgEdited' && msgEdited.msg === 41 && msgEdited.user === 7
+    && msgEdited.name === 'rene' && msgEdited.text === 'edited words'
+    && msgEdited.editedMs === 1790000050000, 'parse MSGEDITED');
+  const editedReplay = parseServerLine('MSG from=rene ts=1789999999000 text=edited%20words user=7 id=41 edited_ms=1790000050000');
+  check(editedReplay.kind === 'msg' && editedReplay.editedMs === 1790000050000, 'parse MSG edited_ms replay');
+  const freshMsg = parseServerLine('MSG from=rene ts=1789999999000 text=hi user=7 id=42');
+  check(freshMsg.kind === 'msg' && freshMsg.editedMs === undefined, 'MSG without edited_ms stays undefined');
+
   // --- golden control transcript (shared fixture with Qord.Sfu.Tests)
   const lines = golden['lines'] as Record<string, string>;
   const serverLines = golden['serverLines'] as Record<string, string>;
@@ -221,6 +231,7 @@ function buildLine(label: string): string {
     case 'keyframe': return Verbs.keyframe(3, 42);
     case 'config': return Verbs.config(3, 'cXZvZg==');
     case 'msg': return Verbs.msg('hello world');
+    case 'msgEdit': return Verbs.msgEdit('general', 41, 'edited words');
     case 'history': return Verbs.history('general', 41, 2);
     case 'roster': return Verbs.roster();
     case 'rosterSet': return Verbs.rosterSet('away');
