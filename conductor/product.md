@@ -137,6 +137,14 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   live-gated; embed cards still parse raw text; the track also fixed an
   effect-scheduler loop — signal writes inside effect runs now ride a
   microtask-deferred listener).
+- **v1.0 gap-closure batch (2026-10-05, cont. 4)** — presence status
+  (`presence-status_20261005`, **shipped** — server-wide account roster:
+  online = ≥1 authed live socket, client-driven away (idle detection in
+  the client), per-node in-memory; `ROSTER`/`ROSTER_SET`/`ROSTER_ROW`
+  verbs with opt-in live subscriptions (the ROSTER request subscribes);
+  closes the handoff M1 presence promise at the server-wide level; the
+  wire family is named ROSTER — PRESENCE stays M1's room-scoped voice
+  state).
 
 ## Non-goals for v1
 
