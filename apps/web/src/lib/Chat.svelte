@@ -25,6 +25,16 @@
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
   import { activeSessionToken } from './servers';
+  import {
+    feedChatMessage,
+    setActiveChannel,
+    setNotificationIdentity,
+    setNotificationOpener,
+    onNotificationsChange,
+    notificationsEnabled,
+    toggleNotifications,
+    unreadEntry,
+  } from './notifications';
   import WatchStage from './WatchStage.svelte';
   import type { WatchRelayState } from '@qord/protocol';
 
@@ -173,6 +183,26 @@
   // @qord/protocol; the version counter drives Svelte re-renders.
   const channelState = new ChannelListState();
   let channelsVersion = $state(0);
+  // Unread + mentions (chat-notifications_20261005): the tracker lives in
+  // the notifications glue (module singleton, persists per origin); the
+  // version counter re-renders the sidebar badges. Everything before the
+  // MEMBERS backfill lands is the AUTH replay — the past never counts.
+  let notifVersion = $state(0);
+  let backfillDone = false;
+  let bellOn = $state(notificationsEnabled());
+  $effect(() => onNotificationsChange(() => notifVersion++));
+  $effect(() => {
+    setNotificationIdentity(me);
+    setNotificationOpener(onSwitchRoom);
+    // Marks the channel seen on switch; the disposer only clears while
+    // this channel is still active (a switch mounts the next Chat before
+    // this one unmounts).
+    return setActiveChannel(room);
+  });
+
+  async function onBell() {
+    bellOn = await toggleNotifications();
+  }
   // A self-addressed LEFT we did not ask for = an archive kick: the room
   // view is dead, the sidebar is the way out.
   let channelArchivedUnderUs = $state(false);
@@ -252,6 +282,10 @@
         watchRelay = null;
         break;
       case 'msg':
+        // Unread/mentions (chat-notifications_20261005): the AUTH replay
+        // burst (everything before MEMBERS) never counts; a mention in it
+        // still flags so a hidden window can notify.
+        feedChatMessage(room, { from: ev.from, text: ev.text, wireId: ev.id, replay: !backfillDone });
         messages.push({
           id: nextId++,
           from: ev.from,
@@ -285,9 +319,16 @@
         reactionState.unreacted(ev.msg, ev.user, ev.name, ev.emoji, ev.count);
         reactionsVersion++;
         break;
+      case 'activity':
+        // Cross-channel unread (chat-notifications_20261005): a content-free
+        // pointer from a room this account holds membership in — the server
+        // already decided the mention flag; there is no text to scan.
+        feedChatMessage(ev.room, { from: ev.name, text: '', mentioned: ev.mentioned });
+        break;
       case 'members': {
         // Post-AUTH backfill replaces the provisional list. Backfill names
         // carry no user ids — skip our own name, the user-keyed entry exists.
+        backfillDone = true;
         const self = members.filter((m) => m.name === me);
         members = self.length > 0 ? self : [{ key: memberKey(me, identity?.user), name: me }];
         for (const name of ev.names) {
@@ -366,6 +407,8 @@
       {connection}
       channels={channelState}
       version={channelsVersion}
+      notifVersion={notifVersion}
+      unread={unreadEntry}
       activeRoom={room}
       {isAdmin}
       onSwitch={onSwitchRoom}
@@ -431,6 +474,12 @@
           maxlength="200"
         />
       </form>
+      <button
+        type="button"
+        class="bell"
+        onclick={onBell}
+        title={bellOn ? 'mentions notify while the window is hidden — click to disable' : 'notify on mentions while the window is hidden — click to enable'}
+      >{bellOn ? '🔔' : '🔕'}</button>
       <span class="status" class:closed={status !== 'joined'}>carrier: ws relay · {status}</span>
     </header>
 
@@ -655,6 +704,17 @@
   }
   .status.closed {
     color: var(--danger);
+  }
+  .bell {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 6px;
+    opacity: 0.8;
+  }
+  .bell:hover {
+    opacity: 1;
   }
   .search input {
     width: 180px;
