@@ -103,6 +103,18 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   stream-uptime recordings (bot files show their real length),
   filmstrip hover-scrubbing, overlay z-order + opacity + snapping
   guides + auto-wrap + font palette; EDL v5 additive).
+- **v1.0 gap-closure batch (2026-10-05)** — chat notifications
+  (`chat-notifications_20261005`, **shipped** — mentions, unread badges,
+  desktop notifications; cross-channel unread rides the additive ACTIVITY
+  wire line: content-free pointers relayed to other-room standing members,
+  the mention flag computed per recipient server-side; the track also
+  fixed two latent client bugs — a type-only SfuConnection import that
+  broke EVERY sidebar channel switch, and a mount-time event subscription
+  that left switched-to channels deaf). Remaining batch tracks registered
+  and pending: history pagination, chat uploads, markdown lite, presence
+  status (owner decision gate), settings + quick switcher, message
+  editing, typing indicators, release-cut v1.0.0 (changelog catch-up
+  incl. the missing 0.9.0 entry).
 
 ## Non-goals for v1
 
