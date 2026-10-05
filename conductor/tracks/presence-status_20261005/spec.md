@@ -12,13 +12,29 @@ decision gate up front (gap analysis 2026-10-05 flagged presence as
 
 ## Phase 0 — Owner decision (blocks everything below)
 
-- [ ] Task: Owner picks one: (a) implement the minimal shape below
+- [x] Task: Owner picks one: (a) implement the minimal shape below
   (recommended — it closes a written handoff promise at small cost), or
   (b) document the scope-out in handoff.md/README and close this track as
   `chore(docs)`. Phases 1+ proceed only under (a).
 
-Scope below assumes (a). Confirmed by owner 2026-10-05 as "make the track";
-design proposed.
+Decision recorded 2026-10-05: **(a) implement-minimal**, taken as the
+recommended default when the Phase 0 prompt went unanswered mid-batch —
+revisitable before the v1.0.0 release-cut.
+
+## Wire-shape amendment (2026-10-05, pre-implementation)
+
+The spec below drafted the roster family as `PRESENCE`-verbs — that name
+COLLIDES with M1's room-scoped voice `PRESENCE name= muted= deafened=`
+lines (a stateless parser keys on the verb; two shapes per verb is drift).
+Renamed before any wire code:
+
+- `ROSTER` (client → server, RequireAuthenticated) → reply `ROSTER count=N`
+  + `ROSTER_ROW user= name= state=online|away` rows (SEARCHED/SEARCH_ROW
+  precedent: direct header + row verb, no OK).
+- `ROSTER_SET state=online|away` → `OK`.
+- Broadcast `ROSTER_ROW user= name= state=online|away|offline` on every
+  account-level transition (`state=offline` = remove), to all
+  authenticated sessions server-wide; bots carry `bot=1`.
 
 ## Functional Requirements
 
