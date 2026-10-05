@@ -6,10 +6,10 @@ checkpoints, git notes). Depends on ALL eight batch tracks; lands LAST.
 
 ## Phase 1: Changelog catch-up
 
-- [ ] Task: Write the missing [0.9.0] CHANGELOG entry (fresh-install setup
+- [x] Task: Write the missing [0.9.0] CHANGELOG entry (fresh-install setup
   card, feature guide + BOTS guide, post-tag fixes) from track history +
   git log
-- [ ] Task: Draft the [1.0.0] entry covering the batch (notifications,
+- [x] Task: Draft the [1.0.0] entry covering the batch (notifications,
   history pagination, uploads, markdown, presence-if-kept, settings +
   switcher, editing, typing)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
