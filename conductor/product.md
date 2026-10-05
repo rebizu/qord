@@ -180,6 +180,16 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   typing" through the node-tested throttle + reducer (4s lazy expiry,
   clear-on-MSG, self-ignore)).
 
+**v1.0.0 (tagged 2026-10-05)** — the closing release cut: changelog
+catch-up (0.9.0 + the batch), the full container battery vs the
+packaged image (which caught the Dockerfile having been unbuildable
+since the uploads track — fixed), Postgres/MySQL parity for the new
+stores, the served-client boot gate, the docs re-audit (README chat
+surface, OPERATIONS Upload:* caps, five new guide shots via
+tour-batch, AGENTS batch notes), and version reconciliation to 1.0.0.
+Known open decision: channel switching stays membership-gated (the
+quick switcher reaches only channels the account holds).
+
 ## Non-goals for v1
 
 - Game-streaming-grade 60 fps motion (worst case for this codec family); screen
