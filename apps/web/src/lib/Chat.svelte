@@ -26,6 +26,9 @@
   import { parseClipLinks } from '@qord/clip-player';
   import ClipCard from './ClipCard.svelte';
   import { activeSessionToken } from './servers';
+  import { parseUploadLinks, isImageName } from '@qord/protocol';
+  import { uploadAttachment } from './uploads';
+  import { activeOrigin } from './servers';
   import {
     feedChatMessage,
     setActiveChannel,
@@ -493,6 +496,48 @@
     }
   }
 
+  // Attachments (chat-uploads_20261005): the file uploads to the active
+  // origin's member-gated endpoint and the /u link posts as a NORMAL
+  // message — zero wire change, embeds ride the same parse as clip links.
+  let uploading = $state(false);
+  let attachInput: HTMLInputElement | undefined = $state();
+
+  async function attach(files: FileList | File[] | null | undefined) {
+    if (!files || uploading) return;
+    const session = activeSessionToken();
+    if (!session) return;
+    uploading = true;
+    try {
+      for (const file of files) {
+        status = `uploading ${file.name}…`;
+        const link = await uploadAttachment(activeOrigin(), room, file, session);
+        connection.sendMessage(link);
+      }
+      status = 'joined';
+    } catch {
+      status = 'error: upload failed';
+    } finally {
+      uploading = false;
+      if (attachInput) attachInput.value = '';
+    }
+  }
+
+  function onPaste(event: ClipboardEvent) {
+    const files = event.clipboardData?.files;
+    if (files && files.length > 0) {
+      event.preventDefault();
+      void attach(files);
+    }
+  }
+
+  function onDrop(event: DragEvent) {
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      event.preventDefault();
+      void attach(files);
+    }
+  }
+
   function clockTime(tsMs: number): string {
     const d = new Date(tsMs);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -637,6 +682,15 @@
             {#each parseClipLinks(message.text) as clipId (clipId)}
               <ClipCard shareId={clipId} />
             {/each}
+            {#each parseUploadLinks(message.text) as upload (upload.shareId)}
+              {#if isImageName(upload.name)}
+                <a class="upload-image" href={upload.url} target="_blank" rel="noopener">
+                  <img src={upload.url} alt={upload.name} loading="lazy" />
+                </a>
+              {:else}
+                <a class="upload-file" href={upload.url} download={upload.name}>📄 {upload.name}</a>
+              {/if}
+            {/each}
             {#if message.wireId !== undefined && identity
               && canDeleteMessage({
                 myId: identity.user,
@@ -682,7 +736,29 @@
       {/each}
     </ul>
 
-    <form class="composer" onsubmit={send}>
+    <form
+      class="composer"
+      onsubmit={send}
+      onpaste={onPaste}
+      ondrop={onDrop}
+      ondragover={(e) => e.preventDefault()}
+    >
+      <input
+        type="file"
+        multiple
+        bind:this={attachInput}
+        onchange={(e) => void attach((e.currentTarget as HTMLInputElement).files)}
+        class="attach-input"
+        aria-label="attach files"
+        title="attach files"
+      />
+      <button
+        type="button"
+        class="attach"
+        disabled={uploading}
+        title="attach files"
+        onclick={() => attachInput?.click()}
+      >📎</button>
       <input
         bind:value={composer}
         placeholder="message # {room}"
@@ -990,5 +1066,40 @@
   }
   .composer input {
     flex: 1;
+  }
+  .attach {
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px 8px;
+    opacity: 0.8;
+  }
+  .attach:hover {
+    opacity: 1;
+  }
+  .attach:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .attach-input {
+    display: none;
+  }
+  .upload-image {
+    flex-basis: 100%;
+    max-width: min(360px, 100%);
+  }
+  .upload-image img {
+    display: block;
+    max-width: 100%;
+    max-height: 240px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  .upload-file {
+    flex-basis: 100%;
+    color: var(--accent);
+    font-size: 13px;
   }
 </style>

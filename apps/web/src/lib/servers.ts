@@ -24,6 +24,11 @@ export function setActiveOrigin(origin: string): void {
   currentOrigin = origin;
 }
 
+/** The active origin for origin-relative HTTP calls (uploads, manifests). */
+export function activeOrigin(): string {
+  return currentOrigin;
+}
+
 /** The active origin's session token — THE way app code reads the session
  * (the legacy `qord.session` key is migrated away and no longer written;
  * every direct read of it is a federation bug). */
