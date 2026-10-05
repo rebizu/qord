@@ -65,6 +65,17 @@ public class PostgresParityTests : IDisposable
         Assert.Single(recent);
         Assert.Equal("hello", recent[0].Text);
 
+        // Page-before parity (history-pagination_20261005): strictness,
+        // wire order and the honest remaining flag match the SQLite store.
+        var pageId = await chat.AppendAsync("general", "rene", user.Id, "page two", 2);
+        var page = await chat.PageBeforeAsync("general", pageId, limit: 10);
+        Assert.Single(page.Messages);
+        Assert.Equal("hello", page.Messages[0].Text);
+        Assert.False(page.Remaining);
+        var bigPage = await chat.PageBeforeAsync("general", long.MaxValue, limit: 10);
+        Assert.Equal(2, bigPage.Messages.Count);
+        Assert.True(bigPage.Messages[0].Id < bigPage.Messages[1].Id);
+
         var invite = invites.Mint("general", 1);
         Assert.True(invites.TryConsume(invite, "general", nowMs: 2));
         Assert.False(invites.TryConsume(invite, "general", nowMs: 3));

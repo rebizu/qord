@@ -80,6 +80,32 @@ public sealed class MyChatStore : IChatStore
             r.Deleted != 0)).ToList();
     }
 
+    /// <summary>Page-before history (history-pagination_20261005): the MySQL
+    /// RecentAsync shape (derived table ALIASED per the provider notes) plus
+    /// the id cursor and a limit+1 fetch for the honest remaining flag.</summary>
+    public async Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit)
+    {
+        using var connection = _db.Open();
+        var rows = await connection.QueryAsync<MessageRow>(
+            """
+            SELECT id AS Id, sender AS Sender, sender_uid AS SenderUid, text AS Text, ts_ms AS TsMs, deleted AS Deleted
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+                  FROM messages WHERE room = @room AND id < @before
+                  ORDER BY id DESC LIMIT @limitPlusOne) AS older
+            ORDER BY Id
+            """,
+            new { room, before = beforeId, limitPlusOne = limit + 1 });
+        var messages = rows.Select(r => new ChatMessage(
+            r.Sender,
+            r.Text,
+            r.TsMs,
+            r.SenderUid,
+            r.Id,
+            r.Deleted != 0)).ToList();
+        var remaining = messages.Count > limit;
+        return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
+    }
+
     /// <summary>Full-text search within one room, best-first (InnoDB
     /// relevance, ties by newest id), limit clamped to 50. Natural-language
     /// mode cannot fail on user input the way FTS5 MATCH could — the

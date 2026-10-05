@@ -494,6 +494,36 @@ public sealed class SqliteChatStore : IChatStore
             (long)(r.Deleted ?? 0) != 0)).ToList();
     }
 
+    /// <summary>Page-before history (history-pagination_20261005): up to
+    /// limit strictly-older rows in wire order; limit+1 answers `remaining`
+    /// honestly and the extra OLDEST row is dropped — the page is the newest
+    /// limit of the strictly-older window.</summary>
+    public async Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit)
+    {
+        using var connection = _db.Open();
+        // Same dynamic-mapping care as RecentAsync: an empty result set cannot
+        // report a decltype for the sender_uid expression; NULL (legacy
+        // anonymous rows) maps to the 0 sentinel.
+        var rows = await connection.QueryAsync(
+            """
+            SELECT sender AS Sender, text AS Text, ts_ms AS TsMs, sender_uid AS SenderUid, id AS Id, deleted AS Deleted
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+                  FROM messages WHERE room = @room AND id < @before
+                  ORDER BY id DESC LIMIT @limitPlusOne)
+            ORDER BY id
+            """,
+            new { room, before = beforeId, limitPlusOne = limit + 1 });
+        var messages = rows.Select(r => new ChatMessage(
+            (string)r.Sender,
+            (string)r.Text,
+            (long)r.TsMs,
+            r.SenderUid is long uid ? uid : 0,
+            (long)r.Id,
+            (long)(r.Deleted ?? 0) != 0)).ToList();
+        var remaining = messages.Count > limit;
+        return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
+    }
+
     /// <summary>Full-text search within one room (message-search_20260923):
     /// external-content FTS5 over messages, best-first (bm25 rank, ties by
     /// newest id), limit clamped to 50. The user's double-quotes are escaped

@@ -164,6 +164,9 @@ public class StorageConflictTests : IAsyncDisposable
         public Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit)
             => Task.FromResult<IReadOnlyList<ChatMessage>>([]);
 
+        public Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit)
+            => Task.FromResult(new ChatPage([], false));
+
         public Task<IReadOnlyList<ChatSearchRow>> SearchAsync(string room, string query, int limit = 20)
             => Task.FromResult<IReadOnlyList<ChatSearchRow>>([]);
 

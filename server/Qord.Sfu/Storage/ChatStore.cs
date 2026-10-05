@@ -14,6 +14,11 @@ public sealed record ChatMessage(string Sender, string Text, long TsMs, long Sen
 /// guard, moderation-core_20260929).</summary>
 public sealed record StoredMessage(ChatMessage Message, string Room);
 
+/// <summary>One page of strictly-older history (history-pagination_20261005):
+/// the messages and an honest remaining flag — the client's "load older"
+/// control hides only when the history is exhausted.</summary>
+public sealed record ChatPage(IReadOnlyList<ChatMessage> Messages, bool Remaining);
+
 /// <summary>Chat persistence (MVP: "text chat persisted", handoff §5 M0).</summary>
 public interface IChatStore
 {
@@ -33,6 +38,12 @@ public interface IChatStore
     /// <summary>Returns up to <paramref name="limit"/> newest messages for the
     /// room, ordered oldest → newest (ready for replay).</summary>
     Task<IReadOnlyList<ChatMessage>> RecentAsync(string room, int limit);
+
+    /// <summary>Up to <paramref name="limit"/> messages strictly older than
+    /// <paramref name="beforeId"/> (a stored row id — the MSGDEL handle),
+    /// oldest → newest: the AUTH backfill's wire order. Remaining is true
+    /// when even older messages exist.</summary>
+    Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit);
 
     /// <summary>Full-text search within one room (message-search_20260923):
     /// best-first ranked hits. Query syntax handling is the store's business
@@ -108,6 +119,20 @@ public sealed class InMemoryChatStore : IChatStore
                 return Task.FromResult<IReadOnlyList<ChatMessage>>(Array.Empty<ChatMessage>());
             IReadOnlyList<ChatMessage> recent = list.Skip(Math.Max(0, list.Count - limit)).ToList();
             return Task.FromResult(recent);
+        }
+    }
+
+    public Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit)
+    {
+        lock (_gate)
+        {
+            if (!_rooms.TryGetValue(room, out var list))
+                return Task.FromResult(new ChatPage(Array.Empty<ChatMessage>(), false));
+            var older = list.Where(m => m.Id < beforeId).ToList();
+            var remaining = older.Count > limit;
+            var page = remaining ? older.TakeLast(limit).ToList() : older;
+            IReadOnlyList<ChatMessage> messages = page;
+            return Task.FromResult(new ChatPage(messages, remaining));
         }
     }
 

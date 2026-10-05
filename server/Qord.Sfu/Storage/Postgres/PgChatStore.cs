@@ -86,6 +86,32 @@ public sealed class PgChatStore : IChatStore
             r.deleted != 0)).ToList();
     }
 
+    /// <summary>Page-before history (history-pagination_20261005): the same
+    /// inner-DESC/outer-ASC shape as RecentAsync, plus the id cursor and a
+    /// limit+1 fetch for the honest remaining flag.</summary>
+    public async Task<ChatPage> PageBeforeAsync(string room, long beforeId, int limit)
+    {
+        using var connection = _db.Open();
+        var rows = await connection.QueryAsync<MessageRow>(
+            """
+            SELECT id, sender, sender_uid, text, ts_ms, deleted
+            FROM (SELECT id, sender, sender_uid, text, ts_ms, deleted
+                  FROM messages WHERE room = @room AND id < @before
+                  ORDER BY id DESC LIMIT @limitPlusOne)
+            ORDER BY id
+            """,
+            new { room, before = beforeId, limitPlusOne = limit + 1 });
+        var messages = rows.Select(r => new ChatMessage(
+            r.sender,
+            r.text,
+            r.ts_ms,
+            r.sender_uid,
+            r.id,
+            r.deleted != 0)).ToList();
+        var remaining = messages.Count > limit;
+        return new ChatPage(remaining ? messages.TakeLast(limit).ToList() : messages, remaining);
+    }
+
     /// <summary>Full-text search within one room, best-first (ts_rank, ties
     /// by newest id), limit clamped to 50. websearch_to_tsquery cannot fail
     /// on user input the way FTS5 MATCH could, so there is no fallback
