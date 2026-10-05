@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
 using Xunit;
@@ -11,10 +12,112 @@ namespace Qord.Sfu.Tests;
 // The mention flag is computed per RECIPIENT server-side (token-boundary
 // @name match of the recipient's display name). Anonymous sessions,
 // non-members, and the sender's own other-room sessions get nothing.
+//
+// Reads go through a never-canceled pump (SocketLines): canceling a
+// ClientWebSocket ReceiveAsync ABORTS the socket — the negative-read
+// timeouts here must abandon only the WAIT, never the receive.
 public class ActivityLoopbackTests : IAsyncDisposable
 {
     private readonly SfuHost _host = new();
-    private readonly List<ClientWebSocket> _sockets = new();
+    private readonly List<SocketLines> _sockets = new();
+
+    /// <summary>One background pump per socket; reads queue up, negative
+    /// reads time out on the WAIT (the pump keeps running).</summary>
+    private sealed class SocketLines : IDisposable
+    {
+        private readonly WebSocket _ws;
+        private readonly ConcurrentQueue<string> _lines = new();
+        private readonly SemaphoreSlim _signal = new(0);
+        private readonly CancellationTokenSource _pumpCts = new();
+        private readonly Task _pump;
+
+        public SocketLines(WebSocket ws)
+        {
+            _ws = ws;
+            _pump = PumpAsync();
+        }
+
+        public WebSocket Ws => _ws;
+
+        private async Task PumpAsync()
+        {
+            var buffer = new byte[16 * 1024];
+            var pending = new StringBuilder();
+            try
+            {
+                while (!_pumpCts.IsCancellationRequested)
+                {
+                    var result = await _ws.ReceiveAsync(
+                        new ArraySegment<byte>(buffer), _pumpCts.Token);
+                    if (result.MessageType == WebSocketMessageType.Close)
+                        break;
+                    pending.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                    while (true)
+                    {
+                        var text = pending.ToString();
+                        var nl = text.IndexOf('\n');
+                        if (nl < 0)
+                            break;
+                        var line = text[..nl].TrimEnd('\r');
+                        pending.Clear();
+                        pending.Append(text[(nl + 1)..]);
+                        if (line.Length > 0)
+                        {
+                            _lines.Enqueue(line);
+                            _signal.Release();
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (WebSocketException)
+            {
+            }
+        }
+
+        public async Task SendLineAsync(string line)
+        {
+            var bytes = Encoding.UTF8.GetBytes(line + "\n");
+            await _ws.SendAsync(new ArraySegment<byte>(bytes),
+                WebSocketMessageType.Text, true, CancellationToken.None);
+        }
+
+        /// <summary>Next line or null after the window — the wait times out,
+        /// the pump never gets canceled.</summary>
+        public async Task<string?> ReadOrNullAsync(int timeoutMs = 700)
+        {
+            while (true)
+            {
+                if (_lines.TryDequeue(out var line))
+                    return line;
+                if (!await _signal.WaitAsync(timeoutMs))
+                    return _lines.TryDequeue(out var last) ? last : null;
+            }
+        }
+
+        public async Task<string> ReadAsync(int timeoutMs = 5000)
+        {
+            var line = await ReadOrNullAsync(timeoutMs);
+            Assert.NotNull(line);
+            return line!;
+        }
+
+        public void Dispose()
+        {
+            _pumpCts.Cancel();
+            try
+            {
+                _pump.Wait(100);
+            }
+            catch
+            {
+            }
+            _signal.Dispose();
+            _ws.Dispose();
+        }
+    }
 
     private async Task<string> WsUrlAsync()
     {
@@ -22,59 +125,23 @@ public class ActivityLoopbackTests : IAsyncDisposable
         return url.TrimEnd('/').Replace("http://", "ws://") + "/ws";
     }
 
-    private async Task<ClientWebSocket> ConnectAsync(string wsUrl)
+    private async Task<SocketLines> ConnectAsync(string wsUrl)
     {
         var ws = new ClientWebSocket();
         await ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
-        _sockets.Add(ws);
-        return ws;
+        var lines = new SocketLines(ws);
+        _sockets.Add(lines);
+        return lines;
     }
 
-    private static async Task SendLineAsync(WebSocket ws, string line)
+    private static async Task ConsumeBackfillAsync(SocketLines ws)
     {
-        var bytes = Encoding.UTF8.GetBytes(line + "\n");
-        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
-    }
-
-    private static async Task<string> ReadLineAsync(WebSocket ws, int timeoutMs = 5000)
-    {
-        var buffer = new byte[16 * 1024];
-        using var cts = new CancellationTokenSource(timeoutMs);
-        while (true)
-        {
-            var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
-            Assert.NotEqual(WebSocketMessageType.Close, result.MessageType);
-            var text = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            if (text.EndsWith('\n'))
-                text = text[..^1];
-            if (text.Length > 0)
-                return text;
-        }
-    }
-
-    /// <summary>Negative read: no line within the window means the fanout
-    /// (correctly) skipped this session. Loopback latency is microseconds —
-    /// the window only needs to cover scheduling.</summary>
-    private static async Task<string?> ReadLineOrNullAsync(WebSocket ws, int timeoutMs = 700)
-    {
-        try
-        {
-            return await ReadLineAsync(ws, timeoutMs);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private static async Task ConsumeBackfillAsync(WebSocket ws)
-    {
-        var members = await ReadLineAsync(ws);
+        var members = await ws.ReadAsync();
         Assert.StartsWith("MEMBERS names=", members);
         var count = Uri.UnescapeDataString(members["MEMBERS names=".Length..]).Split(',').Length;
         for (int i = 0; i < count; i++)
-            Assert.StartsWith("PRESENCE name=", await ReadLineAsync(ws));
-        Assert.StartsWith("PUBS", await ReadLineAsync(ws));
+            Assert.StartsWith("PRESENCE name=", await ws.ReadAsync());
+        Assert.StartsWith("PUBS", await ws.ReadAsync());
     }
 
     private static string ParseValue(string line, string key)
@@ -91,32 +158,44 @@ public class ActivityLoopbackTests : IAsyncDisposable
 
     /// <summary>Bootstrap-claimed owner joined into general; returns the
     /// socket and the session token (second-socket flows need it).</summary>
-    private async Task<(ClientWebSocket Ws, string Session)> OwnerAsync(string wsUrl)
+    private async Task<(SocketLines Ws, string Session)> OwnerAsync(string wsUrl)
     {
         var boot = _host.EnsureBootstrapToken();
         Assert.NotNull(boot);
         var ws = await ConnectAsync(wsUrl);
-        await SendLineAsync(ws, $"CLAIM invite={boot} name=opa room=general");
-        var session = ParseValue(await ReadLineAsync(ws), "session");
-        await SendLineAsync(ws, "JOIN general");
-        Assert.Equal("OK", await ReadLineAsync(ws));
-        await SendLineAsync(ws, $"AUTH {session}");
-        Assert.Equal("OK", await ReadLineAsync(ws));
-        Assert.StartsWith("IDENT ", await ReadLineAsync(ws));
+        await ws.SendLineAsync($"CLAIM invite={boot} name=opa room=general");
+        var session = ParseValue(await ws.ReadAsync(), "session");
+        await ws.SendLineAsync("JOIN general");
+        Assert.Equal("OK", await ws.ReadAsync());
+        await ws.SendLineAsync($"AUTH {session}");
+        Assert.Equal("OK", await ws.ReadAsync());
+        Assert.StartsWith("IDENT ", await ws.ReadAsync());
         await ConsumeBackfillAsync(ws);
         return (ws, session);
     }
 
     /// <summary>Drains the identity-attach announce after an invite AUTH on
-    /// a session-carrying socket (IDENT / self JOINED in any order).</summary>
-    private static async Task DrainAnnounceAsync(WebSocket ws)
+    /// a session-carrying socket: IDENT / self JOINED lines, and — the
+    /// identity-corrected invite AUTH counts as a success path — the same
+    /// MEMBERS + PRESENCE + PUBS backfill a session AUTH produces.</summary>
+    private static async Task DrainAnnounceAsync(SocketLines ws)
     {
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
-            var extra = await ReadLineOrNullAsync(ws, 300);
-            if (extra is null) break;
+            var extra = await ws.ReadOrNullAsync(300);
+            if (extra is null)
+                break;
+            if (extra.StartsWith("MEMBERS names=", StringComparison.Ordinal))
+            {
+                var count = Uri.UnescapeDataString(extra["MEMBERS names=".Length..]).Split(',').Length;
+                for (var p = 0; p < count; p++)
+                    Assert.StartsWith("PRESENCE name=", await ws.ReadAsync());
+                Assert.StartsWith("PUBS", await ws.ReadAsync());
+                continue;
+            }
             Assert.True(
-                extra.StartsWith("IDENT ") || extra.StartsWith("JOINED "),
+                extra.StartsWith("IDENT ", StringComparison.Ordinal)
+                || extra.StartsWith("JOINED ", StringComparison.Ordinal),
                 $"unexpected line after invite AUTH: {extra}");
         }
     }
@@ -125,28 +204,57 @@ public class ActivityLoopbackTests : IAsyncDisposable
     /// BOTH rooms: claim via a general token (standing membership), session
     /// AUTH refused on dev (identity kept), then the dev invite attaches the
     /// grant — the documented recovery flow.</summary>
-    private async Task<ClientWebSocket> CrossRoomMemberAsync(string wsUrl, string name)
+    private async Task<SocketLines> CrossRoomMemberAsync(string wsUrl, string name)
     {
         var generalToken = _host.MintToken("general");
         var ws = await ConnectAsync(wsUrl);
-        await SendLineAsync(ws, $"CLAIM invite={generalToken} name={Uri.EscapeDataString(name)} room=general");
-        var session = ParseValue(await ReadLineAsync(ws), "session");
+        await ws.SendLineAsync($"CLAIM invite={generalToken} name={Uri.EscapeDataString(name)} room=general");
+        var session = ParseValue(await ws.ReadAsync(), "session");
 
-        await SendLineAsync(ws, "JOIN dev");
-        Assert.Equal("OK", await ReadLineAsync(ws));
-        await SendLineAsync(ws, $"AUTH {session}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(ws)); // no dev membership yet
+        await ws.SendLineAsync("JOIN dev");
+        Assert.Equal("OK", await ws.ReadAsync());
+        await ws.SendLineAsync($"AUTH {session}");
+        Assert.StartsWith("ERR reason=", await ws.ReadAsync()); // no dev membership yet
 
         var devToken = _host.MintToken("dev");
-        await SendLineAsync(ws, $"AUTH {devToken}");
+        await ws.SendLineAsync($"AUTH {devToken}");
         var sawOk = false;
         for (var i = 0; i < 4 && !sawOk; i++)
         {
-            if (await ReadLineAsync(ws) == "OK") sawOk = true;
+            if (await ws.ReadAsync() == "OK")
+                sawOk = true;
         }
         Assert.True(sawOk, "invite AUTH never acked");
         await DrainAnnounceAsync(ws);
         return ws;
+    }
+
+    /// <summary>Next ACTIVITY line, skipping unrelated room relays (joins
+    /// and presence for the room the member sits in legitimately queue up
+    /// while the test drives other sockets).</summary>
+    private static async Task<string> NextActivityAsync(SocketLines ws)
+    {
+        while (true)
+        {
+            var line = await ws.ReadAsync();
+            if (line.StartsWith("ACTIVITY ", StringComparison.Ordinal))
+                return line;
+        }
+    }
+
+    /// <summary>Negative assertion with one full quiet window: anything the
+    /// socket receives in it must not be an ACTIVITY line — room traffic
+    /// (JOINED/PRESENCE relays) is legitimate and ignored.</summary>
+    private static async Task AssertNoActivityAsync(SocketLines ws)
+    {
+        for (;;)
+        {
+            var line = await ws.ReadOrNullAsync(600);
+            if (line is null)
+                return;
+            Assert.False(line.StartsWith("ACTIVITY ", StringComparison.Ordinal),
+                $"unexpected ACTIVITY: {line}");
+        }
     }
 
     [Fact]
@@ -159,26 +267,26 @@ public class ActivityLoopbackTests : IAsyncDisposable
 
         // Plain message: ACTIVITY arrives with mentioned=0 (the content-free
         // line carries room + sender identity only).
-        await SendLineAsync(owner, "MSG text=lunch%3F");
-        Assert.StartsWith("MSG from=opa", await ReadLineAsync(owner)); // own echo
-        Assert.Matches("^ACTIVITY room=general name=opa mentioned=0$",
-            await ReadLineAsync(kim));
+        await owner.SendLineAsync("MSG text=lunch%3F");
+        Assert.StartsWith("MSG from=opa", await owner.ReadAsync()); // own echo
+        Assert.Matches("^ACTIVITY room=general name=opa user=\\d+ mentioned=0$",
+            await NextActivityAsync(kim));
 
         // A mention of HER name flags per recipient.
-        await SendLineAsync(owner, "MSG text=hi%20%40kim");
-        Assert.StartsWith("MSG from=opa", await ReadLineAsync(owner));
-        Assert.Matches("^ACTIVITY room=general name=opa mentioned=1$",
-            await ReadLineAsync(kim));
+        await owner.SendLineAsync("MSG text=hi%20%40kim");
+        Assert.StartsWith("MSG from=opa", await owner.ReadAsync());
+        Assert.Matches("^ACTIVITY room=general name=opa user=\\d+ mentioned=1$",
+            await NextActivityAsync(kim));
 
         // Case-insensitive; boundary-honest (kim@host is an email-ish form,
         // never a mention).
-        await SendLineAsync(owner, "MSG text=ping%20%40KIM");
-        Assert.StartsWith("MSG from=opa", await ReadLineAsync(owner));
-        Assert.Matches("mentioned=1$", await ReadLineAsync(kim));
+        await owner.SendLineAsync("MSG text=ping%20%40KIM");
+        Assert.StartsWith("MSG from=opa", await owner.ReadAsync());
+        Assert.Matches("mentioned=1$", await NextActivityAsync(kim));
 
-        await SendLineAsync(owner, "MSG text=reach%20kim%40host");
-        Assert.StartsWith("MSG from=opa", await ReadLineAsync(owner));
-        Assert.Matches("mentioned=0$", await ReadLineAsync(kim));
+        await owner.SendLineAsync("MSG text=reach%20kim%40host");
+        Assert.StartsWith("MSG from=opa", await owner.ReadAsync());
+        Assert.Matches("mentioned=0$", await NextActivityAsync(kim));
     }
 
     [Fact]
@@ -192,53 +300,54 @@ public class ActivityLoopbackTests : IAsyncDisposable
         // Carol: claimed, joined to dev, NO standing membership in general.
         var devToken = _host.MintToken("dev");
         var carol = await ConnectAsync(wsUrl);
-        await SendLineAsync(carol, $"CLAIM invite={devToken} name=carol room=dev");
-        var carolSession = ParseValue(await ReadLineAsync(carol), "session");
-        await SendLineAsync(carol, "JOIN dev");
-        Assert.Equal("OK", await ReadLineAsync(carol));
-        await SendLineAsync(carol, $"AUTH {carolSession}");
-        Assert.Equal("OK", await ReadLineAsync(carol));
-        Assert.StartsWith("IDENT ", await ReadLineAsync(carol));
+        await carol.SendLineAsync($"CLAIM invite={devToken} name=carol room=dev");
+        var carolSession = ParseValue(await carol.ReadAsync(), "session");
+        await carol.SendLineAsync("JOIN dev");
+        Assert.Equal("OK", await carol.ReadAsync());
+        await carol.SendLineAsync($"AUTH {carolSession}");
+        Assert.Equal("OK", await carol.ReadAsync());
+        Assert.StartsWith("IDENT ", await carol.ReadAsync());
         await ConsumeBackfillAsync(carol);
 
         // The sender's own second session, joined to dev: session AUTH
         // refused (no dev membership), then the invite attaches it.
         var ownerDevToken = _host.MintToken("dev");
         var ownerDev = await ConnectAsync(wsUrl);
-        await SendLineAsync(ownerDev, "JOIN dev");
-        Assert.Equal("OK", await ReadLineAsync(ownerDev));
-        await SendLineAsync(ownerDev, $"AUTH {ownerSession}");
-        Assert.StartsWith("ERR reason=", await ReadLineAsync(ownerDev));
-        await SendLineAsync(ownerDev, $"AUTH {ownerDevToken}");
+        await ownerDev.SendLineAsync("JOIN dev");
+        Assert.Equal("OK", await ownerDev.ReadAsync());
+        await ownerDev.SendLineAsync($"AUTH {ownerSession}");
+        Assert.StartsWith("ERR reason=", await ownerDev.ReadAsync());
+        await ownerDev.SendLineAsync($"AUTH {ownerDevToken}");
         var sawOk = false;
         for (var i = 0; i < 4 && !sawOk; i++)
         {
-            if (await ReadLineAsync(ownerDev) == "OK") sawOk = true;
+            if (await ownerDev.ReadAsync() == "OK")
+                sawOk = true;
         }
         Assert.True(sawOk, "owner dev invite AUTH never acked");
         await DrainAnnounceAsync(ownerDev);
 
         // Anonymous dev joiner: joined, never authenticated.
         var anon = await ConnectAsync(wsUrl);
-        await SendLineAsync(anon, "JOIN dev name=guest");
-        Assert.Equal("OK", await ReadLineAsync(anon));
+        await anon.SendLineAsync("JOIN dev name=guest");
+        Assert.Equal("OK", await anon.ReadAsync());
 
         // Owner posts in general: kim gets ACTIVITY; carol (non-member),
         // the sender's own other-room session and the anonymous session
         // get nothing.
-        await SendLineAsync(owner, "MSG text=hello%20there");
-        Assert.StartsWith("MSG from=opa", await ReadLineAsync(owner));
-        Assert.Matches("^ACTIVITY room=general name=opa mentioned=0$",
-            await ReadLineAsync(kim));
-        Assert.Null(await ReadLineOrNullAsync(carol));
-        Assert.Null(await ReadLineOrNullAsync(ownerDev));
-        Assert.Null(await ReadLineOrNullAsync(anon));
+        await owner.SendLineAsync("MSG text=hello%20there");
+        Assert.StartsWith("MSG from=opa", await owner.ReadAsync());
+        Assert.Matches("^ACTIVITY room=general name=opa user=\\d+ mentioned=0$",
+            await NextActivityAsync(kim));
+        await AssertNoActivityAsync(carol);
+        await AssertNoActivityAsync(ownerDev);
+        await AssertNoActivityAsync(anon);
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var ws in _sockets)
-            ws.Dispose();
+        foreach (var s in _sockets)
+            s.Dispose();
         await _host.DisposeAsync();
     }
 }

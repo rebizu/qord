@@ -41,6 +41,10 @@ export interface LiveMessage {
   /** History replay (AUTH backfill / HISTORY pages) — the past; it flags
    * mentions for symmetry but never counts. */
   replay?: boolean;
+  /** Server-decided mention flag (the ACTIVITY relay's per-recipient
+   * scan). When present it OVERRIDES the local text scan — the line
+   * carries no text to scan. */
+  mentioned?: boolean;
 }
 
 export class UnreadTracker {
@@ -81,7 +85,8 @@ export class UnreadTracker {
   /** Feed one live MSG line. Returns whether it mentions the local user —
    * the notification dispatcher's cue — even when the line is not counted. */
   onLiveMessage(channel: string, msg: LiveMessage): { mentioned: boolean } {
-    const mentioned = this.myName !== null && extractMentions(msg.text, this.myName);
+    const mentioned = msg.mentioned ??
+      (this.myName !== null && extractMentions(msg.text, this.myName));
     if (this.myName === null || msg.from === this.myName) return { mentioned };
     if (msg.wireId !== undefined) {
       const entry = this.entry(channel);

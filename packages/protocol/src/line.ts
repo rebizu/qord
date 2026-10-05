@@ -396,6 +396,7 @@ export type ServerEvent =
   | { kind: 'reacted'; msg: number; user: number; name: string; emoji: string; count: number }
   | { kind: 'unreacted'; msg: number; user: number; name: string; emoji: string; count: number }
   | { kind: 'reactions'; msg: number; emoji: string; count: number; names: string[] }
+  | { kind: 'activity'; room: string; user?: number; name: string; mentioned: boolean }
   | { kind: 'role'; user: number; role: string }
   | { kind: 'unknown'; line: string };
 
@@ -428,6 +429,18 @@ export function parseServerLine(line: string): ServerEvent {
       const deleted = parsed.args['deleted'] === '1' || undefined;
       return { kind: 'msg', from, tsMs, text, user, id, deleted };
     }
+    case 'ACTIVITY':
+      // Cross-channel unread (chat-notifications_20261005): a content-free
+      // pointer relayed to other-room standing members after a MSG. user=
+      // names the SENDER (claimed only); mentioned= was computed per
+      // RECIPIENT server-side.
+      return {
+        kind: 'activity',
+        room: decodeArg(parsed.args['room'] ?? ''),
+        user: parsed.args['user'] !== undefined ? Number(parsed.args['user']) : undefined,
+        name: decodeArg(parsed.args['name'] ?? ''),
+        mentioned: parsed.args['mentioned'] === '1',
+      };
     case 'CLAIMED':
     case 'IDENT': {
       const user = Number(parsed.args['user'] ?? '0');

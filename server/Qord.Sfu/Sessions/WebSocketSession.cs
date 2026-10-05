@@ -1030,6 +1030,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 var messageId = await _chat.AppendAsync(RoomName!, Name, User?.Id, plain, tsMs);
                 _lastMessageMs = tsMs;
                 await ChatRelay.RelayAsync(_rooms, RoomName!, Name, User?.Id, plain, tsMs, messageId);
+                // Cross-channel unread (chat-notifications_20261005):
+                // content-free ACTIVITY pointers to other-room standing
+                // members — the joined rooms already got the MSG itself.
+                await ActivityRelay.FanoutAsync(_rooms, _identity, RoomName!, Name, User?.Id, plain);
                 break;
 
             case SfuVerbs.MsgDel:

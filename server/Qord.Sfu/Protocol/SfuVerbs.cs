@@ -551,6 +551,16 @@ public static class SfuLines
            + (id is null ? "" : $" id={id}")
            + (deleted ? " deleted=1" : "");
 
+    /// <summary>Cross-channel unread (chat-notifications_20261005): relayed
+    /// to other-room standing members after a MSG broadcast — a content-free
+    /// pointer. `user=` names the SENDER (claimed senders only); the
+    /// `mentioned=` flag was computed per RECIPIENT server-side.</summary>
+    public static string Activity(string room, long? userId, string name, bool mentioned)
+        => $"ACTIVITY room={Uri.EscapeDataString(room)}"
+           + $" name={Uri.EscapeDataString(name)}"
+           + (userId is null ? "" : $" user={userId}")
+           + $" mentioned={(mentioned ? "1" : "0")}";
+
     public static string MediaName(SfuMedia media) => media switch
     {
         SfuMedia.Video => "video",
