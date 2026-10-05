@@ -17,7 +17,7 @@ docs/PROTOCOL.md in ONE commit.
   (tsvector / FULLTEXT rewrite paths) + parity suites [3e09775]
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Verbs + protocol (dual contract, one commit)
+## Phase 2: Verbs + protocol (dual contract, one commit) [checkpoint: bec2dc1]
 
 - [x] Task: Write failing tests — golden transcript fixture (MSGEDIT /
   MSGEDITED / edited replay) executed by BOTH sides; loopback: OK precedes
