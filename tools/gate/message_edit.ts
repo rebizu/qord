@@ -411,7 +411,7 @@ async function main(): Promise<number> {
     await pollPage(ws, `document.querySelector('.composer') !== null`, 'kim lands in #general', 15_000);
 
     // --- kim posts through the composer.
-    await ws.evaluate(evalInput('.composer input[aria-label="message"]', 'original words'));
+    await ws.evaluate(evalTextarea('.composer textarea[aria-label="message"]', 'original words'));
     await ws.evaluate(`document.querySelector('.composer button.primary').click()`);
     await pollPage(ws, `(() => {
       return [...document.querySelectorAll('.messages li')]

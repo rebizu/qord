@@ -516,7 +516,7 @@ async function main(): Promise<number> {
       && document.querySelector('main.pane header span').textContent.includes('media')`,
       'kim lands in #media', 15_000);
     const composerPh = await ws.evaluate(
-      `document.querySelector('.composer input[aria-label="message"]')?.placeholder ?? ''`,
+      `document.querySelector('.composer textarea[aria-label="message"]')?.placeholder ?? ''`,
     );
     check(String(composerPh).toLowerCase().includes('media'), `fresh connection landed in #media (${composerPh})`);
     await screenshot(ws, `${SHOT_DIR}/5-media.png`);

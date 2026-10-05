@@ -268,6 +268,12 @@
       connection.send(Verbs.typing(room));
     }
   }
+
+  /** The composer grows with its content, up to ~6 lines. */
+  function autogrow(el: HTMLTextAreaElement): void {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }
   let editingId = $state<number | null>(null);
   let editText = $state('');
 
@@ -1021,13 +1027,21 @@
         title="attach files"
         onclick={() => attachInput?.click()}
       >📎</button>
-      <input
+      <textarea
         bind:value={composer}
-        oninput={composerInput}
+        oninput={(e) => { composerInput(); autogrow(e.currentTarget); }}
+        onkeydown={(e) => {
+          // Enter sends; Shift+Enter is a newline (the multiline compose).
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (composer.trim().length > 0) (e.currentTarget.form as HTMLFormElement).requestSubmit();
+          }
+        }}
         placeholder="message # {room}"
         aria-label="message"
         maxlength="2000"
-      />
+        rows="1"
+      ></textarea>
       <button class="primary" type="submit" disabled={composer.trim().length === 0}>send</button>
     </form>
   </main>
@@ -1039,6 +1053,8 @@
       {identity}
       origin={activeOrigin()}
       {keybinds}
+      {bellOn}
+      onToggleBell={onBell}
       onLogout={logout}
       onLeave={onLeave}
       onClose={() => (settingsOpen = false)}
@@ -1391,8 +1407,22 @@
     padding: 14px 18px;
     border-top: 1px solid var(--line);
   }
-  .composer input {
+  .composer textarea {
     flex: 1;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--fg-0);
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    resize: none;
+    overflow-y: hidden;
+    line-height: 1.4;
+  }
+  .composer textarea:focus {
+    outline: none;
+    border-color: var(--accent);
   }
   .attach {
     background: none;
@@ -1471,5 +1501,9 @@
     font-size: 11px;
     color: var(--fg-2);
     padding: 0 2px;
+  }
+  .text.tombstone {
+    font-style: italic;
+    color: var(--fg-2);
   }
 </style>

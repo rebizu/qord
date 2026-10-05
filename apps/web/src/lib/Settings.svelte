@@ -18,6 +18,7 @@
     parseManifest,
   } from '@qord/protocol';
   import type { VoiceSession, VoiceState } from './voice/voiceSession';
+  import { trapFocus } from './focus';
   import {
     devicePref,
     setDevicePref,
@@ -33,6 +34,8 @@
     identity,
     origin,
     keybinds,
+    bellOn,
+    onToggleBell,
     onLogout,
     onLeave,
     onClose,
@@ -43,6 +46,10 @@
     identity: Identity | null;
     origin: string;
     keybinds: KeybindStore;
+    /** The notification toggle's live state — ONE store key, two surfaces
+     * (the header bell renders the same flag; survival precedent). */
+    bellOn: boolean;
+    onToggleBell: () => void;
     onLogout: () => void;
     onLeave: () => void;
     onClose: () => void;
@@ -172,6 +179,7 @@
     role="dialog"
     aria-modal="true"
     aria-label="settings"
+    use:trapFocus
     onclick={(e) => e.stopPropagation()}
   >
     <header>
@@ -261,6 +269,21 @@
         <p class="error" role="alert">{bindError}</p>
       {/if}
       <p class="hint">chords are stored per server (they live in this server's profile).</p>
+    </section>
+
+    <section>
+      <h3>notifications</h3>
+      <div class="row">
+        <span>mention pings while hidden</span>
+        <button
+          type="button"
+          class="mini toggle"
+          class:active={bellOn}
+          aria-pressed={bellOn}
+          onclick={onToggleBell}
+        >{bellOn ? 'on' : 'off'}</button>
+      </div>
+      <p class="hint">the same switch as the 🔔 in the header — hidden windows get a desktop notification when someone mentions you.</p>
     </section>
 
     <section>

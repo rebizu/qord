@@ -7,6 +7,7 @@
    * (full history + presence backfill preserved), Esc to close.
    */
   import { fuzzyFilter, type ChannelEntry, type ChannelListState } from '@qord/protocol';
+  import { trapFocus } from './focus';
 
   let {
     channels,
@@ -76,6 +77,7 @@
     role="dialog"
     aria-modal="true"
     aria-label="quick switcher"
+    use:trapFocus
     onclick={(e) => e.stopPropagation()}
   >
     <input

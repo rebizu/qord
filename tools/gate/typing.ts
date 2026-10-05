@@ -412,7 +412,7 @@ async function main(): Promise<number> {
     const label = () => ws.evaluate(`document.querySelector('.typing')?.textContent.trim() ?? ''`);
 
     // --- kim types: her own indicator must NEVER render to herself.
-    await ws.evaluate(evalInput('.composer input[aria-label="message"]', 'k'));
+    await ws.evaluate(evalTextarea('.composer textarea[aria-label="message"]', 'k'));
     await new Promise((r) => setTimeout(r, 1200));
     check((await label()) === '', 'kim’s own typing never shows to kim');
 
