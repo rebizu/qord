@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-06T10:55:00Z",
+  "title": "Design System: qord",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "qord Accent",
+        "canonical": "#4f8cff",
+        "tonalRamp": [
+          "#0d1b33",
+          "#16305c",
+          "#1e4185",
+          "#2a55ab",
+          "#3a6fd4",
+          "#4f8cff",
+          "#7ba6ff",
+          "#a7c6ff"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#0b0d10",
+        "tonalRamp": [
+          "#060709",
+          "#0b0d10",
+          "#111418",
+          "#171b21",
+          "#1f252d",
+          "#2a313a",
+          "#3a434e",
+          "#4d5866"
+        ]
+      },
+      "test-green": {
+        "role": "accent-foreign",
+        "displayName": "Test Green",
+        "canonical": "#3fae4e",
+        "tonalRamp": [
+          "#0d2412",
+          "#16421f",
+          "#1f5c2a",
+          "#2a7536",
+          "#349243",
+          "#3fae4e",
+          "#6fc879",
+          "#a3e0aa"
+        ]
+      },
+      "ink-high": {
+        "role": "neutral",
+        "displayName": "Ink High",
+        "canonical": "#e6e9ed",
+        "tonalRamp": [
+          "#0b0d10",
+          "#232a33",
+          "#3d4650",
+          "#5c6670",
+          "#85909b",
+          "#9aa3ad",
+          "#c3cad2",
+          "#e6e9ed"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "Danger",
+        "canonical": "#ff5f56",
+        "tonalRamp": [
+          "#33110e",
+          "#571c17",
+          "#7d261f",
+          "#a3332a",
+          "#d1483f",
+          "#ff5f56",
+          "#ff8d86",
+          "#ffbcb8"
+        ]
+      },
+      "chip-ink": {
+        "role": "neutral",
+        "displayName": "Chip Ink",
+        "canonical": "#cfd6cf",
+        "tonalRamp": [
+          "#1a201a",
+          "#2a332a",
+          "#3d4a3d",
+          "#566856",
+          "#77907a",
+          "#9ab09c",
+          "#b5c6b6",
+          "#cfd6cf"
+        ]
+      },
+      "hot-ink": {
+        "role": "accent",
+        "displayName": "Hot Ink",
+        "canonical": "#b8d2ff",
+        "tonalRamp": [
+          "#0d1b33",
+          "#16305c",
+          "#1e4185",
+          "#2a55ab",
+          "#3a6fd4",
+          "#4f8cff",
+          "#7ba6ff",
+          "#b8d2ff"
+        ]
+      },
+      "term-comment": {
+        "role": "neutral",
+        "displayName": "Terminal Comment",
+        "canonical": "#7a8692",
+        "tonalRamp": [
+          "#12151a",
+          "#1c2027",
+          "#2a3038",
+          "#3d4650",
+          "#5c6670",
+          "#7a8692",
+          "#9aa3ad",
+          "#c3cad2"
+        ]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Success",
+        "canonical": "#7dd487",
+        "tonalRamp": [
+          "#0e2412",
+          "#1a421f",
+          "#255c2a",
+          "#327536",
+          "#4d9243",
+          "#7dd487",
+          "#a5e2ab",
+          "#cdf0d0"
+        ]
+      },
+      "lms-ink": {
+        "role": "secondary",
+        "displayName": "LMS Ink",
+        "canonical": "#9dd4a4",
+        "tonalRamp": [
+          "#0e2412",
+          "#1a421f",
+          "#255c2a",
+          "#327536",
+          "#4d9243",
+          "#7dd487",
+          "#9dd4a4",
+          "#cdf0d0"
+        ]
+      },
+      "ts-ink": {
+        "role": "neutral",
+        "displayName": "Tile Timestamp Ink",
+        "canonical": "rgba(6, 26, 10, 0.85)",
+        "tonalRamp": [
+          "#061a0a",
+          "#0b2a10",
+          "#123c17",
+          "#1a5120",
+          "#25682b",
+          "#338238",
+          "#4aa04f",
+          "#6fc879"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "One per surface; the headline carries its own weight, never an eyebrow."
+      },
+      "label": {
+        "displayName": "Mono Label",
+        "purpose": "Every measured thing: badges, byte offsets, commands, depth markers. Tabular numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "thumb-lift",
+        "value": "0 1px 6px rgba(0,0,0,0.5)",
+        "purpose": "Functional shadow under the dial slider thumb only; the system is otherwise flat."
+      },
+      {
+        "name": "dialog-lift",
+        "value": "0 8px 40px rgba(0,0,0,0.6)",
+        "purpose": "Screenshot lightbox overlay separation only; the system is otherwise flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "re-rung",
+        "value": "width 240ms ease-out",
+        "purpose": "The single authored motion moment: dial tiles easing between rung widths. Drops under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "collapse",
+        "value": "980px"
+      },
+      {
+        "name": "tight",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action color; dark ink on accent, never white.",
+      "html": "<button class=\"ds-btn-primary\">run your own</button>",
+      "css": ".ds-btn-primary { font: inherit; font-weight: 650; font-size: 0.9375rem; background: #4f8cff; color: #08101f; border: 1px solid #4f8cff; border-radius: 6px; padding: 9px 18px; cursor: pointer; text-decoration: none; transition: background 0.15s, border-color 0.15s; } .ds-btn-primary:hover { background: #6a9dff; border-color: #6a9dff; } .ds-btn-primary:focus-visible { outline: 2px solid #4f8cff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary action: transparent with seam border, gains fill on hover.",
+      "html": "<button class=\"ds-btn-quiet\">watch it adapt</button>",
+      "css": ".ds-btn-quiet { font: inherit; font-weight: 600; font-size: 0.9375rem; background: transparent; color: #e6e9ed; border: 1px solid #232a33; border-radius: 6px; padding: 9px 18px; cursor: pointer; transition: background 0.15s, border-color 0.15s; } .ds-btn-quiet:hover { background: #171b21; border-color: #85909b; } .ds-btn-quiet:focus-visible { outline: 2px solid #4f8cff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Badge Chip",
+      "kind": "chip",
+      "refersTo": "badge-chip",
+      "description": "The brand: honest per-tile quality readout (mode + rung). Readout only, never a control.",
+      "html": "<div class=\"ds-tile\"><div class=\"ds-mode\"><span class=\"ds-chip\">auto</span><span class=\"ds-chip ds-chip-rung\">160\u00d7120</span></div><span class=\"ds-who\">\u25cf mika \u00b7 survival \u00b7 29 kbps \u00b7 11.2% loss</span></div>",
+      "css": ".ds-tile { position: relative; width: 220px; height: 120px; border-radius: 8px; background: #3fae4e; border: 1px solid #232a33; } .ds-mode { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; } .ds-chip { font-family: ui-monospace, Menlo, monospace; font-size: 0.6875rem; line-height: 1; padding: 3px 5px; border-radius: 3px; background: rgba(5,8,6,0.55); color: #cfd6cf; border: 1px solid rgba(255,255,255,0.14); } .ds-chip-rung { border-color: rgba(79,140,255,0.6); color: #a7c6ff; } .ds-who { position: absolute; left: 6px; bottom: 6px; background: rgba(5,8,6,0.66); color: #eef1ee; font-size: 0.75rem; border-radius: 4px; padding: 2px 7px; }"
+    },
+    {
+      "name": "Ruled Ledger Row",
+      "kind": "custom",
+      "refersTo": "badge-chip",
+      "description": "Capability row: mono name + prose + mono tag, separated by 1px seams.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-name\">moderation</span><span class=\"ds-desc\">kick, ban with expiry, server-enforced mute, audit trail of every admin action.</span><span class=\"ds-tag\">roles</span></div>",
+      "css": ".ds-row { display: grid; grid-template-columns: 220px minmax(0,1fr) auto; gap: 8px 32px; border-bottom: 1px solid #232a33; padding: 18px 0; align-items: start; color: #9aa3ad; font-size: 0.9688rem; } .ds-name { font-family: ui-monospace, Menlo, monospace; font-size: 0.875rem; color: #e6e9ed; } .ds-tag { font-family: ui-monospace, Menlo, monospace; font-size: 0.6875rem; color: #85909b; border: 1px solid #232a33; border-radius: 4px; padding: 3px 7px; white-space: nowrap; }"
+    },
+    {
+      "name": "Command Terminal",
+      "kind": "custom",
+      "refersTo": "badge-chip",
+      "description": "First-boot output block; quotes the binary byte-for-byte, with a copy control.",
+      "html": "<div class=\"ds-term\"><div class=\"ds-term-bar\">deploy/ \u00b7 first boot <button class=\"ds-copy\">copy</button></div><pre><span class=\"ds-p\">$</span> docker compose up --build -d\n<span class=\"ds-cmt\"># \u2026builds the client, starts the server on :8080</span></pre></div>",
+      "css": ".ds-term { border: 1px solid #232a33; border-radius: 10px; background: #0a0c0f; overflow: hidden; } .ds-term-bar { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid #232a33; font-family: ui-monospace, Menlo, monospace; font-size: 0.75rem; color: #85909b; } .ds-copy { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 0.6875rem; color: #9aa3ad; background: #171b21; border: 1px solid #232a33; border-radius: 4px; padding: 3px 9px; cursor: pointer; } .ds-term pre { margin: 0; padding: 18px 16px 20px; font-family: ui-monospace, Menlo, monospace; font-size: 0.8125rem; line-height: 1.7; color: #9aa3ad; } .ds-p { color: #4f8cff; } .ds-cmt { color: #7a8692; }"
+    },
+    {
+      "name": "Dial Stop",
+      "kind": "chip",
+      "refersTo": "button-quiet",
+      "description": "Connection preset button; pressed state takes the accent border and a 10% accent wash.",
+      "html": "<div class=\"ds-stops\"><button class=\"ds-stop\">fiber</button><button class=\"ds-stop\" aria-pressed=\"true\">hotel wifi</button></div>",
+      "css": ".ds-stops { display: flex; gap: 6px; } .ds-stop { flex: 1; font: inherit; font-family: ui-monospace, Menlo, monospace; font-size: 0.75rem; color: #9aa3ad; background: #171b21; border: 1px solid #232a33; border-radius: 5px; padding: 7px 4px; cursor: pointer; } .ds-stop[aria-pressed=\"true\"] { color: #e6e9ed; border-color: #4f8cff; background: rgba(79,140,255,0.10); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The machinery panel, opened to page scale.",
+    "overview": "qord's visual system is the product's own HUD turned outward: a calm dark world where quality is printed, not implied. Monochrome grounds step in tone for depth, one blue accent marks the single live or actionable thing on any surface, and ui-monospace carries every number, badge, and command. Structure is drawn with 1px ruled seams \u2014 the language of an engineering drawing, not of layered cards. Media appears only as the product's green test-pattern tiles wearing their real badge vocabulary.",
+    "keyCharacteristics": [
+      "Dark-only, monochrome + one accent; accent share stays low per surface",
+      "1px ruled seams and ledger rows instead of card grids and shadows",
+      "Mono for data, system sans for voice; no webfonts",
+      "Honest badges in the product's exact vocabulary; simulated data always labeled",
+      "One authored motion moment per surface, 240ms ease-out"
+    ],
+    "rules": [
+      {
+        "name": "The One Foreign Color Rule",
+        "body": "Test Green (#3fae4e / deep #2f8f3e) exists only inside media tiles \u2014 it is the codec's test pattern, not a brand hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Only Rule",
+        "body": "There is no light theme, on purpose.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measured Type Rule",
+        "body": "If it carries a number, a byte, or a command, it is mono with tabular numerals.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do print quality honestly: badges carry rung, kbps and loss exactly as the product reports them.",
+      "Do label every simulated figure and quote real output byte-for-byte when showing commands.",
+      "Do use the ground ladder (#0b0d10\u2192#1f252d) + 1px seams for all depth.",
+      "Do respect prefers-reduced-motion: the authored moment still lands (end-state), transitions drop."
+    ],
+    "donts": [
+      "Don't add a second saturated hue outside media tiles (One Foreign Color Rule).",
+      "Don't set white text on the accent \u2014 Ink-on-Accent (#08101f) only.",
+      "Don't use card grids with icon+heading+body as a page structure, or kickers/eyebrows above headings.",
+      "Don't animate layout outside the one authored moment, or ship webfonts."
+    ]
+  }
+}
