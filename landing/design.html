@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qord — the design system</title>
+<meta name="description" content="qord's design system: the calm dark engineering-drawing world behind the product. Grounds, one accent, ruled seams, honest badges, mono for everything measured. Click any swatch to copy its hex.">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='28' y='28' width='456' height='456' rx='96' fill='%23171c26' stroke='%23232833' stroke-width='6'/%3E%3Cpath fill='%235b8cff' fill-rule='evenodd' d='M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<style>
+  /* design page: swatches, type ramp, demos */
+  .ns { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); padding: clamp(18px, 2.5vw, 28px); margin-top: clamp(32px, 5vh, 48px); }
+  .ns .k { font-family: var(--mono); font-size: 0.75rem; color: var(--accent); display: block; margin-bottom: 6px; }
+  .ns p { margin: 0; font-size: 1.0938rem; color: var(--fg-0); max-width: 60ch; }
+
+  .swatch-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); margin: clamp(40px, 6vh, 64px) 0 0; }
+  .sw-group h3 { font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; color: var(--fg-2); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .sw-group h3 .n { color: var(--accent); margin-right: 10px; }
+  .sw {
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit;
+    background: transparent; border: 0; border-bottom: 1px solid var(--line-soft); padding: 10px 2px; cursor: copy;
+  }
+  .sw:hover { background: var(--bg-1); }
+  .sw .box { width: 44px; height: 30px; border-radius: 5px; border: 1px solid var(--line); flex: none; }
+  .sw .nm { color: var(--fg-0); font-size: 0.875rem; }
+  .sw .hx { margin-left: auto; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+  .sw .use { display: block; font-size: 0.75rem; color: var(--fg-2); margin-top: 1px; }
+  .sw.copied .hx { color: var(--accent); }
+
+  .ramp { display: grid; gap: 6px; margin: clamp(40px, 6vh, 64px) 0 0; }
+  .ramp .line { display: flex; align-items: baseline; gap: 24px; border-bottom: 1px solid var(--line-soft); padding: 18px 0; }
+  .ramp .meta { font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); flex: none; width: 200px; }
+  .ramp .meta b { color: var(--fg-0); font-weight: 600; display: block; font-family: inherit; }
+  .ramp .sample-display { font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.02; color: var(--fg-0); }
+  .ramp .sample-headline { font-size: clamp(1.4rem, 2.2vw, 1.9rem); font-weight: 750; letter-spacing: -0.025em; line-height: 1.12; color: var(--fg-0); }
+  .ramp .sample-body { font-size: 1.0625rem; line-height: 1.65; max-width: 58ch; }
+  .ramp .sample-label { font-family: var(--mono); font-size: 0.8125rem; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+
+  .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); margin: clamp(40px, 6vh, 64px) 0 0; }
+  .demo { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); padding: clamp(18px, 2.5vw, 28px); }
+  .demo > .cap { font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); margin: 0 0 16px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .ladder { display: flex; flex-direction: column; gap: 8px; }
+  .ladder div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-1); }
+  .radii { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+  .radii div { width: 72px; height: 56px; background: var(--bg-2); border: 1px solid var(--line); display: flex; align-items: flex-end; justify-content: center; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); padding-bottom: 5px; }
+
+  .dd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); margin: clamp(40px, 6vh, 64px) 0 0; }
+  .dd-grid .straight { margin: 0; }
+  .dd-grid .straight li::before { content: "✓ "; color: var(--accent); }
+  .dd-grid .dont li::before { content: "✕ "; color: var(--danger); }
+
+  @media (max-width: 980px) {
+    .swatch-groups, .demo-grid, .dd-grid { grid-template-columns: 1fr; }
+    .ramp .meta { width: 140px; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html" aria-label="qord — home">
+      <svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+      qord
+    </a>
+    <div class="nav-links">
+      <a href="index.html">landing</a>
+      <a href="product.html">product</a>
+      <a href="design.html" aria-current="page">design</a>
+      <a href="spec.html">spec</a>
+      <a href="../docs/PROTOCOL.md">docs</a>
+      <a class="btn" href="index.html#self-host">run your own</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>The machinery panel, opened.</h1>
+    <p class="sub">This is the system behind qord’s interface: a calm dark world
+    where quality is printed, not implied. One accent marks the live thing,
+    mono carries everything measured, and 1px seams do the work shadows
+    usually fake. Click any swatch to copy its hex.</p>
+    <p class="hero-meta">recorded from the shipped product in DESIGN.md · tokens are normative, prose is context</p>
+  </div>
+</header>
+
+<div class="ruler" role="navigation" aria-label="Design system sections">
+  <div class="wrap ruler-in">
+    <a href="#colors"><span class="depth">01</span> colors</a>
+    <a href="#type"><span class="depth">02</span> type</a>
+    <a href="#layout"><span class="depth">03</span> layout &amp; depth</a>
+    <a href="#components"><span class="depth">04</span> components</a>
+    <a href="#rules"><span class="depth">05</span> rules</a>
+  </div>
+</div>
+
+<!-- ============ colors ============ -->
+<section class="band" id="colors">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">01</span><span>colors</span><span class="spec">dark grounds · one accent · one foreign hue · all AA on their surfaces</span></div>
+    <h2>Monochrome steps, one voice.</h2>
+    <p class="lede">Depth is a four-step ground ladder, never a shadow. The accent
+    appears exactly once per region and always wears dark ink. Test Green is
+    the codec’s own test pattern and lives only inside media tiles.</p>
+    <div class="swatch-groups">
+      <div class="sw-group">
+        <h3><span class="n">01</span> grounds</h3>
+        <button type="button" class="sw" data-hex="#0b0d10"><span class="box" style="background:#0b0d10"></span><span><span class="nm">Ground</span><span class="use">page background</span></span><span class="hx">#0b0d10</span></button>
+        <button type="button" class="sw" data-hex="#111418"><span class="box" style="background:#111418"></span><span><span class="nm">Raised 1</span><span class="use">panels, tiles</span></span><span class="hx">#111418</span></button>
+        <button type="button" class="sw" data-hex="#171b21"><span class="box" style="background:#171b21"></span><span><span class="nm">Raised 2</span><span class="use">inputs, chips</span></span><span class="hx">#171b21</span></button>
+        <button type="button" class="sw" data-hex="#1f252d"><span class="box" style="background:#1f252d"></span><span><span class="nm">Raised 3</span><span class="use">hover fills, top layer</span></span><span class="hx">#1f252d</span></button>
+      </div>
+      <div class="sw-group">
+        <h3><span class="n">02</span> ink</h3>
+        <button type="button" class="sw" data-hex="#e6e9ed"><span class="box" style="background:#e6e9ed"></span><span><span class="nm">Ink High</span><span class="use">headings, names</span></span><span class="hx">#e6e9ed</span></button>
+        <button type="button" class="sw" data-hex="#9aa3ad"><span class="box" style="background:#9aa3ad"></span><span><span class="nm">Ink Body</span><span class="use">body copy</span></span><span class="hx">#9aa3ad</span></button>
+        <button type="button" class="sw" data-hex="#85909b"><span class="box" style="background:#85909b"></span><span><span class="nm">Ink Faint</span><span class="use">annotations, captions</span></span><span class="hx">#85909b</span></button>
+      </div>
+      <div class="sw-group">
+        <h3><span class="n">03</span> the accent</h3>
+        <button type="button" class="sw" data-hex="#4f8cff"><span class="box" style="background:#4f8cff"></span><span><span class="nm">qord Accent</span><span class="use">the one action color</span></span><span class="hx">#4f8cff</span></button>
+        <button type="button" class="sw" data-hex="#6a9dff"><span class="box" style="background:#6a9dff"></span><span><span class="nm">Accent Hover</span><span class="use">pressed &amp; hover lift</span></span><span class="hx">#6a9dff</span></button>
+        <button type="button" class="sw" data-hex="#08101f"><span class="box" style="background:#08101f"></span><span><span class="nm">Ink-on-Accent</span><span class="use">text on accent, 7.9:1</span></span><span class="hx">#08101f</span></button>
+      </div>
+      <div class="sw-group">
+        <h3><span class="n">04</span> seams</h3>
+        <button type="button" class="sw" data-hex="#232a33"><span class="box" style="background:#232a33"></span><span><span class="nm">Seam</span><span class="use">1px rules, borders</span></span><span class="hx">#232a33</span></button>
+        <button type="button" class="sw" data-hex="#1a2027"><span class="box" style="background:#1a2027"></span><span><span class="nm">Seam Soft</span><span class="use">rules inside panels</span></span><span class="hx">#1a2027</span></button>
+      </div>
+      <div class="sw-group">
+        <h3><span class="n">05</span> media (foreign hues)</h3>
+        <button type="button" class="sw" data-hex="#3fae4e"><span class="box" style="background:#3fae4e"></span><span><span class="nm">Test Green</span><span class="use">media tiles only</span></span><span class="hx">#3fae4e</span></button>
+        <button type="button" class="sw" data-hex="#2f8f3e"><span class="box" style="background:#2f8f3e"></span><span><span class="nm">Test Green Deep</span><span class="use">tile artwork</span></span><span class="hx">#2f8f3e</span></button>
+      </div>
+      <div class="sw-group">
+        <h3><span class="n">06</span> danger</h3>
+        <button type="button" class="sw" data-hex="#ff5f56"><span class="box" style="background:#ff5f56"></span><span><span class="nm">Danger</span><span class="use">destructive actions</span></span><span class="hx">#ff5f56</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ type ============ -->
+<section class="band" id="type">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">02</span><span>type</span><span class="spec">system sans + ui-monospace · no webfonts · tabular numerals</span></div>
+    <h2>Two voices: the product and the measurement.</h2>
+    <p class="lede">The system sans keeps the zero-cost, weak-hardware ethos and
+    never ships as a webfont. Anything carrying a number, a byte, or a command
+    is mono with tabular numerals.</p>
+    <div class="ramp">
+      <div class="line">
+        <span class="meta"><b>display</b>800 · −0.035em · 1.02<br>clamp(2.6rem, 5.6vw, 4.5rem)</span>
+        <span class="sample-display">Community chat for bad internet.</span>
+      </div>
+      <div class="line">
+        <span class="meta"><b>headline</b>750 · −0.025em · 1.12<br>clamp(1.9rem, 3.4vw, 2.7rem)</span>
+        <span class="sample-headline">The quality is on the record.</span>
+      </div>
+      <div class="line">
+        <span class="meta"><b>body</b>400 · 1.65 · ≤62ch<br>1.0625rem</span>
+        <span class="sample-body">qord prints rung, bitrate and loss on every tile and adapts in steps you can watch. When the network sours, the room degrades calmly instead of freezing, and the badges tell you exactly why.</span>
+      </div>
+      <div class="line">
+        <span class="meta"><b>label (mono)</b>0.75–0.875rem<br>tabular-nums</span>
+        <span class="sample-label">● mika · rung 1 · 193 kbps · 0.2% loss &nbsp;&nbsp;|&nbsp;&nbsp; offset 0 · 10 · 18 &nbsp;&nbsp;|&nbsp;&nbsp; $ docker compose up -d</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ layout & depth ============ -->
+<section class="band" id="layout">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">03</span><span>layout &amp; depth</span><span class="spec">1180px column · band rhythm · ground ladder, never shadows</span></div>
+    <h2>Seams instead of shadows.</h2>
+    <p class="lede">One centered column, 1180px max, gutters and band padding on
+    fluid clamps. Bands are separated by 1px seams; each opens with a mono
+    depth marker whose accent number carries the sequence. Elevation is the
+    ground ladder alone.</p>
+    <div class="demo-grid">
+      <div class="demo">
+        <p class="cap">the ground ladder (elevation by tone)</p>
+        <div class="ladder">
+          <div style="background:#0b0d10">ground · #0b0d10</div>
+          <div style="background:#111418">raised 1 · #111418</div>
+          <div style="background:#171b21">raised 2 · #171b21</div>
+          <div style="background:#1f252d">raised 3 · #1f252d</div>
+        </div>
+      </div>
+      <div class="demo">
+        <p class="cap">the corner scale (4 / 6 / 8 / 10px)</p>
+        <div class="radii">
+          <div style="border-radius:4px">4</div>
+          <div style="border-radius:6px">6</div>
+          <div style="border-radius:8px">8</div>
+          <div style="border-radius:10px">10</div>
+        </div>
+        <p class="cap" style="margin-top:16px">every raised surface carries a 1px seam; the only shadow in the system sits under the dial slider thumb</p>
+      </div>
+      <div class="demo" style="grid-column:1/-1">
+        <p class="cap">the depth-marker idiom (opens every band)</p>
+        <div class="band-head" style="font-size:0.8125rem"><span class="depth">02</span><span>depth: the machinery</span><span class="spec" style="display:inline">per-tile badges · 2-rung simulcast · DTX</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ components ============ -->
+<section class="band" id="components">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">04</span><span>components</span><span class="spec">live, clickable, in their real states</span></div>
+    <h2>The vocabulary, at working state.</h2>
+    <div class="demo-grid">
+      <div class="demo">
+        <p class="cap">buttons (primary · quiet · disabled)</p>
+        <div class="btn-row">
+          <button type="button" class="btn">run your own</button>
+          <button type="button" class="btn quiet">watch it adapt</button>
+          <button type="button" class="btn" disabled>disabled</button>
+        </div>
+      </div>
+      <div class="demo">
+        <p class="cap">badge chips on a media tile (readouts, never controls)</p>
+        <div class="tile" style="width:220px">
+          <svg viewBox="0 0 320 240" aria-hidden="true"><rect width="320" height="240" fill="#3fae4e"/><path d="M132 92 L196 120 L132 148 Z" fill="#2f8f3e"/></svg>
+          <span class="mode"><span>auto</span><span class="rung-chip">160×120</span></span>
+          <span class="who">● mika · survival · 29 kbps · 11.2% loss</span>
+        </div>
+      </div>
+      <div class="demo">
+        <p class="cap">command terminal (output quoted byte-for-byte)</p>
+        <div class="term" style="border-radius:8px">
+          <div class="term-bar">deploy/ · first boot <button class="copy" type="button" data-copy="#ds-term">copy</button></div>
+<pre id="ds-term"><span class="p">$</span> docker compose up --build -d
+<span class="out">token (room invite):</span> <span class="tok">tok_9gf2k1…</span></pre>
+        </div>
+      </div>
+      <div class="demo">
+        <p class="cap">bytefield (hover a field)</p>
+        <div class="bytefield" role="img" aria-label="QOVP header field map">
+          <div style="width:20%" class="hot" data-field="magic" tabindex="0">QOVP</div>
+          <div style="width:5%" data-field="ver" tabindex="0">ver</div>
+          <div style="width:5%" data-field="type" tabindex="0">type</div>
+          <div style="width:20%" data-field="seq" tabindex="0">seq u32</div>
+          <div style="width:20%" data-field="frame" tabindex="0">frame u32</div>
+          <div style="width:10%" data-field="frag" tabindex="0">frag u16</div>
+          <div style="width:10%" data-field="count" tabindex="0">#frag</div>
+          <div style="width:10%" data-field="len" tabindex="0">len</div>
+        </div>
+        <ul class="field-legend" style="margin-top:12px">
+          <li data-field="type"><span class="k">type</span><span>video · audio · fec · audio-batch</span></li>
+          <li data-field="frame"><span class="k">frame/frag</span><span>what NACK repair asks for by name</span></li>
+        </ul>
+      </div>
+      <div class="demo" style="grid-column:1/-1">
+        <p class="cap">ruled ledger rows</p>
+        <div class="row" style="border-top:0;padding-top:8px">
+          <span class="name">moderation</span>
+          <span class="desc">kick, ban with expiry, server-enforced mute, bulk purge, audit trail. every refusal is an ERR, never a dropped session.</span>
+          <span class="tag">roles</span>
+        </div>
+        <div class="row" style="border-bottom:0">
+          <span class="name">badges</span>
+          <span class="desc">every video tile carries its real rung, kbps and loss, merged from subscriber reports.</span>
+          <span class="tag">the brand</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ rules ============ -->
+<section class="band" id="rules">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">05</span><span>rules</span><span class="spec">named, citable, enforced by review</span></div>
+    <h2>Do and don’t, without the sermon.</h2>
+    <div class="dd-grid">
+      <div class="straight">
+        <h3>Do</h3>
+        <ul>
+          <li>print quality honestly: badges carry rung, kbps and loss exactly as the product reports them</li>
+          <li>label every simulated figure; quote real output byte-for-byte</li>
+          <li>use the ground ladder plus 1px seams for all depth</li>
+          <li>respect prefers-reduced-motion: the authored moment still lands, transitions drop</li>
+        </ul>
+      </div>
+      <div class="straight dont">
+        <h3>Don’t</h3>
+        <ul>
+          <li>add a second saturated hue outside media tiles (One Foreign Color Rule)</li>
+          <li>set white text on the accent (Ink-on-Accent #08101f only)</li>
+          <li>use icon+heading+body card grids or kickers above headings</li>
+          <li>animate layout outside the one authored moment, or ship webfonts</li>
+        </ul>
+      </div>
+    </div>
+    <div class="rack-cta">
+      <a class="btn quiet" href="../DESIGN.md">the full DESIGN.md</a>
+      <a class="btn quiet" href="index.html">back to the landing page</a>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <span class="foot-brand">
+        <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+        qord
+      </span>
+      <div class="foot-links">
+        <a href="index.html">landing</a>
+        <a href="product.html">product</a>
+        <a href="spec.html">spec</a>
+        <a href="../docs/GUIDE.md">guide</a>
+        <a href="../docs/PROTOCOL.md">protocol</a>
+        <a href="../README.md">quickstart</a>
+      </div>
+    </div>
+    <p class="foot-meta">v1.0.0 · BSD-3-Clause · tokens are normative in DESIGN.md;
+    this page renders them live</p>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+<script>
+(function () {
+  "use strict";
+  /* swatch copy: click → clipboard → "copied" feedback */
+  document.querySelectorAll(".sw").forEach(function (sw) {
+    sw.addEventListener("click", function () {
+      var hex = sw.getAttribute("data-hex");
+      var hx = sw.querySelector(".hx");
+      function done() {
+        sw.classList.add("copied");
+        var prev = hx.textContent;
+        hx.textContent = "copied";
+        setTimeout(function () {
+          sw.classList.remove("copied");
+          hx.textContent = prev;
+        }, 1100);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(hex).then(done, done);
+      } else { done(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

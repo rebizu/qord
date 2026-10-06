@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qord: the product tour</title>
+<meta name="description" content="A guided tour of qord v1.0 with real screenshots: the video floor, chat, recordings and the clip editor, moderation, invites, federation and clients.">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='28' y='28' width='456' height='456' rx='96' fill='%23171c26' stroke='%23232833' stroke-width='6'/%3E%3Cpath fill='%235b8cff' fill-rule='evenodd' d='M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<style>
+  /* product page: audience chips + screenshot gallery + lightbox */
+  .who-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+  .who-chips a {
+    font-family: var(--mono); font-size: 0.8125rem; color: var(--fg-1); text-decoration: none;
+    border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; background: var(--bg-1);
+  }
+  .who-chips a:hover { color: var(--fg-0); border-color: var(--accent); }
+
+  .tour { margin: clamp(40px, 6vh, 64px) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); }
+  .tour figure { margin: 0; }
+  .tour .shot { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg-1); cursor: zoom-in; }
+  .tour .shot img { display: block; width: 100%; height: auto; }
+  .tour .shot:hover { border-color: var(--fg-2); }
+  .tour figcaption { margin-top: 10px; font-size: 0.875rem; color: var(--fg-2); }
+  .tour figcaption b { color: var(--fg-1); font-weight: 600; }
+  .tour .wide { grid-column: 1 / -1; }
+
+  .lightbox {
+    position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+    background: rgba(4, 5, 7, 0.88); padding: clamp(16px, 4vw, 48px); cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img {
+    max-width: 100%; max-height: 100%; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg-0); box-shadow: 0 8px 40px rgba(0,0,0,.6);
+  }
+  .lightbox .lb-cap {
+    position: absolute; left: 0; right: 0; bottom: 14px; text-align: center;
+    font-family: var(--mono); font-size: 0.75rem; color: var(--fg-1); padding: 0 24px;
+  }
+
+  @media (max-width: 980px) {
+    .tour { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html" aria-label="qord home">
+      <svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+      qord
+    </a>
+    <div class="nav-links">
+      <a href="index.html">landing</a>
+      <a href="product.html" aria-current="page">product</a>
+      <a href="design.html">design</a>
+      <a href="spec.html">spec</a>
+      <a href="../docs/PROTOCOL.md">docs</a>
+      <a class="btn" href="index.html#self-host">run your own</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>One app for the whole&nbsp;community.</h1>
+    <p class="sub">qord v1.0 is rooms, chat, voice, video, recordings, a clip
+    editor, moderation, invites, bots, federation and clustering in one
+    self-hostable server. This page tours what that actually looks like;
+    every screenshot is the real client.</p>
+    <div class="who-chips" role="navigation" aria-label="Jump to what you care about">
+      <a href="#floor">I care about voice &amp; video ↓</a>
+      <a href="#chat">I live in chat ↓</a>
+      <a href="#vod">I clip and edit ↓</a>
+      <a href="#community">I run the community ↓</a>
+      <a href="#under-the-hood">I build things ↓</a>
+    </div>
+  </div>
+</header>
+
+<div class="ruler" role="navigation" aria-label="Tour sections">
+  <div class="wrap ruler-in">
+    <a href="#floor"><span class="depth">01</span> the floor</a>
+    <a href="#chat"><span class="depth">02</span> the chat</a>
+    <a href="#vod"><span class="depth">03</span> vod &amp; clips</a>
+    <a href="#community"><span class="depth">04</span> the community</a>
+    <a href="#under-the-hood"><span class="depth">05</span> under the hood</a>
+    <a href="#tradeoffs"><span class="depth">06</span> straight talk</a>
+  </div>
+</div>
+
+<!-- ============ the floor ============ -->
+<section class="band" id="floor">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">01</span><span>the floor</span><span class="spec">2-rung simulcast · honest badges · survival mode · screen share</span></div>
+    <h2>Voice and video that show their work.</h2>
+    <p class="lede">Cameras publish two rungs (native 320×240 and a 160×120 floor)
+    and every viewer sits on the best one their connection can hold. The badge
+    on each tile is the real measurement, not a mood indicator. Survival mode
+    holds the whole floor at 64 kbps when the network goes bad; screen share
+    is where the QOV codec shines, staying readable even at the low rung.</p>
+    <div class="tour">
+      <figure>
+        <span class="shot" data-cap="Two members on camera, each tile wearing its rung badge"><img loading="lazy" src="../docs/guide/img/13-video-two-members.png" alt="qord video floor with two members' camera tiles and quality badges" width="1440"></span>
+        <figcaption><b>the video floor</b>: per-tile rung · kbps · loss, merged live from subscriber reports</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="A pinned low-rung tile with the honest badge vocabulary"><img loading="lazy" src="../docs/guide/img/14-video-badge-pinned.png" alt="qord tile pinned to the 160×120 rung with a pinned badge" width="1440"></span>
+        <figcaption><b>pin any tile</b>: don’t trust the auto-picker? override the rung yourself; the badge says so honestly</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Survival mode engaged: the floor held at 64 kbps"><img loading="lazy" src="../docs/guide/img/15-survival-mode.png" alt="qord survival mode engaged with the survival badge on tiles" width="1440"></span>
+        <figcaption><b>survival mode</b>: keeps video alive at 64 kbps where other apps freeze</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Screen share, QOV's best case"><img loading="lazy" src="../docs/guide/img/16-screenshare.png" alt="qord screen share tile above the chat" width="1440"></span>
+        <figcaption><b>screen share</b>: UI content stays readable at the low rung under a simulated 300 kbps</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ the chat ============ -->
+<section class="band" id="chat">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">02</span><span>the chat</span><span class="spec">markdown-lite · reactions · editing · uploads · search · typing · notifications</span></div>
+    <h2>Daily-use chat with nothing missing.</h2>
+    <p class="lede">Markdown-lite rendered escape-first (the app’s only HTML path,
+    XSS-matrix tested), a quick-reaction palette, author-only editing with
+    search-honest tombstones, paginated history, drag-and-drop uploads as
+    unguessable links, full-text search, typing indicators, mention
+    notifications with unread badges, and a presence roster with away dots.</p>
+    <div class="tour">
+      <figure>
+        <span class="shot" data-cap="Messages with reaction chips and the composer"><img loading="lazy" src="../docs/guide/img/05-chat-messages-reactions.png" alt="qord chat with messages, reaction chips and composer" width="1440"></span>
+        <figcaption><b>messages &amp; reactions</b>: a fixed palette per message with live count chips</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Full-text search over the room's history"><img loading="lazy" src="../docs/guide/img/06-chat-search.png" alt="qord search panel with results" width="1440"></span>
+        <figcaption><b>search</b>: full-text over the room, best-first, with phrase fallback for odd queries</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="A shared clip embedded as a playable card in chat"><img loading="lazy" src="../docs/guide/img/07-chat-clip-card.png" alt="qord chat showing an embedded clip card" width="1440"></span>
+        <figcaption><b>inline clips</b>: /c/ links auto-embed as cards; bytes load on play</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Editing your own message inline"><img loading="lazy" src="../docs/guide/img/37-message-edit.png" alt="qord inline message editor" width="1440"></span>
+        <figcaption><b>author-only editing</b>: moderators delete others’ text but nobody edits it; edits stay search-honest</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ vod & clips ============ -->
+<section class="band" id="vod">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">03</span><span>vod &amp; clips</span><span class="spec">recordings · sessions · clips · live tail · editor · watch together</span></div>
+    <h2>Everything worth keeping gets kept.</h2>
+    <p class="lede">Recording captures one envelope-only file per publisher; the
+    server never parses what it writes, so recordings are bit-honest. Clip
+    anything, share it on a public page, cut multilane edits with fades and
+    overlays in the browser, export a single .qov, or put the whole room on
+    one playhead with watch-together.</p>
+    <div class="tour">
+      <figure>
+        <span class="shot" data-cap="The recordings panel with capture controls"><img loading="lazy" src="../docs/guide/img/17-recordings-panel.png" alt="qord recordings panel with record controls and listing" width="1440"></span>
+        <figcaption><b>recordings</b>: admin-gated capture with caps and retention you set in env vars</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="The replay player with keyframe-aligned scrubbing"><img loading="lazy" src="../docs/guide/img/18-recording-player.png" alt="qord recording replay player" width="1440"></span>
+        <figcaption><b>replay &amp; live tail</b>: recordings scrub via the keyframe index; a live recording grows as you watch</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Cutting a clip and minting its share link"><img loading="lazy" src="../docs/guide/img/19-clip-cut-share.png" alt="qord clip cutting with share link" width="1440"></span>
+        <figcaption><b>clips</b>: cut client-side, shared on /c/ pages; the server only ever stores opaque bytes</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="The multilane clip editor"><img loading="lazy" src="../docs/guide/img/23-editor-timeline.png" alt="qord clip editor timeline with lanes and inspector" width="1440"></span>
+        <figcaption><b>the editor</b>: lanes, trims, fades, gain/pan, overlays, PiP; exports one .qov</figcaption>
+      </figure>
+      <figure class="wide">
+        <span class="shot" data-cap="Watch together: one playhead for the whole room"><img loading="lazy" src="../docs/guide/img/22-watch-stage.png" alt="qord watch-together stage above chat" width="1440"></span>
+        <figcaption><b>watch together</b>: presenter-locked playback above chat; rewinds replay for everyone</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ the community ============ -->
+<section class="band" id="community">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">04</span><span>the community</span><span class="spec">channels · moderation · audit · invites · federation · clients</span></div>
+    <h2>Running the place, without the busywork.</h2>
+    <p class="lede">Channels are an explicit registry you can rename, categorize and
+    archive. Moderators kick, ban with expiry, mute (mics torn down live),
+    purge and audit; owners mint invites and shape per-channel thresholds.
+    Identity is tokens all the way down: invite links are shareable URLs, and
+    one client can hold several servers at once.</p>
+    <div class="tour">
+      <figure>
+        <span class="shot" data-cap="The channel browser on a fresh visit"><img loading="lazy" src="../docs/guide/img/04-channel-browser.png" alt="qord channel browser listing discoverable channels" width="1440"></span>
+        <figcaption><b>channels</b>: discoverable channels browse before sign-in; locked ones refuse name-only joins</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Member actions for moderators and admins"><img loading="lazy" src="../docs/guide/img/27-member-actions.png" alt="qord member list with role actions" width="1440"></span>
+        <figcaption><b>moderation</b>: kick, ban, mute, purge: every refusal is an ERR, never a dropped session</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="The audit trail of every admin action"><img loading="lazy" src="../docs/guide/img/31-audit-trail.png" alt="qord audit trail panel" width="1440"></span>
+        <figcaption><b>audit trail</b>: every admin action and refusal, filterable, newest first</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="Per-channel settings and thresholds"><img loading="lazy" src="../docs/guide/img/30-channel-settings.png" alt="qord channel settings panel" width="1440"></span>
+        <figcaption><b>channel settings</b>: post/voice thresholds, roles, slowmode, anonymous and discoverable flags</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="The server switcher: one client, several homes"><img loading="lazy" src="../docs/guide/img/32-server-switcher.png" alt="qord server switcher listing multiple servers" width="1440"></span>
+        <figcaption><b>federation, phase 1</b>: a token for X is only ever sent to X, enforced by construction</figcaption>
+      </figure>
+      <figure>
+        <span class="shot" data-cap="The server-wide presence roster"><img loading="lazy" src="../docs/guide/img/34-roster.png" alt="qord presence roster with online and away members" width="1440"></span>
+        <figcaption><b>roster</b>: server-wide presence: online means a live authenticated socket, away is client-driven</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ under the hood ============ -->
+<section class="band" id="under-the-hood">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">05</span><span>under the hood</span><span class="spec">QOVP · envelope-only · protocol docs · bots api</span></div>
+    <h2>Built to be read, not trusted.</h2>
+    <p class="lede">The SFU routes on a 20-byte QOVP header and copies payload bytes
+    untouched: keyframe awareness arrives as control lines, never payload
+    inspection. The wire grammar is text-line verbs pinned by a golden
+    transcript that runs against both the TypeScript client and the C# server;
+    the format spec and protocol reference are public documents.</p>
+    <div class="rack-grid" style="margin-top:clamp(32px,5vh,48px)">
+      <div class="header-map">
+        <div class="cap">QOVP packet header: 20 bytes; hover a field</div>
+        <div class="bytefield" role="img" aria-label="QOVP header field map">
+          <div style="width:20%" class="hot" data-field="magic" tabindex="0">QOVP</div>
+          <div style="width:5%" data-field="ver" tabindex="0">ver</div>
+          <div style="width:5%" data-field="type" tabindex="0">type</div>
+          <div style="width:20%" data-field="seq" tabindex="0">seq u32</div>
+          <div style="width:20%" data-field="frame" tabindex="0">frame u32</div>
+          <div style="width:10%" data-field="frag" tabindex="0">frag u16</div>
+          <div style="width:10%" data-field="count" tabindex="0">#frag</div>
+          <div style="width:10%" data-field="len" tabindex="0">len</div>
+        </div>
+        <div class="byte-offs"><span style="width:50%">offset 0</span><span style="width:40%">10</span><span>18</span></div>
+        <ul class="field-legend">
+          <li data-field="type"><span class="k">type</span><span>video · audio · fec · audio-batch, per-packet and honest</span></li>
+          <li data-field="frame"><span class="k">frame/frag</span><span>what receivers reassemble and what NACK repair asks for by name</span></li>
+          <li data-field="len"><span class="k">payload</span><span>copied byte-for-byte; the server never opens it</span></li>
+        </ul>
+      </div>
+      <div>
+        <ul class="rack-rows" style="margin-top:0">
+          <li><span class="k">wire</span>text-line verbs over WebSocket; every grammar change lands in a golden transcript on both sides, same commit</li>
+          <li><span class="k">codecs</span>QOV video frames, QOA audio, Opus via WebCodecs, royalty-free end to end</li>
+          <li><span class="k">bots</span>admin-minted voice-only machine accounts with revocable bot_ tokens, minted over the wire or HTTP</li>
+          <li><span class="k">storage</span>SQLite default, Postgres/MySQL via env; the schema reconciles on every open</li>
+          <li><span class="k">clustering</span>rooms shard across nodes over a shared database; the client relocates mid-handshake</li>
+        </ul>
+        <div class="rack-cta">
+          <a class="btn quiet" href="spec.html">spec viewer</a>
+          <a class="btn quiet" href="../docs/PROTOCOL.md">protocol reference</a>
+          <a class="btn quiet" href="../docs/BOTS.md">bot api</a>
+          <a class="btn quiet" href="design.html">design system</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ straight talk ============ -->
+<section class="band" id="tradeoffs">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">06</span><span>straight talk</span><span class="spec">the trade-offs, in one list</span></div>
+    <h2>What qord is not.</h2>
+    <div class="straight" style="margin-top:clamp(32px,5vh,48px)">
+      <ul style="margin-top:0">
+        <li>not a game-streaming platform: camera tops out at 320×240 @ ~15 fps, tuned for talk floors; screen share is the flagship.</li>
+        <li>not a mobile app today: the browser client and desktop shell are the surfaces; mobile web is a stretch goal.</li>
+        <li>not end-to-end encrypted per channel: E2EE DMs (MLS) are explicitly later.</li>
+        <li>not multi-themed: dark only, on purpose.</li>
+        <li>not datagram-yet: v1 carries media over WebSocket relay; the datagram leg is a documented v2 plan behind the same control protocol.</li>
+      </ul>
+    </div>
+    <div class="rack-cta">
+      <a class="btn" href="index.html#self-host">run your own</a>
+      <a class="btn quiet" href="../README.md">read the quickstart</a>
+      <a class="btn quiet" href="../docs/GUIDE.md">the full guide</a>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <span class="foot-brand">
+        <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+        qord
+      </span>
+      <div class="foot-links">
+        <a href="index.html">landing</a>
+        <a href="design.html">design</a>
+        <a href="spec.html">spec</a>
+        <a href="../docs/GUIDE.md">guide</a>
+        <a href="../docs/PROTOCOL.md">protocol</a>
+        <a href="../docs/OPERATIONS.md">operations</a>
+        <a href="../docs/BOTS.md">bots</a>
+        <a href="../README.md">quickstart</a>
+      </div>
+    </div>
+    <p class="foot-meta">v1.0.0 · BSD-3-Clause · built on the QOV format family ·
+    screenshots are the real client, captured for the guide</p>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+  <img id="lb-img" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+  <p class="lb-cap" id="lb-cap"></p>
+</div>
+
+<script src="site.js"></script>
+<script>
+(function () {
+  "use strict";
+  /* lightbox: click a screenshot to enlarge; Esc or click closes */
+  var lb = document.getElementById("lightbox"),
+      img = document.getElementById("lb-img"),
+      cap = document.getElementById("lb-cap");
+  document.querySelectorAll(".tour .shot").forEach(function (shot) {
+    shot.setAttribute("tabindex", "0");
+    shot.setAttribute("role", "button");
+    shot.setAttribute("aria-label", "Enlarge: " + (shot.getAttribute("data-cap") || "screenshot"));
+    function open() {
+      var picture = shot.querySelector("img");
+      img.src = picture.src;
+      img.alt = picture.alt;
+      cap.textContent = shot.getAttribute("data-cap") || "";
+      lb.classList.add("open");
+    }
+    shot.addEventListener("click", open);
+    shot.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
+    });
+  });
+  function close() {
+    lb.classList.remove("open");
+    img.src = "";
+  }
+  lb.addEventListener("click", close);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && lb.classList.contains("open")) close();
+  });
+})();
+</script>
+</body>
+</html>

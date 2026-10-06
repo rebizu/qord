@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qord — community chat for bad internet</title>
+<meta name="description" content="qord is a self-hostable Discord alternative: rooms, voice, and video that adapt honestly on weak connections. Every tile shows its real quality. The server is yours. v1.0.">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='28' y='28' width='456' height='456' rx='96' fill='%23171c26' stroke='%23232833' stroke-width='6'/%3E%3Cpath fill='%235b8cff' fill-rule='evenodd' d='M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<style>
+  /* index-specific: the machinery dial */
+  .mach-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 72px); margin-top: clamp(40px, 6vh, 64px); align-items: start; }
+  .dial { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); padding: clamp(18px, 2.5vw, 28px); }
+  .dial-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); }
+  .dial-top .conn { color: var(--fg-0); font-size: 0.875rem; }
+  .stops { display: flex; gap: 6px; margin-top: 14px; }
+  .stops button {
+    flex: 1; font: inherit; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-1);
+    background: var(--bg-2); border: 1px solid var(--line); border-radius: 5px; padding: 7px 4px; cursor: pointer;
+  }
+  .stops button[aria-pressed="true"] { color: var(--fg-0); border-color: var(--accent); background: rgba(79,140,255,.10); }
+  .dial input[type="range"] { width: 100%; margin: 16px 0 6px; appearance: none; height: 2px; background: var(--line); border-radius: 1px; }
+  .dial input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent);
+    border: 3px solid var(--bg-1); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: ew-resize;
+  }
+  .dial input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%; background: var(--accent);
+    border: 3px solid var(--bg-1); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: ew-resize;
+  }
+  .dial-floor { margin-top: 22px; min-height: 190px; display: flex; align-items: flex-end; gap: 16px; }
+  .dial-floor .tile { transition: width 240ms ease-out; }
+  .dial-floor .who { white-space: normal; max-width: calc(100% - 12px); }
+  .dial-badges { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); }
+  .dial-badges b { color: var(--fg-1); font-weight: 600; }
+  .dial-note { margin-top: 14px; font-size: 0.8125rem; color: var(--fg-2); }
+  .dial-note .mono { font-size: 0.75rem; }
+  .survival-tag { color: var(--accent); }
+
+  /* hero: pinning + floor layout */
+  .floor { display: flex; flex-direction: column; gap: 14px; }
+  .t-native { width: 58%; } .t-low { width: 38%; }
+  .tile .mode button {
+    font-family: var(--mono); font-size: 0.6875rem; line-height: 1; padding: 3px 5px; border-radius: 3px;
+    background: rgba(5, 8, 6, 0.55); color: #cfd6cf; border: 1px solid rgba(255,255,255,0.14); cursor: pointer;
+  }
+  .tile .mode button.rung-chip { border-color: rgba(79,140,255,.6); color: #a7c6ff; }
+  .tile .mode button:hover { background: rgba(5, 8, 6, 0.8); }
+  .tile .mode button.pinned { border-color: var(--accent); color: #a7c6ff; background: rgba(79,140,255,.18); }
+  .floor-note { font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); }
+
+  /* reactions demo (chat ledger row) */
+  .rx-demo { grid-column: 2 / 4; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-1); padding: 14px 16px; max-width: 720px; }
+  .rx-msg { font-size: 0.9375rem; color: var(--fg-0); }
+  .rx-msg .from { font-family: var(--mono); font-size: 0.75rem; color: #a7c6ff; margin-right: 10px; }
+  .rx-msg .when { font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); margin-left: 10px; }
+  .rx-chips { display: flex; gap: 8px; margin-top: 10px; }
+  .rx-chips button {
+    font: inherit; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px;
+    background: var(--bg-2); color: var(--fg-1); border: 1px solid var(--line); border-radius: 999px;
+    padding: 3px 10px; cursor: pointer;
+  }
+  .rx-chips button:hover { border-color: var(--fg-2); }
+  .rx-chips button[aria-pressed="true"] { border-color: var(--accent); background: rgba(79,140,255,.10); color: var(--fg-0); }
+  .rx-hint { margin-top: 10px; font-family: var(--mono); font-size: 0.75rem; color: var(--fg-2); }
+
+  @media (max-width: 980px) {
+    .mach-grid { grid-template-columns: 1fr; }
+    .rx-demo { grid-column: 2 / 3; }
+  }
+  @media (max-width: 640px) {
+    .t-native { width: 100%; } .t-low { width: 58%; }
+    .dial-floor { flex-wrap: wrap; align-items: flex-start; }
+    .rx-demo { grid-column: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dial-floor .tile { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html" aria-label="qord — home">
+      <svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+      qord
+    </a>
+    <div class="nav-links">
+      <a href="index.html" aria-current="page">landing</a>
+      <a href="product.html">product</a>
+      <a href="design.html">design</a>
+      <a href="spec.html">spec</a>
+      <a href="../docs/PROTOCOL.md">docs</a>
+      <a class="btn" href="#self-host">run your own</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ 01 · the floor ============ -->
+<header class="hero" id="floor">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Community chat for bad&nbsp;internet.</h1>
+      <p class="sub">qord is a self-hostable Discord alternative: rooms, voice, and video
+      that adapt honestly on weak connections instead of dying quietly. Every
+      tile shows its real quality. The server is yours.</p>
+      <div class="hero-cta">
+        <a class="btn" href="#self-host">run your own</a>
+        <a class="btn quiet" href="#machinery">watch it adapt ↓</a>
+      </div>
+      <p class="hero-meta">v1.0.0&ensp;·&ensp;BSD-3-Clause&ensp;·&ensp;.NET&nbsp;10 single binary&ensp;·&ensp;SQLite / Postgres / MySQL</p>
+    </div>
+    <div class="floor" aria-label="Illustration: the qord video floor with honest quality badges (simulated test-pattern tiles). Click a tile's rung chip to pin it, like the real client.">
+      <div class="tile-row">
+        <figure class="tile t-native" style="margin:0">
+          <svg viewBox="0 0 320 240" role="img" aria-label="Test-pattern video tile, native rung 320×240">
+            <rect width="320" height="240" fill="#3fae4e"/>
+            <path d="M132 92 L196 120 L132 148 Z" fill="#2f8f3e"/>
+            <rect x="228" y="28" width="64" height="64" fill="none" stroke="#2f8f3e" stroke-width="6"/>
+          </svg>
+          <span class="ts mono" id="hero-ts-1">0:00:00.0</span>
+          <span class="mode"><span>auto</span><button type="button" class="rung-chip" id="pin-1" title="cycle rung mode: auto → pinned native → pinned 160×120">native</button></span>
+          <span class="who">● mika · <b id="hero-badge-1">rung 1 · 193 kbps · 0.2% loss</b></span>
+        </figure>
+        <figure class="tile t-low" style="margin:0">
+          <svg viewBox="0 0 320 240" role="img" aria-label="Test-pattern video tile, low rung 160×120">
+            <rect width="320" height="240" fill="#3fae4e"/>
+            <path d="M128 88 L200 120 L128 152 Z" fill="#2f8f3e"/>
+          </svg>
+          <span class="ts mono" id="hero-ts-2">0:00:00.0</span>
+          <span class="mode"><span>auto</span><button type="button" class="rung-chip" id="pin-2" title="cycle rung mode: auto → pinned native → pinned 160×120">160×120</button></span>
+          <span class="who">● opa · <b id="hero-badge-2">rung 2 · 42 kbps</b></span>
+        </figure>
+      </div>
+      <div class="audiotile">
+        <span class="speak-dot" aria-hidden="true"></span>
+        jukebox [bot] · audio · QOA
+        <span class="grow">DTX suppressed <b id="hero-dtx">41.2</b> MB</span>
+      </div>
+      <p class="floor-note">simulated tiles in the product’s real badge vocabulary; click a rung chip to pin it (the client’s real override)</p>
+    </div>
+  </div>
+</header>
+
+<!-- stack ruler -->
+<div class="ruler" role="navigation" aria-label="Page structure: descending the stack">
+  <div class="wrap ruler-in">
+    <a href="#floor"><span class="depth">01</span> the floor</a>
+    <a href="#machinery"><span class="depth">02</span> the machinery</a>
+    <a href="#format"><span class="depth">03</span> the format</a>
+    <a href="#server"><span class="depth">04</span> the server</a>
+    <a href="#self-host"><span class="depth">05</span> your rack</a>
+  </div>
+</div>
+
+<!-- ============ 02 · the machinery ============ -->
+<section class="band" id="machinery">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">02</span><span>depth: the machinery</span><span class="spec">per-tile badges · 2-rung simulcast · DTX · keyframe-gated switches</span></div>
+    <h2>The quality is on the record.</h2>
+    <div class="mach-grid">
+      <div>
+        <p class="lede">Other apps hide quality swings behind a spinner. qord prints them
+        on every tile (rung, bitrate, loss) and adapts in steps you can watch.
+        When the network sours, the room degrades calmly instead of freezing,
+        and the badges tell you exactly why.</p>
+        <ul class="honest-rows">
+          <li><span class="k">badges</span><span>every video tile carries its real rung, kbps and loss, merged from subscriber reports</span></li>
+          <li><span class="k">rungs</span><span>two simulcast tiers per camera (native 320×240 and a 160×120 floor); switches happen at keyframes, never mid-frame</span></li>
+          <li><span class="k">dtx</span><span>silence isn’t sent. DTX gating suppresses quiet mic windows, and the suppressed byte count is a visible stat</span></li>
+          <li><span class="k">survival</span><span>one toggle holds the whole floor at the 64 kbps level: “keeps video alive where other apps freeze”</span></li>
+          <li><span class="k">pin</span><span>don’t trust the auto-picker? pin any tile to any rung yourself (try the chips above)</span></li>
+        </ul>
+      </div>
+      <div>
+        <div class="dial">
+          <div class="dial-top">
+            <span>drag the connection:</span>
+            <span class="conn" id="dial-name">hotel wifi</span>
+          </div>
+          <input type="range" min="0" max="3" step="1" value="3" id="dial"
+                 aria-label="Simulated connection quality: fiber, 4G, 3G, hotel wifi">
+          <div class="stops" role="group" aria-label="Connection presets">
+            <button type="button" data-stop="0">fiber</button>
+            <button type="button" data-stop="1">4g</button>
+            <button type="button" data-stop="2">3g</button>
+            <button type="button" data-stop="3" aria-pressed="true">hotel wifi</button>
+          </div>
+          <div class="dial-floor" id="dial-floor">
+            <figure class="tile" id="dial-tile-1" style="margin:0;width:196px">
+              <svg viewBox="0 0 320 240" role="img" aria-hidden="true">
+                <rect width="320" height="240" fill="#3fae4e"/>
+                <path d="M132 92 L196 120 L132 148 Z" fill="#2f8f3e"/>
+                <rect x="228" y="28" width="64" height="64" fill="none" stroke="#2f8f3e" stroke-width="6"/>
+              </svg>
+              <span class="mode"><span id="dt1-mode">survival</span><span class="rung-chip" id="dt1-rung">160×120</span></span>
+              <span class="who">● mika · <span id="dt1-badge">survival · 29 kbps · 11.2% loss</span></span>
+            </figure>
+            <figure class="tile" id="dial-tile-2" style="margin:0;width:196px">
+              <svg viewBox="0 0 320 240" role="img" aria-hidden="true">
+                <rect width="320" height="240" fill="#3fae4e"/>
+                <path d="M128 88 L200 120 L128 152 Z" fill="#2f8f3e"/>
+              </svg>
+              <span class="mode"><span id="dt2-mode">survival</span><span class="rung-chip" id="dt2-rung">160×120</span></span>
+              <span class="who">● opa · <span id="dt2-badge">survival · 22 kbps · 13.8% loss</span></span>
+            </figure>
+          </div>
+          <div class="dial-badges">
+            <span>rtt <b id="dial-rtt">210 ms</b></span>
+            <span>nack repairs <b id="dial-nack">19</b></span>
+            <span>fec recovered <b id="dial-fec">38</b></span>
+            <span>DTX suppressed <b id="dial-dtx">41.2 MB</b></span>
+            <span id="dial-note-line"><b class="survival-tag">survival mode on: floor held at 64 kbps</b></span>
+          </div>
+        </div>
+        <p class="dial-note"><span class="mono">simulated demonstration.</span> the real
+        badges come from live REPORT stats relayed by the SFU, and rung switches
+        land on keyframes; this stand-in just moves so you can see the shape of it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 · the format ============ -->
+<section class="band" id="format">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">03</span><span>depth: the format</span><span class="spec">QOV · QOA · envelope-only SFU · royalty-free</span></div>
+    <h2>A media stack you can audit.</h2>
+    <p class="lede">Video rides QOV, a royalty-free format family built for real
+    networks; voice rides Opus and QOA. The server is envelope-only: it routes
+    on a 20-byte header and copies payload bytes untouched. It never opens
+    your media, and there is nothing to trust about that, because the format
+    spec and the protocol doc are both public. Don’t take that on faith: build
+    a packet below, take a QOA frame apart, or open the
+    <a href="spec.html">full spec viewer</a>.</p>
+    <div class="fmt-grid">
+      <div class="header-map">
+        <div class="cap">QOVP packet header: 20 bytes, the only thing the SFU reads — set the fields, watch the hex</div>
+        <div class="bytefield" role="img" aria-label="QOVP header field map: magic QOVP 4 bytes, version 1, packet type 1, sequence 4, frame id 4, fragment id 2, fragment count 2, payload size 2">
+          <div style="width:20%" class="hot" data-field="magic" tabindex="0">QOVP</div>
+          <div style="width:5%" data-field="ver" tabindex="0">ver</div>
+          <div style="width:5%" data-field="type" tabindex="0">type</div>
+          <div style="width:20%" data-field="seq" tabindex="0">seq u32</div>
+          <div style="width:20%" data-field="frame" tabindex="0">frame u32</div>
+          <div style="width:10%" data-field="frag" tabindex="0">frag u16</div>
+          <div style="width:10%" data-field="count" tabindex="0">#frag</div>
+          <div style="width:10%" data-field="len" tabindex="0">len</div>
+        </div>
+        <div class="byte-offs"><span style="width:50%">offset 0</span><span style="width:40%">10</span><span>18</span></div>
+        <div class="ctl" style="margin-top:16px">
+          <div><label for="b-type">packet type</label>
+            <select id="b-type">
+              <option value="0">video (0x00)</option>
+              <option value="1">audio (0x01)</option>
+              <option value="2">fec (0x02)</option>
+              <option value="3">audio-batch (0x03)</option>
+              <option value="240">keepalive (0xf0)</option>
+            </select></div>
+          <div><label for="b-seq">sequence u32</label><input id="b-seq" type="number" min="0" max="4294967295" value="1"></div>
+          <div><label for="b-frame">frame id u32</label><input id="b-frame" type="number" min="0" max="4294967295" value="1"></div>
+          <div><label for="b-frag">fragment id u16</label><input id="b-frag" type="number" min="0" max="65535" value="0"></div>
+          <div><label for="b-count">fragment count u16</label><input id="b-count" type="number" min="0" max="65535" value="3"></div>
+          <div><label for="b-len">payload size u16</label><input id="b-len" type="number" min="0" max="65535" value="1180"></div>
+        </div>
+        <div class="presets" role="group" aria-label="Real packet presets">
+          <button type="button" data-preset="0">video frag 0/3 · real</button>
+          <button type="button" data-preset="1">audio-batch · real</button>
+          <button type="button" data-preset="2">fec parity · real</button>
+          <button type="button" data-preset="3">keepalive · real</button>
+        </div>
+        <p class="build-total">on the wire: <b id="b-total">1200 bytes</b> · fragment budget: <b>1180</b> payload bytes (1200 − 20)</p>
+        <div class="hexdump" id="b-hex" aria-live="polite"></div>
+        <p class="hex-note" id="b-note"></p>
+        <ul class="field-legend">
+          <li data-field="type"><span class="k">type</span><span>video · audio · fec · audio-batch, per-packet and honest; the server never looks at it</span></li>
+          <li data-field="frame"><span class="k">frame/frag</span><span>what receivers reassemble and what NACK repair asks for by name</span></li>
+          <li data-field="len"><span class="k">payload</span><span>copied byte-for-byte, subscriber to subscriber; keyframe awareness arrives as control lines, not inspection</span></li>
+        </ul>
+      </div>
+      <ul class="fmt-rows">
+        <li><span class="k">royalty-free, on purpose</span><span>no patent-encumbered codecs anywhere in the pipeline: QOV frames, QOA audio, Opus via WebCodecs</span></li>
+        <li><span class="k">weak-hardware-friendly</span><span>the encoder targets 320×240 @ ~15 fps and stays smooth on old machines; the server is I/O-bound by design</span></li>
+        <li><span class="k">repair, visibly</span><span>light FEC plus a NACK replay window; the machinery panel counts every recovered packet</span></li>
+        <li><span class="k">screen share first</span><span>UI content is QOV’s best case: readable at the low rung under a simulated 300 kbps</span></li>
+        <li><span class="k">files you can parse</span><span>recordings are a flat, documented byte layout: header, reassembled chunks, END marker. no container mystique</span></li>
+      </ul>
+    </div>
+    <div class="fmt-grid" style="margin-top:clamp(28px, 4vh, 44px)">
+      <div class="lab">
+        <p class="cap">a real QOA frame, take it apart — click a slice</p>
+        <div class="framemap" id="q-map"></div>
+        <div class="slice-out" id="q-slice" aria-live="polite"></div>
+        <div class="play-row">
+          <button type="button" class="btn" id="q-play">play the decoded tone</button>
+          <span class="play-note">440 Hz · 255 samples · PCM straight from QoaDecoder · round-trip max error <b class="mono">0.0109</b></span>
+        </div>
+      </div>
+      <div class="lab">
+        <p class="cap">full frame hex — 128 bytes (hover regions in the map)</p>
+        <div class="hexdump" id="q-hex"></div>
+        <p class="hex-note">header: 1 channel · 16000 Hz · 255 samples · 128-byte frame. after the 16-byte LMS state, each 8-byte slice carries a 4-bit scale factor and twenty 3-bit codes.</p>
+        <p class="hex-note" style="margin-top:10px">reassemble real fragments and dissect a full QOV video frame on the <a href="spec.html">spec page</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 · the server ============ -->
+<section class="band" id="server">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">04</span><span>depth: the server</span><span class="spec">channels · moderation · recordings · federation · clustering</span></div>
+    <h2>Everything a community actually runs on.</h2>
+    <p class="lede">Voice and video get the headlines, but a community lives in
+    the rest of it. All of this ships in v1.0 (the
+    <a href="product.html">product page</a> tours each one with screenshots):</p>
+    <div class="ledger">
+      <div class="row">
+        <span class="name">channels</span>
+        <span class="desc">an explicit registry: create, rename (history, members and recordings move with it), categorize, archive. archiving hides without deleting.</span>
+        <span class="tag">admin</span>
+      </div>
+      <div class="row">
+        <span class="name">moderation</span>
+        <span class="desc">kick, ban with expiry, server-enforced mute that tears down live mics, bulk purge, slowmode, per-channel thresholds, plus an audit trail of every admin action and refusal.</span>
+        <span class="tag">roles</span>
+        <span class="shot"><img loading="lazy" src="../docs/guide/img/31-audit-trail.png" alt="qord audit trail panel listing admin actions with timestamps and outcomes" width="1440"></span>
+      </div>
+      <div class="row">
+        <span class="name">chat</span>
+        <span class="desc">markdown-lite rendered escape-first; reactions; author-only editing; paginated history; file uploads as unguessable links; full-text search; typing indicators; mentions and unread badges. try the reactions:</span>
+        <span class="tag">daily use</span>
+        <span class="rx-demo" id="rx-demo">
+          <p class="rx-msg" style="margin:0"><span class="from">opa</span>welcome to qord, built for bad internet<span class="when">14:24</span></p>
+          <div class="rx-chips" role="group" aria-label="Reaction demo: click to react or unreact">
+            <button type="button" data-emoji="👍" aria-pressed="true">👍 <span class="n">1</span></button>
+            <button type="button" data-emoji="❤️" aria-pressed="false">❤️ <span class="n">0</span></button>
+            <button type="button" data-emoji="😄" aria-pressed="false">😄 <span class="n">0</span></button>
+          </div>
+          <p class="rx-hint">idempotent like the real thing: relays carry the post-apply count</p>
+        </span>
+      </div>
+      <div class="row">
+        <span class="name">recordings</span>
+        <span class="desc">one envelope-only file per publisher, written through for live-tail replay; recording sessions group a room’s tracks; clips cut client-side get public share pages.</span>
+        <span class="tag">vod</span>
+        <span class="shot"><img loading="lazy" src="../docs/guide/img/18-recording-player.png" alt="qord recording replay player with timeline scrubber over dark interface" width="1440"></span>
+      </div>
+      <div class="row">
+        <span class="name">clip editor</span>
+        <span class="desc">a real multilane timeline: trims, fades, per-segment gain and pan, text overlays, picture-in-picture. exports a single .qov, replayable on shareable /e/ pages.</span>
+        <span class="tag">editor</span>
+        <span class="shot"><img loading="lazy" src="../docs/guide/img/23-editor-timeline.png" alt="qord clip editor with video lanes, audio waveform and inspector panel" width="1440"></span>
+      </div>
+      <div class="row">
+        <span class="name">watch together</span>
+        <span class="desc">a presenter-locked stage above chat: one playhead for the whole room, replaying any recording, rewinds included.</span>
+        <span class="tag">social</span>
+        <span class="shot"><img loading="lazy" src="../docs/guide/img/22-watch-stage.png" alt="qord watch-together stage playing a recording above the chat pane" width="1440"></span>
+      </div>
+      <div class="row">
+        <span class="name">invites &amp; identity</span>
+        <span class="desc">tokens are the whole auth story: no SMTP, no password resets. optional OIDC sign-in for identity; sessions you can revoke; invite uses, expiry and attribution.</span>
+        <span class="tag">auth</span>
+      </div>
+      <div class="row">
+        <span class="name">bots</span>
+        <span class="desc">admin-minted machine accounts with revocable tokens, deliberately voice-only: a bot is a mic in the room, not a script in your chat.</span>
+        <span class="tag">api</span>
+      </div>
+      <div class="row">
+        <span class="name">federation</span>
+        <span class="desc">one client holds N servers; invite links are shareable URLs; sessions stay scoped to the origin that issued them. a token for X is only ever sent to X.</span>
+        <span class="tag">phase 1</span>
+      </div>
+      <div class="row">
+        <span class="name">clustering</span>
+        <span class="desc">when one box isn’t enough: rooms shard across nodes over a shared database, and clients relocate mid-handshake without dropping a thing.</span>
+        <span class="tag">scale</span>
+      </div>
+      <div class="row">
+        <span class="name">clients</span>
+        <span class="desc">a browser client and an Electron desktop shell (AppImage / deb today; mac and win builds build on their target OS). dark only, on purpose.</span>
+        <span class="tag">native</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 · your rack ============ -->
+<section class="band" id="self-host" style="border-bottom:0">
+  <div class="wrap">
+    <div class="band-head"><span class="depth">05</span><span>depth: your rack</span><span class="spec">docker compose · single binary · sqlite → postgres/mysql</span></div>
+    <h2>The server is yours. Actually.</h2>
+    <div class="rack-grid">
+      <div>
+        <p class="lede">One service, one volume, one port. First boot prints an invite
+        token and a one-shot bootstrap token; the login screen sees a fresh
+        install and walks the owner claim. Your data is a directory you back
+        up.</p>
+        <ul class="rack-rows">
+          <li><span class="k">storage</span>SQLite by default; Postgres or MySQL via one env var, with a one-way import from an old SQLite file</li>
+          <li><span class="k">binary</span>a self-contained .NET 10 single file: no runtime install, no node process to babysit</li>
+          <li><span class="k">tls</span>a Caddyfile variant ships in deploy/ for the public-internet case</li>
+          <li><span class="k">caps</span>recording, clip and upload limits are env vars with honest defaults; retention sweeps run hourly</li>
+          <li><span class="k">scale-out</span>set QORD_NODE_ID, point two boxes at one database; rooms shard, clients follow</li>
+        </ul>
+        <div class="rack-cta">
+          <a class="btn" href="../README.md">read the quickstart</a>
+          <a class="btn quiet" href="../docs/OPERATIONS.md">operations manual</a>
+        </div>
+        <p style="margin-top:22px;font-size:0.9375rem">Joining someone else’s server instead?
+        Paste an invite link on the login screen; no account until you claim one.</p>
+      </div>
+      <div class="term">
+        <div class="term-bar">
+          deploy/ · first boot
+          <button class="copy" id="copy-btn" type="button" data-copy="#term-body">copy</button>
+        </div>
+<pre id="term-body"><span class="p">$</span> docker compose up --build -d
+<span class="cmt"># …builds the client, starts the server on :8080</span>
+<span class="p">$</span> docker compose logs qord | grep -E <span class="tok">'invite|bootstrap'</span>
+<span class="out">token (room invite):</span> <span class="tok">tok_9gf2k1…</span>
+<span class="out">bootstrap (claim the owner account, one-shot):</span> <span class="tok">boot_4kq1m8…</span>
+<span class="cmt"># open http://localhost:8080; the setup card asks for</span>
+<span class="cmt"># the bootstrap token; the first claim becomes the owner.</span></pre>
+      </div>
+    </div>
+
+    <div class="straight">
+      <h3>Straight talk</h3>
+      <ul>
+        <li>v1 ships a WebSocket relay only. a datagram leg is specced for v2, behind the same control protocol.</li>
+        <li>Dark is the only theme, on purpose.</li>
+        <li>Exported edit audio is mono QOA; pan is monitor-only in the editor today.</li>
+        <li>Camera tops out at 320×240 @ ~15 fps: tuned for talk floors, not game streams. Screen share is where QOV shines.</li>
+        <li>Channel switching is membership-gated: you switch to rooms your account belongs to.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <span class="foot-brand">
+        <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true"><path fill="#4f8cff" fill-rule="evenodd" d="M256 116a102 102 0 1 0 0 204 102 102 0 0 0 0-204zm0 52a50 50 0 1 1 0 100 50 50 0 0 1 0-100zM243 154h58v204h-58z"/></svg>
+        qord
+      </span>
+      <div class="foot-links">
+        <a href="product.html">product</a>
+        <a href="design.html">design</a>
+        <a href="spec.html">spec</a>
+        <a href="../docs/GUIDE.md">guide</a>
+        <a href="../docs/PROTOCOL.md">protocol</a>
+        <a href="../docs/OPERATIONS.md">operations</a>
+        <a href="../docs/BOTS.md">bots</a>
+        <a href="../README.md">quickstart</a>
+      </div>
+    </div>
+    <p class="foot-meta">v1.0.0 · BSD-3-Clause · built on the QOV format family ·
+    no frameworks, no webfonts, no trackers: it should have loaded on your bad internet</p>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+<script>
+(function () {
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- hero live badges + rung-pin cycling (the client's real override) ---------- */
+  var ts1 = document.getElementById("hero-ts-1"),
+      ts2 = document.getElementById("hero-ts-2"),
+      dtx = document.getElementById("hero-dtx"),
+      t0 = Date.now(), dtxMB = 41.2;
+  function jitter(base, spread, dp) {
+    return (base + (Math.random() * 2 - 1) * spread).toFixed(dp);
+  }
+  var pinTiles = [
+    { btn: document.getElementById("pin-1"), badge: document.getElementById("hero-badge-1"),
+      modes: [
+        { chip: "native", pinned: false, text: function (live) { return "rung 1 · " + live; } },
+        { chip: "pinned native", pinned: true, text: function (live) { return "rung 1 · " + live; } },
+        { chip: "pinned 160×120", pinned: true, text: function () { return "rung 2 · 42 kbps"; } }
+      ], state: 0, live: "193 kbps · 0.2% loss" },
+    { btn: document.getElementById("pin-2"), badge: document.getElementById("hero-badge-2"),
+      modes: [
+        { chip: "160×120", pinned: false, text: function (live) { return "rung 2 · " + live; } },
+        { chip: "pinned native", pinned: true, text: function () { return "rung 1 · 193 kbps · 0.2% loss"; } },
+        { chip: "pinned 160×120", pinned: true, text: function (live) { return "rung 2 · " + live; } }
+      ], state: 0, live: "42 kbps" }
+  ];
+  function renderPins() {
+    pinTiles.forEach(function (t) {
+      var m = t.modes[t.state];
+      t.btn.textContent = m.chip;
+      t.btn.classList.toggle("pinned", m.pinned);
+      t.badge.textContent = m.text(t.live);
+    });
+  }
+  pinTiles.forEach(function (t) {
+    t.btn.addEventListener("click", function () {
+      t.state = (t.state + 1) % t.modes.length;
+      renderPins();
+    });
+  });
+  function heroTick() {
+    var s = (Date.now() - t0) / 1000;
+    var mm = Math.floor(s / 60), ss = (s % 60).toFixed(1);
+    var stamp = "0:0" + mm + ":" + (ss < 10 ? "0" : "") + ss;
+    ts1.textContent = stamp; ts2.textContent = stamp;
+    pinTiles[0].live = jitter(193, 9, 0) + " kbps · " + jitter(0.2, 0.15, 1) + "% loss";
+    pinTiles[1].live = jitter(42, 4, 0) + " kbps";
+    renderPins();
+  }
+  if (!reduced) {
+    heroTick();
+    setInterval(heroTick, 1600);
+    setInterval(function () {
+      dtxMB += 0.1;
+      dtx.textContent = dtxMB.toFixed(1);
+    }, 2400);
+  } else {
+    heroTick();
+  }
+
+  /* ---------- machinery dial ---------- */
+  var STOPS = [
+    { name: "fiber",
+      t1: { mode: "auto", rung: "native", w: 240, kbps: 197, loss: 0.2 },
+      t2: { mode: "auto", rung: "native", w: 240, kbps: 204, loss: 0.4 },
+      rtt: "24 ms", nack: 0, fec: 2, dtx: "41.2 MB",
+      note: "", noteOn: false },
+    { name: "4g",
+      t1: { mode: "auto", rung: "native", w: 240, kbps: 96, loss: 1.1 },
+      t2: { mode: "auto", rung: "160×120", w: 196, kbps: 42, loss: 2.3 },
+      rtt: "61 ms", nack: 4, fec: 11, dtx: "41.2 MB",
+      note: "", noteOn: false },
+    { name: "3g",
+      t1: { mode: "auto", rung: "160×120", w: 196, kbps: 38, loss: 4.6 },
+      t2: { mode: "auto", rung: "160×120", w: 196, kbps: 31, loss: 7.9 },
+      rtt: "143 ms", nack: 12, fec: 27, dtx: "41.2 MB",
+      note: "", noteOn: false },
+    { name: "hotel wifi",
+      t1: { mode: "survival", rung: "160×120", w: 196, kbps: 29, loss: 11.2 },
+      t2: { mode: "survival", rung: "160×120", w: 196, kbps: 22, loss: 13.8 },
+      rtt: "210 ms", nack: 19, fec: 38, dtx: "41.2 MB",
+      note: "survival mode on: floor held at 64 kbps", noteOn: true }
+  ];
+  var dial = document.getElementById("dial"),
+      dialName = document.getElementById("dial-name"),
+      tiles = [
+        { el: document.getElementById("dial-tile-1"), mode: document.getElementById("dt1-mode"),
+          rung: document.getElementById("dt1-rung"), badge: document.getElementById("dt1-badge") },
+        { el: document.getElementById("dial-tile-2"), mode: document.getElementById("dt2-mode"),
+          rung: document.getElementById("dt2-rung"), badge: document.getElementById("dt2-badge") }
+      ],
+      rtt = document.getElementById("dial-rtt"),
+      nack = document.getElementById("dial-nack"),
+      fec = document.getElementById("dial-fec"),
+      dialDtx = document.getElementById("dial-dtx"),
+      noteLine = document.getElementById("dial-note-line"),
+      stopBtns = Array.prototype.slice.call(document.querySelectorAll(".stops button"));
+
+  function renderStop(i) {
+    var s = STOPS[i];
+    dialName.textContent = s.name;
+    tiles.forEach(function (t, j) {
+      var d = s["t" + (j + 1)];
+      t.el.style.width = d.w + "px";
+      t.mode.textContent = d.mode;
+      t.rung.textContent = d.rung;
+      t.badge.textContent = d.mode + " · " + d.kbps + " kbps · " + d.loss + "% loss";
+    });
+    rtt.textContent = s.rtt;
+    nack.textContent = s.nack;
+    fec.textContent = s.fec;
+    dialDtx.textContent = s.dtx;
+    noteLine.textContent = s.noteOn ? s.note : "";
+    stopBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.dataset.stop === String(i) ? "true" : "false");
+    });
+  }
+  dial.addEventListener("input", function () {
+    renderStop(parseInt(dial.value, 10));
+  });
+  stopBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      dial.value = b.dataset.stop;
+      renderStop(parseInt(b.dataset.stop, 10));
+    });
+  });
+  renderStop(3);
+
+  /* ---------- reactions demo (idempotent, like the wire) ---------- */
+  var rxBtns = Array.prototype.slice.call(document.querySelectorAll("#rx-demo .rx-chips button"));
+  rxBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var on = b.getAttribute("aria-pressed") === "true";
+      var n = b.querySelector(".n");
+      b.setAttribute("aria-pressed", on ? "false" : "true");
+      n.textContent = String(parseInt(n.textContent, 10) + (on ? -1 : 1));
+    });
+  });
+})();
+</script>
+</body>
+</html>
