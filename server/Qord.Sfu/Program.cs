@@ -212,8 +212,13 @@ var app = SfuApp.Build(builder, tokens, chat, rooms, identity, oidc, recordings,
     {
         var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(
             Path.GetFullPath(webDist));
+        // The welcome pages ship the docs as markdown (tools/landing/dist-copy.mjs
+        // -> webdist/docs). The default content-type provider doesn't know .md,
+        // which would 404 them; serve as plain text so browsers render inline.
+        var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        contentTypes.Mappings[".md"] = "text/plain; charset=utf-8";
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
-        app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = files, ContentTypeProvider = contentTypes });
     }
 });
 

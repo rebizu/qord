@@ -344,6 +344,7 @@
         {/each}
       {/if}
     </form>
+    <p class="about"><a href="/welcome/" target="_blank" rel="noopener">what is qord?</a></p>
   <ChannelBrowser origin={origin} onPick={(picked) => { room = picked; }} />
     <ServerSwitcher {servers} {origin} onSwitch={onSwitch} />
   </div>
@@ -356,6 +357,9 @@
     flex-direction: column;
     justify-content: center;
   }
+  .about { margin: 14px 0 0; font-size: 0.875rem; }
+  .about a { color: var(--fg-1); text-decoration: none; }
+  .about a:hover { color: var(--fg-0); text-decoration: underline; }
   form {
     width: min(340px, 90vw);
     align-self: center;

@@ -15,6 +15,10 @@ RUN npm i -g pnpm@12
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps ./apps
+# the self-host welcome pages + docs ride the web dist (tools/landing/dist-copy.mjs)
+COPY landing ./landing
+COPY docs ./docs
+COPY README.md ./README.md
 RUN pnpm install --filter @qord/web...
 RUN pnpm --filter @qord/web build
 
