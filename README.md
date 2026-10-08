@@ -28,7 +28,8 @@ bootstrap` command with a copy button), claim — you land in `#general` as
 the owner. The token only ever lives in the server log.
 
 A walkthrough of every feature with screenshots lives in
-[docs/GUIDE.md](docs/GUIDE.md).
+[docs/GUIDE.md](docs/GUIDE.md). Where the project is headed lives in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How sign-in works
 
