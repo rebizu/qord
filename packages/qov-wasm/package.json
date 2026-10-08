@@ -13,8 +13,9 @@
     }
   },
   "scripts": {
-    "build": "wasm-pack build --target nodejs --release --out-dir pkg && cp wasm.d.ts pkg/ 2>/dev/null || true",
-    "bench": "npm run build && esbuild bench/spike_bench.ts --bundle --platform=node --format=cjs --outfile=spike_bench.cjs --log-level=warning --alias:@qord/qov=../qov/src/index.ts && node spike_bench.cjs"
+    "build": "wasm-pack build --target nodejs --release --out-dir pkg",
+    "test": "npm run build && esbuild test/kernel_correctness.ts --bundle --platform=node --format=cjs --outfile=test/kernel_correctness.cjs --log-level=warning && node test/kernel_correctness.cjs",
+    "bench": "npm run build && esbuild bench/spike_bench.ts --bundle --platform=node --format=cjs --outfile=spike_bench.cjs --log-level=warning && node spike_bench.cjs"
   },
   "dependencies": {
     "@qord/qov": "workspace:*"

@@ -44,9 +44,9 @@ function main(): number {
   console.log('clear-on-MSG:');
   state.apply({ name: 'kim', user: 2 }, 1000);
   state.apply({ name: 'rene', user: 1 }, 1100);
-  state.clearBy('kim', 1200);
+  state.clearBy('kim');
   check(JSON.stringify(state.names(1300)) === JSON.stringify(['rene']), 'kim’s message clears her indicator instantly');
-  state.clearBy('ghost', 1400);
+  state.clearBy('ghost');
   check(JSON.stringify(state.names(1500)) === JSON.stringify(['rene']), 'clearing a non-typer is inert');
 
   console.log('self-ignore is the caller’s name filter (names() excludes by identity):');
