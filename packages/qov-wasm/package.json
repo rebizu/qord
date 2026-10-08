@@ -1,0 +1,26 @@
+{
+  "name": "@qord/qov-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SIMD128 WASM port of the QOV encoder hot loops (parity-gated against the verbatim TS reference in @qord/qov)",
+  "type": "module",
+  "main": "pkg/qov_wasm.js",
+  "types": "pkg/qov_wasm.d.ts",
+  "exports": {
+    ".": {
+      "types": "./wasm.d.ts",
+      "default": "./pkg/qov_wasm.js"
+    }
+  },
+  "scripts": {
+    "build": "wasm-pack build --target nodejs --release --out-dir pkg && cp wasm.d.ts pkg/ 2>/dev/null || true",
+    "bench": "npm run build && esbuild bench/spike_bench.ts --bundle --platform=node --format=cjs --outfile=spike_bench.cjs --log-level=warning --alias:@qord/qov=../qov/src/index.ts && node spike_bench.cjs"
+  },
+  "dependencies": {
+    "@qord/qov": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.3.3"
+  }
+}

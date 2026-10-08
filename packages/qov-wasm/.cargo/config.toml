@@ -1,0 +1,4 @@
+# SIMD128 (v128) is the whole point of this crate; bulk-memory +
+# nontrapping-fptoint are baseline on every evergreen browser and node >= 16.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128,+bulk-memory,+nontrapping-fptoint,+mutable-globals"]
