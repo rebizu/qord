@@ -87,12 +87,18 @@ export class VideoReceiver {
     this.audioSink = sink;
   }
 
-  /** Subscribes to a peer's video rung and renders into the canvas. */
+  /** Subscribes to a peer's video rung and renders into the canvas. When
+   * the tile is PINNED (settings default or manual), the pin decides the
+   * rung — the ladder publishes [3, 1, 2] and last-event-wins would leave
+   * every pinned viewer on the floor rung. 'auto' tiles keep the event
+   * rung (screen's dual-rung subscribe path, unchanged). */
   subscribe(peer: PeerVideo, rung: Rung, canvas: HTMLCanvasElement): void {
-    const sid = peer.sids[rung];
+    const mode = this.modeFor(peer);
+    const effective: Rung = mode !== 'auto' && peer.sids[mode] !== undefined ? mode : rung;
+    const sid = peer.sids[effective];
     if (sid === undefined || this.sids.has(sid)) return;
-    peer.activeRung = rung;
-    peer.stats.rung = rung;
+    peer.activeRung = effective;
+    peer.stats.rung = effective;
 
     const ctx = canvas.getContext('2d')!;
     const state: SidState = {
@@ -485,6 +491,10 @@ export class VideoReceiver {
       picker = new RungPicker();
       this.pickers.set(key, picker);
     }
+    // The picker's internal rung is only valid while IT owns the tile —
+    // pins and manual switches move the subscription behind its back, so
+    // re-anchor before every decision (stale-state churn: wasm live gate).
+    picker.resync(peer.activeRung);
     const decided = picker.feed(lossPercent);
     if (decided === peer.activeRung) return;
     // The subscriber can only move along rungs the publisher actually

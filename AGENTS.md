@@ -103,6 +103,7 @@ pnpm is provisioned via corepack (`corepack enable --install-directory
 - Dual-rung simulcast = two sids per video publisher (native + 160×120),
   each with its own QovStreamSender. Camera capture is capped at
   320×240 @ ~15 fps — the JS QOV encoder at 30 fps dual-rung crashes tabs.
+  (Superseded by the WASM path — see the wasm-encoder notes below.)
 - The sender encode loop is timer-driven, NOT rAF: background tabs pause
   rAF and would silently stop the stream for everyone else.
 - `QovStreamingDecoder` on a live stream: feed chunks into a growing buffer,
@@ -1196,3 +1197,57 @@ presence, settings+switcher, message-editing, typing) + the release cut.
 - Verify the built installer with innoextract -l (payload listing); exe
   lands root-owned in /tmp (container) — copy, don't move, then clean the
   tmp file via an alpine rm container.
+
+## WASM video encoder notes (added after wasm-encoder_20261008)
+
+- `packages/qov-wasm` (@qord/qov-wasm): Rust/wasm-pack SIMD128 port of the
+  encoder hot loops — FDCT/IDCT-Raw (f32x4, two separable passes, no
+  transpose) + quantize+zigzag+deadzone+RLE (scalar, js_round semantics).
+  Two flavors per transform: f64 scalar (byte-identical to the TS
+  hot-loop port — the correctness anchor) and SIMD (decode-equivalent;
+  a single coefficient tie-flip drifts ~0.1-0.6% of bytes at delta ≤19
+  and stays CONSTANT — parity gate: maxAbsDelta ≤ 30 (the pipeline's own
+  loss budget, m2_roundtrip MAE<30) + ≤1% divergent bytes + keyframe
+  purity). `pnpm --filter @qord/qov-wasm test` = kernel 10/10 + parity.
+- The spike verdict (tracks/wasm-encoder_20261008/notes/spike.md): SIMD
+  is 21-22× the TS hot loop; the hot loop was ~90% of a 640×480 frame —
+  additive projection 240p30 ≈ 10ms / 480p15 ≈ 49ms vs 33/67ms budgets.
+  Real-encoder stripe-fixture: 2× end to end (skip-heavy content stresses
+  it less); worst-case all-coded fixtures stress it more.
+- QovWasmEncoder mirrors the QovEncoder surface (drop-in): keyframes stay
+  TS (QOI-style plane coder, byte-identical), P-frames ride the Rust
+  PlanePFrameCoder (residual, skip threshold, skip chains, block coding,
+  clamp(prev+rec) reconstruction). `encodeAudioOpus` mirrors the TS
+  audio-chunk framing — combined publishers are legal on the WASM path;
+  `setQuality` moves lossyParams mid-stream and the per-block qp-delta
+  byte (0x40+Δ) keeps the decoder honest. Honest throws for out-of-scope
+  configs (alpha, QOA, motion, refresh, range, structured, lossless).
+- Node/browser entry split: the pure core (src/encoder.ts) has NO node
+  builtins; src/index.ts wires the nodejs glue (pkg/), browser.ts the web
+  glue (pkg-web/); apps/web vite-aliases @qord/qov-wasm → browser.ts.
+  Feature detection = the SIMD module compiling at init (never UA-sniff);
+  failure ⇒ TS encoder fallback. Toolchain: rustup + wasm-pack live in
+  ~/.local/bin (symlinked) so pnpm script `sh` finds them.
+- Wire: rungs are 1|2|3 (additive; 640×480 = rung 3, highest) — golden
+  fixture both sides + PROTOCOL.md; PUBS/PUBLISHED rung parsing is
+  count-agnostic (any numeric rung). The SFU stays count-agnostic (fan-out
+  by sid subscribers; rung is passthrough).
+- Camera topology: 240p modes keep the combined single-sid shape
+  (mixed-recordings preserved byte-for-byte); 480p/adaptive publish
+  [3, 1, 2] with the mic interleaved on EVERY rung sid (viewers hear the
+  capture at any rung); session recordings keep only the publisher's
+  HIGHEST camera rung (Room.IsTopCameraRung) so the mic never sums twice —
+  screen rungs stay per-sid. Adaptive topology changes rebuild the camera
+  (survival precedent); fps-only switches apply live.
+- LIVE-GATE lessons (tools/gate wasm-live): headless background tabs
+  suspend rAF (the receiver paints on rAF) — checks that read pixels must
+  `Target.activateTarget` the tab first; the PUBLISHER needs
+  --disable-background-timer-throttling (66ms encode interval throttled
+  to ~1/s otherwise). `bindVideoCanvas` walked hardcoded [1,2] on every
+  panel re-render and silently re-subscribed pinned rung-3 tiles to the
+  floor — the rebind must resolve the tile's PIN (receiver modeFor).
+  RungPicker state goes stale while a tile is pinned — resync to the
+  actual rung before every adaptation feed (a release-at-3 "climbed"
+  1→2→3 and churned switches). pnpm passes `--` through to gate argv.
+  The loss ratchet at 25% multi-drops (3→2→1) — assert the invariant
+  (below 3, recovers to 3 when loss clears), not an exact rung.

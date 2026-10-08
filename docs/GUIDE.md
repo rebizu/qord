@@ -89,11 +89,18 @@ under *settings & machinery*.
 
 ## Video
 
-Turn the camera on and you publish a two-rung simulcast: native
-resolution plus a 160×120 floor. Every remote tile carries an honest
-quality HUD — resolution, rung, bitrate, fps, loss — and a rung picker:
-`auto` adapts to your REPORTed bandwidth, or pin a rung manually
-(the badge names the cause: `pinned 160×120`, `low bw — 160×120`).
+Turn the camera on and you publish a simulcast ladder — the capture mode
+(settings → network → camera capture) decides how many rungs: the default
+320×240 @ 15 fps publishes native + the 160×120 floor; 640×480 @ 15 fps
+and `adaptive` add a third 640×480 rung on top (the WASM encoder carries
+it — every modern browser; without it the camera stays at the default
+honestly). At 640×480 the mic rides every rung, so viewers hear you at
+any quality. Every remote tile carries an honest quality HUD —
+resolution, rung, bitrate, fps, loss — and a rung picker: `auto` adapts
+to your REPORTed bandwidth (three rungs now), or pin a rung manually
+(the badge names the cause: `pinned 640×480`, `pinned 160×120`,
+`low bw — 160×120`). `adaptive` publishers show the measured encode time
+in *settings & machinery* — the choice is visible, never hidden.
 
 ![Voice with two camera tiles](guide/img/12-voice-remote-tile.png)
 
@@ -244,8 +251,9 @@ Away (hollow dot) is client-driven: a hidden window for five minutes.
 
 The ⚙ in the header opens devices (output switches live, mic/camera at
 the next open), rebindable mute/deafen/survival chords stored per
-server, the survival toggle, a default rung for new video tiles,
-notifications, and the about panel.
+server, the survival toggle, a default rung for new video tiles
+(320×240 native / 160×120 / 640×480), the camera capture mode, and the
+about panel.
 
 ![settings](img/35-settings.png)
 

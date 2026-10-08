@@ -12,11 +12,10 @@ invented; items marked **owner decision** can't move without you.
 The differentiator is "usable on bad internet", so the next cut goes at the
 encoder ceiling:
 
-- **Video encoder headroom.** The pure-TS QOV encoder caps camera capture at
-  320×240 @ ~15 fps (30 fps dual-rung crashes tabs). A WASM-SIMD encoder is
-  the documented path to 640×480 and/or 30 fps without leaving the
-  royalty-free QOV format. Decides whether a **third rung** gets added
-  (**owner decision** — two rungs were sized for v1 on demand only).
+- **Video encoder headroom.** SHIPPED (wasm-encoder_20261008): the
+  WASM-SIMD encoder carries 640×480 @ 15 fps and 320×240 @ 30 fps, and the
+  simulcast ladder grew to three rungs (640×480 / 320×240 / 160×120) with
+  an adaptive-by-encode-time capture mode.
 - **Audio quality.** Voice is Opus 16 kHz mono and the clip editor exports
   mono QOA with monitor-only pan. Wideband/fullband voice (48 kHz) and a
   stereo QOA export close both documented limitations (pan preview-only

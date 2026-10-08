@@ -125,6 +125,17 @@ function main(): number {
     check(picker.feed(3) === 2, 'loss < 5 upgrades back up one step');
   }
 
+  // --- Picker resync: releasing a pin leaves the internal state stale —
+  // re-anchor before the next decision (wasm live gate catch).
+  {
+    const picker = new RungPicker();
+    picker.resync(3);
+    check(picker.feed(1) === 3, 'resynced to 3: clean loss holds rung 3 (no phantom climb)');
+    check(picker.feed(12) === 2, 'resynced to 3: loss drops one step to 2');
+    picker.resync(1);
+    check(picker.feed(12) === 1, 'resynced to 1: the floor holds under loss');
+  }
+
   // --- Keyframe gate: render only after the gate opens post-switch
   {
     const gate = new KeyframeGate();

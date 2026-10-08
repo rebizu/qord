@@ -112,8 +112,8 @@ touching its data (there is no hard delete). Fresh servers start with
   pings for mentions while the window is hidden (🔔 in the header).
 - **Settings (⚙) and Ctrl+K**: device pickers (output switches live),
   rebindable mute/deafen/survival chords per server, the survival
-  toggle, a default video rung for new tiles, and a fuzzy channel
-  switcher. Dark is the only theme, on purpose.
+  toggle, a default video rung for new tiles, the camera capture mode,
+  and a fuzzy channel switcher. Dark is the only theme, on purpose.
 
 ## Moderation extras
 
@@ -290,7 +290,9 @@ entry policy (lock a channel against anonymous joins, or make it
 aggregated chips); per-channel post/voice role gates; **link sharing** — invites copy as `https://<host>/join/…`
 deep links, sessions stay scoped to the issuing origin, and the login switcher
 holds one identity per server (see [Linking two servers](#linking-two-servers));
-N-way voice and 2-rung simulcast video with a survival-mode
+N-way voice and simulcast video — a three-rung ladder (640×480 / 320×240
+/ 160×120) carried by a WASM-SIMD encoder with capture modes (320×240@15
+default, @30, 640×480@15, adaptive-by-encode-time) and a survival-mode
 toggle; screen share; admin-gated **recording sessions** (one envelope-only
 file per publisher, synced multi-track playback); browser-cut **clips** with
 public share pages (`/c/<id>`); a **clip editor** (`/edit/<id>`) that renders

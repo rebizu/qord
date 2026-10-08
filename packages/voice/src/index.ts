@@ -234,6 +234,14 @@ export class SimulcastRouter {
 export class RungPicker {
   private current: Rung = 1;
 
+  /** Re-anchors the picker to the tile's ACTUAL rung — releasing a pin (or
+   * any path that moves the subscription outside the picker) leaves the
+   * internal state stale; feeding a stale state churns switches (the wasm
+   * live gate caught a release-at-rung-3 "climbing" 1→2→3). */
+  resync(rung: Rung): void {
+    this.current = rung;
+  }
+
   feed(lossPercent: number): Rung {
     // One step per decision (3→2→1 on loss, back up on clean loss) — the
     // same hysteresis thresholds as the two-rung era, applied per step.

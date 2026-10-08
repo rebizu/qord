@@ -56,6 +56,15 @@ export interface VoiceState {
   videoTiles: VideoTileState[];
   cameraOn: boolean;
   screenOn: boolean;
+  /** Local video sender machinery (wasm-encoder_20261008): frames, the
+   * honest capture label and the measured ladder encode time. */
+  videoStats: {
+    framesEncoded: number;
+    keyframesSent: number;
+    currentQuality: number;
+    capture: string;
+    lastEncodeMs: number;
+  };
   /** Survival mode (survival-mode_20260924): pins subscriptions to the
    * 160×120 floor and publishes only the low rung. Remembered. */
   survival: boolean;
@@ -101,6 +110,7 @@ export class VoiceSession {
     screenViewers: 0,
     settings: { dtx: true, mode: 'vad', lossRate: 0, pttKey: 'Space' },
     stats: { suppressedBytes: 0, chunksSent: 0, chunksSuppressed: 0, packetsDroppedByLoss: 0, packetsReceived: 0 },
+    videoStats: { framesEncoded: 0, keyframesSent: 0, currentQuality: 60, capture: '', lastEncodeMs: 0 },
   };
 
   subscribe(listener: (state: VoiceState) => void): () => void {
@@ -295,6 +305,10 @@ export class VoiceSession {
         this.videoReceiver?.setAudioSink((sid, chunk) => this.receiver?.onCombinedChunk(sid, chunk));
       }
       await this.videoSender.start();
+      this.videoStatsTimer = window.setInterval(() => {
+        if (!this.videoSender) return;
+        this.update({ videoStats: { ...this.videoSender.stats } });
+      }, 1000);
       this.update({ cameraOn: true, error: '' });
     } catch (e) {
       this.update({ error: e instanceof Error ? e.message : String(e) });
@@ -324,7 +338,13 @@ export class VoiceSession {
     }
   }
 
+  private videoStatsTimer: number | null = null;
+
   async cameraOff(): Promise<void> {
+    if (this.videoStatsTimer !== null) {
+      clearInterval(this.videoStatsTimer);
+      this.videoStatsTimer = null;
+    }
     if (this.videoSender) {
       await this.videoSender.stop();
       this.videoSender = null;
@@ -565,13 +585,20 @@ export class VoiceSession {
   private canvases = new Map<string, HTMLCanvasElement>();
   private canvasHooks = new Set<string>();
 
-  /** Panel binding: provides the visible canvas for a peer's video tile. */
+  /** Panel binding: provides the visible canvas for a peer's video tile.
+   * The subscribe rung follows the tile's PIN (settings default or manual)
+   * when that rung exists — a canvas rebind must not silently pull a
+   * pinned rung-3 tile down to the floor (the wasm live gate caught the
+   * hardcoded [1, 2] walk doing exactly that on every panel re-render).
+   * 'auto' tiles keep the rung-1-first order (the picker climbs). */
   bindVideoCanvas(key: string, canvas: HTMLCanvasElement): void {
     this.canvases.set(key, canvas);
     this.canvasHooks.add(key);
     const peer = this.peerVideos.get(key);
     if (peer && this.videoReceiver) {
-      for (const rung of [1, 2] as const) {
+      const mode = this.videoReceiver.modeFor(peer);
+      const order: (1 | 2 | 3)[] = mode !== 'auto' ? [mode] : [1, 2, 3];
+      for (const rung of order) {
         if (peer.sids[rung] !== undefined) {
           this.videoReceiver.subscribe(peer, rung, canvas);
           break;

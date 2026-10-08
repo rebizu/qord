@@ -41,6 +41,9 @@ export interface VideoSenderStats {
   currentQuality: number;
   /** The capture the sender is actually running (honest machinery copy). */
   capture: string;
+  /** Measured wall time of the last frame's full ladder encode (ms) — the
+   * machinery panel's encode-time row (honesty is the brand). */
+  lastEncodeMs: number;
 }
 
 export interface VideoSenderOptions {
@@ -110,6 +113,7 @@ export class VideoSender {
       keyframesSent: 0,
       currentQuality: 60,
       capture: CAPTURE_SPECS[this.concrete].label,
+      lastEncodeMs: 0,
     };
     this.ladder.onQualityChanged = (q) => {
       this.stats.currentQuality = Math.round(q);
@@ -283,6 +287,7 @@ export class VideoSender {
     else pipeline.encoder.encodePFrame(image.data, ts);
     const encodeMs = performance.now() - t0;
     this.stats.framesEncoded++;
+    this.stats.lastEncodeMs = Math.round(encodeMs * 10) / 10;
 
     // 'adaptive' only: the rolling window watches the LADDER cost (all
     // pipelines per pushed frame — the real frame-period load). A same-

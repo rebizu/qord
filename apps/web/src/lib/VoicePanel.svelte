@@ -305,6 +305,14 @@
       <dd>{voice.stats.packetsDroppedByLoss}</dd>
       <dt>packets received</dt>
       <dd>{voice.stats.packetsReceived}</dd>
+      {#if voice.cameraOn}
+        <dt>video capture</dt>
+        <dd>{voice.videoStats.capture || '—'}</dd>
+        <dt>video frames encoded</dt>
+        <dd>{voice.videoStats.framesEncoded}</dd>
+        <dt>video encode (last frame, full ladder)</dt>
+        <dd>{voice.videoStats.lastEncodeMs} ms</dd>
+      {/if}
     </dl>
   </details>
 </aside>
