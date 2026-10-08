@@ -23,12 +23,12 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
   within lossy epsilon; chunk-stream shape equality (framing, CONFIG header) — 5ea3fdd
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Rust port to parity (Green)
+## Phase 2: Rust port to parity (Green) [checkpoint: 2414325]
 
-- [ ] Task: Port the hot loops until the parity harness passes on the full
+- [x] Task: Port the hot loops until the parity harness passes on the full
   fixture set (decode-equivalent, not byte-identical — lossy epsilon);
   bindings shaped like the encoder surface VideoSender consumes; TS
-  reference untouched; `npm run selftest` stays green
+  reference untouched; `npm run selftest` stays green — 2414325
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Third rung — wire (dual contract, one commit)
