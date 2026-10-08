@@ -7,11 +7,11 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 
 ## Phase 0: Spike — measure before committing [no code ships]
 
-- [ ] Task: Rust crate skeleton (wasm-pack, SIMD128) porting the DCT +
+- [x] Task: Rust crate skeleton (wasm-pack, SIMD128) porting the DCT +
   quantize + run-length hot loops; microbench vs the TS loops on fixture
   frames; full-frame times at 640×480 and 320×240; report into
   `notes/spike.md` with the LOCKED capture-mode targets and the three-rung
-  budget verdict (spec: adaptive/three-rung ship-behavior depends on this)
+  budget verdict (spec: adaptive/three-rung ship-behavior depends on this) — 8f23c3e
 - [ ] Task: tech-stack.md dated note (Rust + wasm-pack join the stack);
   Phase Verification & Checkpoint (Refer to workflow.md)
 
