@@ -17,10 +17,10 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 
 ## Phase 1: packages/qov-wasm + parity harness (Red)
 
-- [ ] Task: Scaffold `packages/qov-wasm` (workspace package, wasm-pack build
+- [x] Task: Scaffold `packages/qov-wasm` (workspace package, wasm-pack build
   wired into pnpm -r build); node parity harness tests FAILING first: fixture
   pixel matrices → TS encoder vs WASM encoder → QovStreamingDecoder → pixels
-  within lossy epsilon; chunk-stream shape equality (framing, CONFIG header)
+  within lossy epsilon; chunk-stream shape equality (framing, CONFIG header) — 5ea3fdd
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Rust port to parity (Green)
