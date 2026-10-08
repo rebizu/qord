@@ -54,16 +54,16 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
   switches, override suppression); Phase Verification & Checkpoint
   (Refer to workflow.md) — 43b5abd
 
-## Phase 5: Gates + docs + close
+## Phase 5: Gates + docs + close [checkpoint: 045c58d]
 
-- [ ] Task: Live gate (tools/gate): adaptive publisher at 640×480@15
+- [x] Task: Live gate (tools/gate): adaptive publisher at 640×480@15
   sustained (no tab crash — the M2 failure mode), three viewers on rungs
   1/2/3 simultaneously, badges honest, forced loss drops viewed rung;
-  machinery panel shows encode time
-- [ ] Task: Full battery (`npm run selftest`, `dotnet test server/Qord.slnx`,
+  machinery panel shows encode time — 045c58d
+- [x] Task: Full battery (`npm run selftest`, `dotnet test server/Qord.slnx`,
   `pnpm -r build`); README video section + GUIDE updated (30 fps cap note
   superseded); AGENTS.md track notes; Phase Verification & Checkpoint
-  (Refer to workflow.md)
+  (Refer to workflow.md) — 045c58d
 
 ## Phase: Review Fixes
 - [ ] Task: Apply review suggestions
