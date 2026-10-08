@@ -66,4 +66,4 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
   (Refer to workflow.md) — 045c58d
 
 ## Phase: Review Fixes
-- [ ] Task: Apply review suggestions
+- [x] Task: Apply review suggestions — 5ca045d
