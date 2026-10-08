@@ -205,7 +205,7 @@ export const Verbs = {
   roleSet(userId: number, role: string): string {
     return `ROLE_SET user=${userId} role=${role}`;
   },
-  publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2, kind?: 'screen'): string {
+  publish(sid: number, media: 'video' | 'audio', rung?: 1 | 2 | 3, kind?: 'screen'): string {
     let line = `PUBLISH ${sid} ${media}`;
     if (rung !== undefined) line += ` rung=${rung}`;
     if (kind !== undefined) line += ` kind=${kind}`;
@@ -214,7 +214,7 @@ export const Verbs = {
   unpublish(sid: number): string {
     return `UNPUBLISH ${sid}`;
   },
-  subscribe(sid: number, rung: 'auto' | 1 | 2 = 'auto'): string {
+  subscribe(sid: number, rung: 'auto' | 1 | 2 | 3 = 'auto'): string {
     return rung === 'auto' ? `SUBSCRIBE ${sid} rung=auto` : `SUBSCRIBE ${sid} rung=${rung}`;
   },
   unsubscribe(sid: number): string {
@@ -389,7 +389,7 @@ export type ServerEvent =
   | { kind: 'purged'; room: string; count: number; by: string }
   | { kind: 'channelRow'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
   | { kind: 'channel'; name: string; chanKind: 'text' | 'voice'; topic: string | null; pos: number; category: string | null; catPos: number; anon: boolean; disc: boolean; archived: boolean }
-  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; kind: PubKind }> }
+  | { kind: 'pubs'; entries: Array<{ name: string; sid: number; media: 'video' | 'audio'; rung: number | null; kind: PubKind }> }
   | { kind: 'presence'; name: string; muted: boolean; deafened: boolean }
   | { kind: 'speaking'; name: string; speaking: boolean }
   | { kind: 'keyframe'; sid: number; frameId: number }
@@ -403,8 +403,8 @@ export type ServerEvent =
   | { kind: 'invites'; count: number }
   | { kind: 'invite'; token: string; room: string; maxUses: number; uses: number; expiresMs: number | null; revoked: boolean }
   | { kind: 'viewers'; sid: number; count: number }
-  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
-  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: 1 | 2 | null; pubKind: PubKind }
+  | { kind: 'published'; name: string; sid: number; media: 'video' | 'audio'; rung: number | null; pubKind: PubKind }
+  | { kind: 'unpublished'; name: string; sid: number; media: 'video' | 'audio'; rung: number | null; pubKind: PubKind }
   | { kind: 'recording'; rec: number; sid: number; state: 'started' | 'stopped' }
   | { kind: 'recordings'; count: number }
   | { kind: 'recordingRow'; rec: number; room: string; publisher: string; startedMs: number; endedMs: number; sizeBytes: number; state: 'recording' | 'completed'; sess: number }
@@ -624,7 +624,9 @@ export function parseServerLine(line: string): ServerEvent {
             const parts = entry.split(':');
             const [name, sid, media] = parts;
             const rawRung = parts[3];
-            const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
+            // Rungs are count-agnostic passthrough (third rung landed with
+            // wasm-encoder_20261008): any numeric rung parses as a number.
+            const rung = rawRung !== undefined && /^\d+$/.test(rawRung) ? Number(rawRung) : null;
             const rawKind = parts[4];
             const kind: PubKind = rawKind === 'screen' ? 'screen' : null;
             return {
@@ -667,7 +669,8 @@ export function parseServerLine(line: string): ServerEvent {
       const sid = Number(parsed.args['sid'] ?? '0');
       const name = decodeArg(parsed.args['name'] ?? '');
       const rawRung = parsed.args['rung'];
-      const rung = rawRung === '1' || rawRung === '2' ? (Number(rawRung) as 1 | 2) : null;
+      // Count-agnostic passthrough (see PUBS above).
+      const rung = rawRung !== undefined && /^\d+$/.test(rawRung) ? Number(rawRung) : null;
       const pubKind: PubKind = parsed.args['kind'] === 'screen' ? 'screen' : null;
       return parsed.verb === 'PUBLISHED'
         ? { kind: 'published', name, sid, media, rung, pubKind }

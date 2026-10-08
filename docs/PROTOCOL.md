@@ -67,9 +67,9 @@ AUTH ses_abc123            → OK + IDENT user=1 name=alice discrim=1234 role=me
 | `MSG` | `text=` | session, `post_min`, slowmode | chat message (bots refused); a per-room `slowmode_s` gap is enforced per session — too fast is an ERR, never an abort |
 | `PRESENCE` | `muted=` `deafened=` | session | voice state broadcast |
 | `SPEAKING` | `state=on\|off` | session | speaking indicator |
-| `PUBLISH` | `sid` [positional], `media=audio\|video`, `rung=1\|2` (video requires), `kind=screen` (optional) | session, `voice_min` for audio; bots: one audio sid only, video refused | start publishing a media track |
+| `PUBLISH` | `sid` [positional], `media=audio\|video`, `rung=1\|2\|3` (video requires), `kind=screen` (optional) | session, `voice_min` for audio; bots: one audio sid only, video refused | start publishing a media track |
 | `UNPUBLISH` | `sid` | publisher | stop a track |
-| `SUBSCRIBE` | `sid`, `rung=auto\|1\|2` | member (voice_min for audio sid) | subscribe; re-SUBSCRIBE on a subscribed sid updates the rung in place |
+| `SUBSCRIBE` | `sid`, `rung=auto\|1\|2\|3` | member (voice_min for audio sid) | subscribe; re-SUBSCRIBE on a subscribed sid updates the rung in place |
 | `UNSUBSCRIBE` | `sid` | subscriber | stop receiving |
 | `KEYFRAME` | `sid=` `frame_id=` | publisher | announce a keyframe (relayed to that sid's subscribers) |
 | `KEYFRAMEREQ` | `sid=` | subscriber | request a keyframe (≤1/s token bucket) |

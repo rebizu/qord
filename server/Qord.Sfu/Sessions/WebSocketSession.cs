@@ -604,9 +604,9 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
                 {
                     rung = control.Args.TryGetValue("rung", out var rawRung)
                         ? int.Parse(rawRung)
-                        : throw new ControlLineFormatException("video PUBLISH requires rung=1|2");
-                    if (rung is not (1 or 2))
-                        throw new ControlLineFormatException("v1 simulcast rungs are 1|2");
+                        : throw new ControlLineFormatException("video PUBLISH requires rung=1|2|3");
+                    if (rung is not (1 or 2 or 3))
+                        throw new ControlLineFormatException("supported simulcast rungs are 1|2|3");
                 }
                 var kind = control.Args.TryGetValue("kind", out var rawKind) ? rawKind : null;
                 // Bots are voice-only (bot-api_20260924): exactly one live

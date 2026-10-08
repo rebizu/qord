@@ -231,14 +231,12 @@ function buildLine(label: string): string {
     case 'auth': return Verbs.auth('tok_abc123');
     case 'publish': return Verbs.publish(3, 'video');
     case 'publishRung': return Verbs.publish(5, 'video', 1);
-    // rung=3 lands with the third-rung wire work; the casts keep tsc green
-    // while only the parse legs are red (types widen in the impl commit).
-    case 'publishRung3': return Verbs.publish(8, 'video', 3 as unknown as 1 | 2);
+    case 'publishRung3': return Verbs.publish(8, 'video', 3);
     case 'publishScreen': return Verbs.publish(6, 'video', 1, 'screen');
     case 'unpublish': return Verbs.unpublish(3);
     case 'subscribeAuto': return Verbs.subscribe(7, 'auto');
     case 'subscribeRung2': return Verbs.subscribe(7, 2);
-    case 'subscribeRung3': return Verbs.subscribe(7, 3 as unknown as 1 | 2);
+    case 'subscribeRung3': return Verbs.subscribe(7, 3);
     case 'unsubscribe': return Verbs.unsubscribe(7);
     case 'keyframe': return Verbs.keyframe(3, 42);
     case 'config': return Verbs.config(3, 'cXZvZg==');

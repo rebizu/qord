@@ -157,12 +157,15 @@ public enum SfuMedia : byte
     Audio = 1,
 }
 
-/// <summary>Rung selection for SUBSCRIBE (v1: two rungs — native + 160×120).</summary>
+/// <summary>Rung selection for SUBSCRIBE (three rungs since
+/// wasm-encoder_20261008: native + 160×120 + 640×480; the SFU is
+/// count-agnostic — this records what the subscriber asked for).</summary>
 public enum RungSelection
 {
     Auto = 0,
     Rung1 = 1,
     Rung2 = 2,
+    Rung3 = 3,
 }
 
 /// <summary>Line builders for the SFU verb set. Kept symmetrical with the TS
@@ -795,7 +798,8 @@ public static class SfuSubscribe
                 "auto" => RungSelection.Auto,
                 "1" => RungSelection.Rung1,
                 "2" => RungSelection.Rung2,
-                _ => throw new ControlLineFormatException($"SUBSCRIBE rung '{raw}' is not auto|1|2"),
+                "3" => RungSelection.Rung3,
+                _ => throw new ControlLineFormatException($"SUBSCRIBE rung '{raw}' is not auto|1|2|3"),
             };
         }
 
