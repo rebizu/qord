@@ -18,7 +18,7 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
 | Auth v1 | **Invite/room tokens only** — no SMTP, no password reset flow; **opt-in OIDC sign-in** (config-gated, identity only — generic handler with a Google preset) never replaces the invite as the room-access mechanism |
 | Repo strategy | **Fresh repo** (`qord`); `qov-sp` remains the format home and upstream |
 | Mobile | **Later** — mobile web is a stretch target; Safari WebCodecs quirks deferred |
-| Simulcast rungs (v1) | **2** — native resolution + 160×120 floor; third rung only when a use case demands it |
+| Simulcast rungs (2026-10-08) | **3** — 640×480 + 320×240 + 160×120 floor, carried by the WASM-SIMD encoder (`packages/qov-wasm`); capture modes 320×240@15 (default) / 320×240@30 / 640×480@15 / adaptive-by-encode-time |
 | v1 carrier | **WebSocket only** (stream mode); datagram leg is a documented v2 Go sidecar behind the same control protocol |
 
 ## Source of truth
@@ -38,7 +38,7 @@ learning cost; the differentiator lives under the hood: visible, honest adaptati
   communities → channels (text + voice);
   text chat (markdown, SQLite persistence, uploads); voice channels (VAD + PTT,
   Opus 16 kHz mono over QOV-S with DTX silence gating); presence; camera video with
-  two-rung simulcast through the SFU; **screen share as flagship** (picker,
+  three-rung simulcast through the SFU; **screen share as flagship** (picker,
   optimize-for-text preset, viewer count); per-tile quality HUD (the brand).
 - **v0.2** — planned as **six tracks, in owner-approved order** (2026-09-23):
   ① VOD completion — clip share URLs + live-tail replay
