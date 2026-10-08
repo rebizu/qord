@@ -1,0 +1,8 @@
+{
+  "id": "wasm-encoder_20261008",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-08",
+  "depends_on": [],
+  "description": "Rust/wasm-pack SIMD port of the QOV encoder hot loops in new packages/qov-wasm (parity-gated vs TS reference, packages/qov verbatim); capture modes 320×240@15/30 + 640×480@15 + adaptive-by-encode-time; additive rung=3 ladder (640×480) — golden fixture both sides, one commit"
+}

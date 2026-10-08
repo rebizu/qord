@@ -1,0 +1,8 @@
+{
+  "id": "safari-support_20261008",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-08",
+  "depends_on": [],
+  "description": "Best-effort Safari/WebKit audit-and-fix: WebCodecs Opus surface, constraint semantics, setSinkId degrade, PWA quirks; feature-detect not UA-sniff; Chromium = regression proof; owner-run findings in notes/safari-findings.md; no hard gate (owner decision 2026-10-08)"
+}

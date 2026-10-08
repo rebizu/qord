@@ -1,0 +1,8 @@
+{
+  "id": "audio-quality_20261008",
+  "type": "feature",
+  "status": "new",
+  "created": "2026-10-08",
+  "depends_on": [],
+  "description": "Voice to 48kHz fullband Opus (mono + stereo capture), stereo QOA through the chain (receivers, SessionPlayer, editor probe, bots), editor stereo QOA export making per-segment pan real; backward compat (mono 16k) pinned by test; no wire grammar change"
+}
