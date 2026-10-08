@@ -192,10 +192,6 @@ export function screenRungSpecs(
  * every `keyframeIntervalMs`, and each keyframe emits an announcement for
  * the control channel (the SFU never derives keyframes from payloads).
  */
-/** The simulcast ladder (wasm-encoder_20261008): 1 = 320×240,
- * 2 = 160×120 floor, 3 = 640×480 (highest). Screen shares use 1 and 2. */
-export type Rung = 1 | 2 | 3;
-
 export class SimulcastRouter {
   onFrame: ((rung: Rung, frameId: number, isKeyframe: boolean) => void) | null = null;
   onKeyframe: ((rung: Rung, frameId: number) => void) | null = null;
@@ -368,6 +364,7 @@ export class SurvivalMode {
 }
 
 // Capture modes + encode-time adaptation (wasm-encoder_20261008 Phase 4).
+// Rung (the ladder type) lives in ./capture — single definition.
 export {
   CAPTURE_SPECS,
   CAPTURE_BUDGET_MS,
@@ -377,4 +374,5 @@ export {
   type CaptureMode,
   type ConcreteCaptureMode,
   type CaptureSpec,
+  type Rung,
 } from './capture';

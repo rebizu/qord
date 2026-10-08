@@ -12,6 +12,10 @@
 export type ConcreteCaptureMode = '240p15' | '240p30' | '480p15';
 export type CaptureMode = ConcreteCaptureMode | 'adaptive';
 
+/** The simulcast ladder (single definition — index.ts re-exports it):
+ * 1 = 320×240, 2 = 160×120 floor, 3 = 640×480 highest. */
+export type Rung = 1 | 2 | 3;
+
 export interface CaptureSpec {
   width: number;
   height: number;
@@ -43,7 +47,7 @@ const COST_ORDER: ConcreteCaptureMode[] = ['240p15', '240p30', '480p15'];
  * today's two-rung topology ([1, 2] — combined rung 1 + floor rung 2);
  * 480p adds rung 3 (640×480, highest) and keeps 1 and 2. Survival always
  * publishes the low rung only — untouched by this track. */
-export function cameraRungs(mode: CaptureMode, survival: boolean): number[] {
+export function cameraRungs(mode: CaptureMode, survival: boolean): Rung[] {
   if (survival) return [2];
   const concrete = mode === 'adaptive' ? '240p15' : mode;
   return concrete === '480p15' ? [3, 1, 2] : [1, 2];

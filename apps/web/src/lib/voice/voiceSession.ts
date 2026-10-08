@@ -282,12 +282,12 @@ export class VoiceSession {
         let mode: CaptureMode = captureModePref();
         if (mode !== '240p15' && !wasmAvailable()) mode = '240p15'; // honest degrade
         const ladder = cameraRungs(mode, false);
-        const rungs: Array<{ rung: number; sid: number }> = [];
+        const rungs: Array<{ rung: 1 | 2 | 3; sid: number }> = [];
         for (const r of ladder) {
-          rungs.push({ rung: r, sid: await this.publishMedia('video', r as 1 | 2 | 3) });
+          rungs.push({ rung: r, sid: await this.publishMedia('video', r) });
         }
         this.videoSender = new VideoSender(this.voiceConnection, {
-          rungs: rungs as Array<{ rung: 1 | 2 | 3; sid: number }>,
+          rungs,
           combined: true,
           deviceId: camera,
           mode,

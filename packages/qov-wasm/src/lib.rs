@@ -407,6 +407,11 @@ fn encode_plane_pipeline(
 /// Uint8Array view over [`PlaneEncoder::out_ptr`] / [`PlaneEncoder::out_len`]
 /// (fetch the pointer AFTER encode — the Vec may have reallocated).
 /// The pointer stays valid until the next encode call.
+///
+/// Kept alongside [`PlanePFrameCoder`] as the KERNEL-test surface: the
+/// byte-identity anchor exercises the raw FDCT/quant/RLE/IDCT pipeline on
+/// plain pixel blocks (no residuals) — production code uses the P-frame
+/// coder only.
 #[wasm_bindgen]
 pub struct PlaneEncoder {
     out: Vec<u8>,
@@ -511,10 +516,13 @@ impl PlanePFrameCoder {
         let blocks_x = w.div_ceil(8);
         let blocks_y = h.div_ceil(8);
         let skip_threshold = 32.0 + (qp_current as f64) * 16.0;
+        // Defense-in-depth: a caller passing a plane shorter than w×h must
+        // degrade, never trap (a wasm panic kills the whole tab).
+        let plane_len = curr.len().min(prev.len()).min(w * h);
 
         self.out.clear();
         self.next.clear();
-        self.next.resize(curr.len(), 0);
+        self.next.resize(plane_len, 0);
 
         let mut block = [0f32; 64];
         let mut coeffs = [0f32; 64];
@@ -533,11 +541,11 @@ impl PlanePFrameCoder {
                     for xx in 0..8usize {
                         let px = x0 + xx;
                         let py = y0 + yy;
-                        if px >= w || py >= h {
+                        let idx = py * w + px;
+                        if px >= w || py >= h || idx >= plane_len {
                             block[yy * 8 + xx] = 0.0;
                             continue;
                         }
-                        let idx = py * w + px;
                         let res = curr[idx] as f64 - prev[idx] as f64;
                         block[yy * 8 + xx] = res as f32;
                         diff_sum += res.abs();
