@@ -43,16 +43,16 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 
 ## Phase 4: Client — capture modes, adaptive, three-rung UI
 
-- [ ] Task: VideoSender: capture modes (320×240@15, 320×240@30, 640×480@15,
+- [x] Task: VideoSender: capture modes (320×240@15, 320×240@30, 640×480@15,
   adaptive) behind the WASM path (TS fallback when wasm unavailable);
   measured encode time feeds the honest-adaptation seam; manual override
-  suppresses (RungOverride precedent); settings surface for the mode
-- [ ] Task: RungPicker three rungs; badges `rung 3 · …`; viewer downgrade
+  suppresses (RungOverride precedent); settings surface for the mode — 43b5abd abfb30c
+- [x] Task: RungPicker three rungs; badges `rung 3 · …`; viewer downgrade
   path for 640×480 tiles; survival mode regression-checked (low-rung-only
-  topology untouched)
-- [ ] Task: Node tests for the adaptive selector (rolling window, mode
+  topology untouched) — 43b5abd abfb30c
+- [x] Task: Node tests for the adaptive selector (rolling window, mode
   switches, override suppression); Phase Verification & Checkpoint
-  (Refer to workflow.md)
+  (Refer to workflow.md) — 43b5abd
 
 ## Phase 5: Gates + docs + close
 
