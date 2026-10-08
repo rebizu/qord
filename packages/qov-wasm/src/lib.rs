@@ -29,6 +29,9 @@ const ZIGZAG: [usize; 64] = [
     34, 37, 47, 50, 56, 59, 61, 35, 36, 48, 49, 57, 58, 62, 63,
 ];
 
+/// QOV_OP_DCT_SKIP (qov-types.ts) — the legacy skip-chain opcode.
+const QOV_OP_DCT_SKIP: u8 = 0x52;
+
 #[repr(align(16))]
 struct A8([f32; 8]);
 
@@ -455,6 +458,192 @@ impl PlaneEncoder {
         dst[..n].copy_from_slice(&self.out[..n]);
         n
     }
+}
+
+// ---------------------------------------------------------------------------
+// P-frame plane coder (the shipped encoder configuration: legacy grammar —
+// no exp-Golomb, no structured planes, no intra-refresh bands, no motion).
+// Mirrors QovEncoder.encodePlaneDct byte-for-byte: per block, residual vs
+// prev → diffSum skip threshold (32 + qp·16) → [0x52][count] skip chains,
+// or [op][0x40+qpΔ][DC u16 BE][RLE][EOB] with SIMD FDCT/quant/RLE/dequant/
+// IDCT reconstruction; next = clamp(prev + rec).
+// ---------------------------------------------------------------------------
+
+/// P-frame plane coder: output bytes stay in wasm memory (no per-call
+/// cross-boundary copy) alongside the reconstructed `next` plane, which the
+/// caller needs as the next frame's reference. Read both via the copy
+/// methods AFTER encode (pointers are stable until the next encode).
+#[wasm_bindgen]
+pub struct PlanePFrameCoder {
+    out: Vec<u8>,
+    next: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl PlanePFrameCoder {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> PlanePFrameCoder {
+        PlanePFrameCoder {
+            out: Vec::new(),
+            next: Vec::new(),
+        }
+    }
+
+    /// Encodes one plane (legacy grammar). `op_type`: 0x50 luma / 0x51 chroma.
+    pub fn encode(
+        &mut self,
+        curr: &[u8],
+        prev: &[u8],
+        w: u32,
+        h: u32,
+        quant: &[u8],
+        scale: f64,
+        op_type: u8,
+        qp_base: u32,
+    ) {
+        let q: [u8; 64] = quant
+            .get(..64)
+            .and_then(|s| s.try_into().ok())
+            .unwrap_or([16; 64]);
+        let w = w as usize;
+        let h = h as usize;
+        let blocks_x = w.div_ceil(8);
+        let blocks_y = h.div_ceil(8);
+        let skip_threshold = 32.0 + (qp_base as f64) * 16.0;
+
+        self.out.clear();
+        self.next.clear();
+        self.next.resize(curr.len(), 0);
+
+        let mut block = [0f32; 64];
+        let mut coeffs = [0f32; 64];
+        let mut rec_coeffs = [0f32; 64];
+        let mut rec = [0f32; 64];
+        let mut skip_count: u32 = 0;
+
+        for by in 0..blocks_y {
+            for bx in 0..blocks_x {
+                let x0 = bx * 8;
+                let y0 = by * 8;
+
+                // 1. residual + diffSum (zero padding for partial blocks)
+                let mut diff_sum = 0f64;
+                for yy in 0..8usize {
+                    for xx in 0..8usize {
+                        let px = x0 + xx;
+                        let py = y0 + yy;
+                        if px >= w || py >= h {
+                            block[yy * 8 + xx] = 0.0;
+                            continue;
+                        }
+                        let idx = py * w + px;
+                        let res = curr[idx] as f64 - prev[idx] as f64;
+                        block[yy * 8 + xx] = res as f32;
+                        diff_sum += res.abs();
+                    }
+                }
+
+                // 2. threshold skip: reconstruct by copying prev
+                if diff_sum < skip_threshold {
+                    skip_count += 1;
+                    for yy in 0..8usize {
+                        let py = y0 + yy;
+                        if py >= h {
+                            continue;
+                        }
+                        for xx in 0..8usize {
+                            let px = x0 + xx;
+                            if px >= w {
+                                continue;
+                            }
+                            let idx = py * w + px;
+                            self.next[idx] = prev[idx];
+                        }
+                    }
+                    continue;
+                }
+
+                // flush skips (QovEncoder.flushDctSkips, legacy form)
+                while skip_count > 0 {
+                    self.out.push(QOV_OP_DCT_SKIP);
+                    let count = skip_count.min(255);
+                    self.out.push(count as u8);
+                    skip_count -= count;
+                }
+
+                // 3. FDCT → quant+RLE → dequant → IDCT
+                fdct_block_simd(&block, &mut coeffs);
+                quant_rle_block_with_header(&coeffs, &q, scale, op_type, &mut self.out);
+                dequant_block(&coeffs, &q, scale, &mut rec_coeffs);
+                idct_raw_block_simd(&rec_coeffs, &mut rec);
+
+                // 4. next = clamp(prev + rec)
+                for yy in 0..8usize {
+                    let py = y0 + yy;
+                    if py >= h {
+                        continue;
+                    }
+                    for xx in 0..8usize {
+                        let px = x0 + xx;
+                        if px >= w {
+                            continue;
+                        }
+                        let idx = py * w + px;
+                        // f64 sum mirrors the TS `prev[idx] + res` (f64 store
+                        // into Uint8Array truncates — `as u8` matches).
+                        let v = prev[idx] as f64 + rec[yy * 8 + xx] as f64;
+                        self.next[idx] = v.max(0.0).min(255.0) as u8;
+                    }
+                }
+            }
+        }
+
+        // flush final skips
+        while skip_count > 0 {
+            self.out.push(QOV_OP_DCT_SKIP);
+            let count = skip_count.min(255);
+            self.out.push(count as u8);
+            skip_count -= count;
+        }
+    }
+
+    pub fn out_ptr(&self) -> *const u8 {
+        self.out.as_ptr()
+    }
+
+    pub fn out_len(&self) -> usize {
+        self.out.len()
+    }
+
+    /// Copies the coded byte stream into `dst` (caller-owned, reusable).
+    pub fn out_copy(&self, dst: &mut [u8]) -> usize {
+        let n = dst.len().min(self.out.len());
+        dst[..n].copy_from_slice(&self.out[..n]);
+        n
+    }
+
+    /// Copies the reconstructed plane into `dst` (dst.len() >= plane size).
+    pub fn next_copy(&self, dst: &mut [u8]) -> usize {
+        let n = dst.len().min(self.next.len());
+        dst[..n].copy_from_slice(&self.next[..n]);
+        n
+    }
+}
+
+/// writeDctBlock (eg = false, structured = false) full emit: op byte +
+/// bias-64 qp-delta byte, BE u16 DC, RLE, EOB. qpΔ is 0x40 + (dctQp −
+/// dctQpBase) — zero mid-stream quality moves in v1, so always 0x40.
+#[inline]
+fn quant_rle_block_with_header(
+    coeffs: &[f32; 64],
+    quant: &[u8; 64],
+    scale: f64,
+    op_type: u8,
+    out: &mut Vec<u8>,
+) {
+    out.push(op_type);
+    out.push(0x40);
+    quant_rle_block(coeffs, quant, scale, out);
 }
 
 #[wasm_bindgen]
