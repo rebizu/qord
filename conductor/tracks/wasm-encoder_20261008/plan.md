@@ -15,7 +15,7 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 - [x] Task: tech-stack.md dated note (Rust + wasm-pack join the stack);
   Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 1: packages/qov-wasm + parity harness (Red)
+## Phase 1: packages/qov-wasm + parity harness (Red) [checkpoint: 5ea3fdd]
 
 - [x] Task: Scaffold `packages/qov-wasm` (workspace package, wasm-pack build
   wired into pnpm -r build); node parity harness tests FAILING first: fixture
