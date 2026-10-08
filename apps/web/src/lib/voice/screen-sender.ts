@@ -8,7 +8,7 @@
  * channel per rung and KEYFRAME announcements gate receiver rendering.
  */
 
-import { SimulcastRouter, screenRungSpecs, SCREEN_PRESET, type ScreenRungSpec } from '@qord/voice';
+import { SimulcastRouter, screenRungSpecs, SCREEN_PRESET, type Rung, type ScreenRungSpec } from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovEncoder, QovStreamSender } from '@qord/qov';
@@ -171,7 +171,7 @@ export class ScreenSender {
     this.connection.send(Verbs.config(pipeline.sid, pipeline.headerBase64));
   }
 
-  private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
+  private encodeFrame(rung: Rung, isKeyframe: boolean): void {
     if (!this.video) return;
     const pipeline = this.rungs[rung - 1];
     if (!pipeline) return;

@@ -212,6 +212,13 @@
                 class:active={session.rungMode(tile.key) === 2}
                 onclick={() => session.setRungMode(tile.key, 2)}
               >160×120</button>
+              <!-- Rung 3 only exists when the publisher ladders (640×480
+                   capture); a pin without a sid holds harmlessly. -->
+              <button
+                type="button"
+                class:active={session.rungMode(tile.key) === 3}
+                onclick={() => session.setRungMode(tile.key, 3)}
+              >640×480</button>
             {/if}
           </div>
         </div>

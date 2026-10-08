@@ -7,7 +7,7 @@
 
 import { Verbs } from '@qord/protocol';
 import { SfuConnection, type ServerEvent } from '@qord/protocol';
-import type { RungMode } from '@qord/voice';
+import { cameraRungs, type CaptureMode, type ConcreteCaptureMode, type RungMode } from '@qord/voice';
 import type { VoiceMode } from './sender';
 import { VoiceSender } from './sender';
 import { VoiceReceiver } from './receiver';
@@ -15,7 +15,8 @@ import { openMic, type MicCapture } from './capture';
 import { VideoSender } from './video-sender';
 import { VideoReceiver } from './video-receiver';
 import { ScreenSender } from './screen-sender';
-import { survivalPref, setSurvivalPref, devicePref, defaultRungPref, rungFromPref } from '../prefs';
+import { survivalPref, setSurvivalPref, devicePref, defaultRungPref, rungFromPref, captureModePref, type CaptureModePref } from '../prefs';
+import { initQovWasm, wasmAvailable } from '@qord/qov-wasm';
 
 export interface VideoTileState {
   /** Tile identity: `name` plus the sharing kind (camera + screen are
@@ -248,10 +249,14 @@ export class VoiceSession {
     this.update({ status: 'idle', participants: [], screenViewers: 0, stats: { ...this.state.stats } });
   }
 
-  /** Publishes the camera topology: non-survival = ONE combined video sid
-   * (mixed-recordings_20260925) whose encode loop interleaves the mic — the
-   * recorded file is the person, picture + sound in one; survival keeps the
-   * video-only low rung with the mic on its own audio sid. */
+  /** Publishes the camera topology (wasm-encoder_20261008 Phase 4): the
+   * capture mode decides the rung ladder — 240p modes keep the combined
+   * single-sid shape ([1, 2]; mixed-recordings_20260925's "the recorded
+   * file is the person" preserved byte-for-byte), 480p/adaptive publish
+   * the [3, 1, 2] ladder with the mic interleaved on EVERY rung sid so
+   * viewers on any rung hear the capture. Survival keeps the video-only
+   * low rung with the mic on its own audio sid. Non-240p15 modes need the
+   * WASM encoder; without it they degrade honestly to '240p15'. */
   async cameraOn(): Promise<void> {
     if (this.videoSender || !this.voiceConnection) return;
     try {
@@ -259,13 +264,29 @@ export class VoiceSession {
       const camera = devicePref('camera');
       if (survival) {
         const rung2 = await this.publishMedia('video', 2);
-        this.videoSender = new VideoSender(this.voiceConnection, { sids: [0, rung2], deviceId: camera });
+        this.videoSender = new VideoSender(this.voiceConnection, {
+          rungs: [{ rung: 2, sid: rung2 }], deviceId: camera, mode: '240p15',
+        });
       } else {
-        const combined = await this.publishMedia('video', 1);
-        this.videoSender = new VideoSender(this.voiceConnection, { sids: [combined, 0], combined: true, deviceId: camera });
+        await initQovWasm();
+        let mode: CaptureMode = captureModePref();
+        if (mode !== '240p15' && !wasmAvailable()) mode = '240p15'; // honest degrade
+        const ladder = cameraRungs(mode, false);
+        const rungs: Array<{ rung: number; sid: number }> = [];
+        for (const r of ladder) {
+          rungs.push({ rung: r, sid: await this.publishMedia('video', r as 1 | 2 | 3) });
+        }
+        this.videoSender = new VideoSender(this.voiceConnection, {
+          rungs: rungs as Array<{ rung: 1 | 2 | 3; sid: number }>,
+          combined: true,
+          deviceId: camera,
+          mode,
+          onTopologyChange: (m: ConcreteCaptureMode) => this.onAdaptiveTopology(m),
+        });
         // The mic leaves its own audio sid: transmitted windows are handed
-        // to the combined stream, and the (now silent) audio sid goes away —
-        // one recordable sid per person.
+        // to the combined stream(s), and the (now silent) audio sid goes
+        // away — the recorded session keeps one camera track per person
+        // (RecordingManager stores only the highest camera rung).
         this.sender?.setSink((packet, ts) => this.videoSender?.feedAudio(packet, ts));
         this.voiceConnection.send(Verbs.unpublish(this.mySid));
         this.audioSidSuspended = true;
@@ -278,6 +299,28 @@ export class VoiceSession {
     } catch (e) {
       this.update({ error: e instanceof Error ? e.message : String(e) });
       await this.cameraOff();
+    }
+  }
+
+  /** Adaptive topology change (240p ↔ 480p mid-publish): the sender reports
+   * the new concrete mode; the camera topology is torn down and rebuilt in
+   * the new shape (survival's rebuild precedent — the blip is honest and
+   * the badges say so). Deferred off the encode loop. */
+  private onAdaptiveTopology(_mode: ConcreteCaptureMode): void {
+    if (this.videoSender) {
+      setTimeout(() => {
+        void this.cameraOff().then(() => this.cameraOn());
+      }, 0);
+    }
+  }
+
+  /** Live capture-mode change from settings: remembered, then the camera
+   * topology is rebuilt in the new shape (a no-op when the camera is off —
+   * the next cameraOn reads the pref). */
+  setCaptureMode(mode: CaptureModePref): void {
+    setCaptureModePref(mode);
+    if (this.videoSender && !this.state.survival) {
+      void this.cameraOff().then(() => this.cameraOn());
     }
   }
 

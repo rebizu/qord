@@ -4,10 +4,19 @@ import pkg from './package.json';
 
 // Dev: /ws proxies to the local SFU so the browser talks to Kestrel;
 // /auth forwards the OIDC surface (methods/login/callback) the same way.
+import { resolve } from 'node:path';
+
 export default defineConfig({
   // Client version for the About panel (settings-screen_20261005) — the
   // package version, bumped with release cuts.
   define: { __QORD_VERSION__: JSON.stringify(pkg.version) },
+  resolve: {
+    alias: {
+      // The WASM encoder package resolves to its BROWSER entry (web-target
+      // glue, pkg-web/); node consumers use the package main instead.
+      '@qord/qov-wasm': resolve(__dirname, '../../packages/qov-wasm/browser.ts'),
+    },
+  },
   plugins: [
     svelte({
       // The whole app is runes-written ($props/$state/$effect). Forcing

@@ -41,6 +41,9 @@ importers:
       '@qord/qov':
         specifier: workspace:*
         version: link:../../packages/qov
+      '@qord/qov-wasm':
+        specifier: workspace:*
+        version: link:../../packages/qov-wasm
       '@qord/voice':
         specifier: workspace:*
         version: link:../../packages/voice

@@ -290,6 +290,30 @@ public sealed class Room
     }
 
     /// <summary>Snapshot of live publications (for the PUBS backfill line).</summary>
+    /// <summary>True when this sid is the publisher's highest-rung CAMERA
+    /// video publication (wasm-encoder_20261008): session recordings keep
+    /// one camera track per person — a ladder publisher would otherwise be
+    /// recorded several times and players would sum the interleaved mic
+    /// more than once. Screen shares record every rung (shipped behavior:
+    /// video-only, per-sid by design).</summary>
+    public bool IsTopCameraRung(byte sid)
+    {
+        lock (_gate)
+        {
+            if (!_publications.TryGetValue(sid, out var pub) || pub is null) return false;
+            if (pub.Media != SfuMedia.Video || pub.Kind == "screen") return true;
+            var rung = pub.Rung ?? -1;
+            foreach (var p in _publications.Values)
+            {
+                if (p.Sid != sid && p.Publisher == pub.Publisher &&
+                    p.Media == SfuMedia.Video && p.Kind != "screen" &&
+                    (p.Rung ?? -1) > rung)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     public List<(string Name, byte Sid, SfuMedia Media, int? Rung, string? Kind)> PublicationSnapshot()
     {
         lock (_gate)

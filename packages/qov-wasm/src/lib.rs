@@ -499,7 +499,8 @@ impl PlanePFrameCoder {
         quant: &[u8],
         scale: f64,
         op_type: u8,
-        qp_base: u32,
+        qp_current: u32,
+        qp_delta: i32,
     ) {
         let q: [u8; 64] = quant
             .get(..64)
@@ -509,7 +510,7 @@ impl PlanePFrameCoder {
         let h = h as usize;
         let blocks_x = w.div_ceil(8);
         let blocks_y = h.div_ceil(8);
-        let skip_threshold = 32.0 + (qp_base as f64) * 16.0;
+        let skip_threshold = 32.0 + (qp_current as f64) * 16.0;
 
         self.out.clear();
         self.next.clear();
@@ -573,7 +574,7 @@ impl PlanePFrameCoder {
 
                 // 3. FDCT → quant+RLE → dequant → IDCT
                 fdct_block_simd(&block, &mut coeffs);
-                quant_rle_block_with_header(&coeffs, &q, scale, op_type, &mut self.out);
+                quant_rle_block_with_header(&coeffs, &q, scale, op_type, qp_delta, &mut self.out);
                 dequant_block(&coeffs, &q, scale, &mut rec_coeffs);
                 idct_raw_block_simd(&rec_coeffs, &mut rec);
 
@@ -631,18 +632,20 @@ impl PlanePFrameCoder {
 }
 
 /// writeDctBlock (eg = false, structured = false) full emit: op byte +
-/// bias-64 qp-delta byte, BE u16 DC, RLE, EOB. qpΔ is 0x40 + (dctQp −
-/// dctQpBase) — zero mid-stream quality moves in v1, so always 0x40.
+/// bias-64 qp-delta byte, BE u16 DC, RLE, EOB. qpΔ = 0x40 + (dctQp −
+/// dctQpBase) — zero unless a mid-stream setQuality moved the working qp
+/// (the decoder follows the byte, spec §3.4.2).
 #[inline]
 fn quant_rle_block_with_header(
     coeffs: &[f32; 64],
     quant: &[u8; 64],
     scale: f64,
     op_type: u8,
+    qp_delta: i32,
     out: &mut Vec<u8>,
 ) {
     out.push(op_type);
-    out.push(0x40);
+    out.push((0x40 + qp_delta) as u8);
     quant_rle_block(coeffs, quant, scale, out);
 }
 

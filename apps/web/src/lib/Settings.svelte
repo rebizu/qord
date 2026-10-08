@@ -25,6 +25,9 @@
     setDefaultRungPref,
     defaultRungPref,
     type DefaultRungPref,
+    captureModePref,
+    setCaptureModePref,
+    type CaptureModePref,
     type DeviceKind,
   } from './prefs';
 
@@ -141,6 +144,7 @@
   // --- Network -------------------------------------------------------------
   const rungOptions: { value: DefaultRungPref; label: string }[] = [
     { value: 'auto', label: 'auto (adapt to loss)' },
+    { value: 'high', label: '640×480' },
     { value: 'native', label: 'native' },
     { value: 'low', label: '160×120' },
   ];
@@ -150,8 +154,22 @@
     defaultRung = v;
     setDefaultRungPref(v);
     session.setDefaultRung(
-      v === 'native' ? 1 : v === 'low' ? 2 : 'auto',
+      v === 'native' ? 1 : v === 'low' ? 2 : v === 'high' ? 3 : 'auto',
     );
+  }
+
+  // --- Video capture (wasm-encoder_20261008) ------------------------------
+  const captureOptions: { value: CaptureModePref; label: string }[] = [
+    { value: '240p15', label: '320×240 @ 15 fps (default)' },
+    { value: '240p30', label: '320×240 @ 30 fps' },
+    { value: '480p15', label: '640×480 @ 15 fps' },
+    { value: 'adaptive', label: 'adaptive (by encode time)' },
+  ];
+  let capture = $state<CaptureModePref>(captureModePref());
+
+  function pickCapture(v: CaptureModePref) {
+    capture = v;
+    session.setCaptureMode(v);
   }
 
   // --- About ---------------------------------------------------------------
@@ -308,6 +326,15 @@
         </select>
       </label>
       <p class="hint">applies to tiles that appear after the change; per-tile picks still win.</p>
+      <label class="row">
+        <span>camera capture</span>
+        <select value={capture} onchange={(e) => pickCapture(e.currentTarget.value as CaptureModePref)}>
+          {#each captureOptions as opt (opt.value)}
+            <option value={opt.value}>{opt.label}</option>
+          {/each}
+        </select>
+      </label>
+      <p class="hint">needs the WASM encoder (every modern browser); without it the camera stays at 320×240 @ 15. 'adaptive' picks by measured encode time — the voice panel badge says what is really running. Changing it restarts the camera.</p>
     </section>
 
     <section>

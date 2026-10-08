@@ -19,9 +19,6 @@
 // - the TS encoder in @qord/qov is untouched and remains the conformance
 //   reference + runtime fallback.
 
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-
 import {
   chromaPlaneDims,
   deriveLossyParams,
@@ -29,6 +26,8 @@ import {
   rgbaToYuv420Planes,
   DEFAULT_QUANT_CHROMA,
   DEFAULT_QUANT_LUMA,
+  QOV_CHUNK_AUDIO,
+  QOV_CHUNK_AUDIO_FLAG_OPUS,
   QOV_CHUNK_FLAG_COMPRESSED,
   QOV_CHUNK_FLAG_DCT_BLOCKS,
   QOV_CHUNK_FLAG_YUV,
@@ -58,7 +57,8 @@ export interface PlanePFrameCoderLike {
     quant: Uint8Array,
     scale: number,
     opType: number,
-    qpBase: number,
+    qpCurrent: number,
+    qpDelta: number,
   ): void;
   out_len(): number;
   out_copy(dst: Uint8Array): number;
@@ -72,14 +72,18 @@ export interface WasmGlue {
 
 let glue: WasmGlue | null = null;
 
-/** Loads + validates the WASM module. Resolves false when WebAssembly or
- * SIMD128 is unavailable (old Safari) — callers fall back to the TS
- * encoder. Idempotent. The default loader is node's (generated CJS glue in
- * pkg/); browsers inject their own loader via `load`. */
-export async function initQovWasm(load?: () => WasmGlue | null): Promise<boolean> {
+/** Loads + validates the WASM module through the entry point's loader.
+ * Resolves false when WebAssembly or SIMD128 is unavailable (old Safari)
+ * — callers fall back to the TS encoder. Idempotent; feature-detected,
+ * never UA-sniffed. The node main (src/index.ts) and the browser entry
+ * (browser.ts) wire their own loaders; this core stays free of node
+ * builtins so the browser bundle can import it. */
+export async function initQovWasmWith(
+  load: () => Promise<WasmGlue | null> | WasmGlue | null,
+): Promise<boolean> {
   if (glue) return true;
   try {
-    glue = load ? load() : defaultNodeLoad();
+    glue = await load();
     if (!glue) return false;
     glue.build_info();
     return true;
@@ -89,26 +93,7 @@ export async function initQovWasm(load?: () => WasmGlue | null): Promise<boolean
   }
 }
 
-function defaultNodeLoad(): WasmGlue | null {
-  // Bundles are cjs; node's module wrapper provides __filename. The glue
-  // sits in pkg/ next to the package root (one level up from test/).
-  const req = createRequire(__filename);
-  const dir = dirname(__filename);
-  const candidates = dir.endsWith('test')
-    ? [join(dir, '..', 'pkg', 'qov_wasm.js')]
-    : [join(dir, 'pkg', 'qov_wasm.js')];
-  for (const c of candidates) {
-    try {
-      return req(c) as WasmGlue;
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-/** True when the WASM module is loaded AND its SIMD128 code validated —
- * the feature detect gates the whole package (never UA-sniffed). */
+/** True when the WASM module is loaded AND its SIMD128 code validated. */
 export function wasmAvailable(): boolean {
   return glue !== null;
 }
@@ -183,9 +168,11 @@ export class QovWasmEncoder {
   private readonly frameRateDen: number;
   private readonly flags: number;
   private readonly compressionEnabled: boolean;
-  private readonly quality: number;
-  private readonly lossyParams: LossyParams;
+  private quality: number;
+  private lossyParams: LossyParams;
   private readonly dctQpBase: number;
+  private readonly audioChannels: number;
+  private readonly audioRate: number;
   private readback: Uint8Array;
 
   private header: Uint8Array | null = null;
@@ -213,7 +200,7 @@ export class QovWasmEncoder {
     quality?: number,
     customParams?: LossyParams,
     audioChannels = 0,
-    _audioRate = 0,
+    audioRate = 0,
     rangeCoding = false,
     structuredPFrames = false,
   ) {
@@ -234,10 +221,11 @@ export class QovWasmEncoder {
     if ((flags & QOV_FLAG_HAS_ALPHA) !== 0) {
       throw new Error('QovWasmEncoder: alpha unsupported in v1');
     }
-    if (audioChannels > 0) {
-      // The combined publisher keeps the TS encoder — a silent audio drop
-      // would make the CONFIG header lie.
-      throw new Error('QovWasmEncoder: audio unsupported in v1 — combined publishers use QovEncoder');
+    // Audio fields ride the header HONESTLY (the combined publisher's CONFIG
+    // must declare channels/rate or players can't extract the mic) — Opus
+    // windows interleave via encodeAudioOpus. QOA (PCM) stays TS-only.
+    if (audioChannels > 0 && audioRate <= 0) {
+      throw new Error('QovWasmEncoder: audioChannels requires audioRate');
     }
     const lossyMode = (quality !== undefined && quality < 100) || customParams !== undefined;
     if (!lossyMode) {
@@ -250,6 +238,8 @@ export class QovWasmEncoder {
     this.height = height;
     this.frameRateNum = frameRateNum;
     this.frameRateDen = frameRateDen;
+    this.audioChannels = audioChannels;
+    this.audioRate = audioRate;
     this.compressionEnabled = compressionEnabled;
     this.flags = flags | QOV_FLAG_LOSSY_MODE | QOV_FLAG_DCT_ENABLED;
     this.readback = new Uint8Array(width * height * 2);
@@ -280,10 +270,10 @@ export class QovWasmEncoder {
     b.u16(this.frameRateNum);
     b.u16(this.frameRateDen);
     b.u32(0); // totalFrames placeholder
-    b.u8(0); // audioChannels
-    b.u8(0); // audioRate hi
-    b.u8(0); // audioRate mid
-    b.u8(0); // audioRate lo
+    b.u8(this.audioChannels);
+    b.u8((this.audioRate >> 16) & 0xff); // audioRate hi
+    b.u8((this.audioRate >> 8) & 0xff); // audioRate mid
+    b.u8(this.audioRate & 0xff); // audioRate lo
     b.u8(QOV_COLORSPACE_YUV420);
     b.u8(this.quality);
     b.u8(this.lossyParams.yQuant);
@@ -427,7 +417,8 @@ export class QovWasmEncoder {
 
     const { w: uvW, h: uvH } = chromaPlaneDims(QOV_COLORSPACE_YUV420, this.width, this.height);
     const scale = this.scale();
-    const qpBase = this.dctQpBase;
+    const qpCurrent = this.lossyParams.dctQp;
+    const qpDelta = qpCurrent - this.dctQpBase;
 
     const code = (
       coder: PlanePFrameCoderLike,
@@ -438,7 +429,7 @@ export class QovWasmEncoder {
       quant: Uint8Array,
       op: number,
     ): Uint8Array => {
-      coder.encode(curr, prev, w, h, quant, scale, op, qpBase);
+      coder.encode(curr, prev, w, h, quant, scale, op, qpCurrent, qpDelta);
       // The coded stream can exceed the plane size on noise (RLE worst
       // case ~6x) — size the readback from out_len, never truncate.
       const len = coder.out_len();
@@ -491,7 +482,36 @@ export class QovWasmEncoder {
     );
   }
 
+  /** Mid-stream quality move (honest-adaptation seam): re-derives the
+   * lossy params; subsequent frames quantize at the new tables and the
+   * per-block qp-delta byte tells the decoder. The CONFIG header keeps the
+   * stream's BASE params (QovEncoder precedent — written once at
+   * construction). */
+  setQuality(quality: number): void {
+    if (!Number.isInteger(quality) || quality < 1 || quality > 99) {
+      throw new Error(`setQuality: quality ${quality} outside lossy range 1-99`);
+    }
+    this.lossyParams = deriveLossyParams(quality);
+    this.quality = quality;
+  }
+
   finish(): Uint8Array {
     return this.main.toUint8Array();
+  }
+
+  /** Interleaves one Opus mic window as a standalone AUDIO chunk — mirrors
+   * QovEncoder.encodeAudioOpus's framing byte-for-byte (audio is NOT a WASM
+   * hot path; only the video chunks come from Rust). This is what makes a
+   * combined (video + mic) publisher legal on the WASM path. */
+  encodeAudioOpus(packet: Uint8Array, timestamp: number): void {
+    const chunk = new ByteSink(packet.length + 16);
+    chunk.u8(QOV_CHUNK_AUDIO);
+    chunk.u8(QOV_CHUNK_AUDIO_FLAG_OPUS);
+    chunk.u32(packet.length);
+    chunk.u32(timestamp);
+    chunk.bytes(packet);
+    const bytes = chunk.toUint8Array();
+    this.main.bytes(bytes);
+    this.onChunk?.(bytes, QOV_CHUNK_AUDIO);
   }
 }

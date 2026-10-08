@@ -23,7 +23,10 @@ public class RecordingSessionLoopbackTests : IAsyncDisposable
     public RecordingSessionLoopbackTests()
     {
         Directory.CreateDirectory(_recordingsDir);
-        var recordings = new RecordingManager(_dbPath, _recordingsDir, RecordingCaps.Defaults);
+        // MaxConcurrent 4: the ladder test needs 3 live tracks (sessions-gate
+        // precedent — the default cap of 2 would silently drop the third).
+        var recordings = new RecordingManager(_dbPath, _recordingsDir,
+            RecordingCaps.Defaults with { MaxConcurrent = 4 });
         _host = new SfuHost(dbPath: _dbPath, recordings: recordings);
     }
 
@@ -115,6 +118,41 @@ public class RecordingSessionLoopbackTests : IAsyncDisposable
         Assert.StartsWith($"PUBLISHED name=", await ReadLineAsync(ws));
         Assert.Equal("OK", await ReadLineAsync(ws));
         await SendLineAsync(ws, $"CONFIG sid={sid} data={Convert.ToBase64String(new byte[24])}");
+    }
+
+    private static async Task PublishRungWithConfigAsync(ClientWebSocket ws, byte sid, int rung)
+    {
+        await SendLineAsync(ws, $"PUBLISH {sid} video rung={rung}");
+        Assert.StartsWith($"PUBLISHED name=", await ReadLineAsync(ws));
+        Assert.Equal("OK", await ReadLineAsync(ws));
+        await SendLineAsync(ws, $"CONFIG sid={sid} data={Convert.ToBase64String(new byte[24])}");
+    }
+
+    [Fact]
+    public async Task LadderPublisherKeepsOneCameraTrackInSessions()
+    {
+        // wasm-encoder_20261008: a ladder publisher (rungs 3/1/2) is ONE
+        // person — the session records only the highest camera rung, so
+        // players never sum the interleaved mic more than once. Cap 4 >
+        // 3 sids, so recorded=1 is the FILTER, never the cap.
+        var wsUrl = await WsUrlAsync();
+        var owner = await OwnerAsync(wsUrl);
+
+        await PublishRungWithConfigAsync(owner, 4, 3);
+        await PublishRungWithConfigAsync(owner, 5, 1);
+        await PublishRungWithConfigAsync(owner, 6, 2);
+
+        await SendLineAsync(owner, "SESSION_START room=general");
+        var started = await ReadLineAsync(owner);
+        Assert.Matches("^SESSION_STARTED sess=[0-9]+ room=general recorded=1$", started);
+        Assert.Equal("OK", await ReadLineAsync(owner));
+        Assert.StartsWith("SESSION sess=", await ReadUntilAsync(owner, "SESSION sess="));
+
+        await SendLineAsync(owner, "RECORDINGS room=general");
+        Assert.Equal("RECORDINGS count=1", await ReadLineAsync(owner));
+        var row = await ReadLineAsync(owner);
+        Assert.StartsWith("RECORDING_ROW", row);
+        Assert.Contains(" publisher=opa", row);
     }
 
     [Fact]

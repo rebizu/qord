@@ -7,7 +7,7 @@
  * and REPORTs it every 500 ms so the SFU merges it upstream.
  */
 
-import { KeyframeGate, RungOverride, RungPicker, SurvivalMode, type RungMode } from '@qord/voice';
+import { KeyframeGate, RungOverride, RungPicker, SurvivalMode, type Rung, type RungMode } from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovStreamReceiver, QovStreamingDecoder, type StreamDataSource } from '@qord/qov';
@@ -16,7 +16,7 @@ const VIDEO_MEDIA_TYPE = 0;
 const AUDIO_MEDIA_TYPE = 1;
 
 export interface VideoTileStats {
-  rung: 1 | 2;
+  rung: Rung;
   kbps: number;
   lossPercent: number;
   framesRendered: number;
@@ -30,8 +30,8 @@ export interface PeerVideo {
    * (M3: camera + screen simultaneously = 4 sids for one publisher). */
   kind: 'camera' | 'screen';
   /** Currently subscribed rung sid per rung. */
-  sids: Partial<Record<1 | 2, number>>;
-  activeRung: 1 | 2;
+  sids: Partial<Record<Rung, number>>;
+  activeRung: Rung;
   canvas: HTMLCanvasElement;
   stats: VideoTileStats;
 }
@@ -39,7 +39,7 @@ export interface PeerVideo {
 interface SidState {
   sid: number;
   peer: PeerVideo;
-  rung: 1 | 2;
+  rung: Rung;
   receiver: QovStreamReceiver;
   decoder: QovStreamingDecoder | null;
   buffer: Uint8Array;
@@ -88,7 +88,7 @@ export class VideoReceiver {
   }
 
   /** Subscribes to a peer's video rung and renders into the canvas. */
-  subscribe(peer: PeerVideo, rung: 1 | 2, canvas: HTMLCanvasElement): void {
+  subscribe(peer: PeerVideo, rung: Rung, canvas: HTMLCanvasElement): void {
     const sid = peer.sids[rung];
     if (sid === undefined || this.sids.has(sid)) return;
     peer.activeRung = rung;
@@ -131,7 +131,7 @@ export class VideoReceiver {
     }
   }
 
-  unsubscribe(peer: PeerVideo, rung: 1 | 2): void {
+  unsubscribe(peer: PeerVideo, rung: Rung): void {
     const sid = peer.sids[rung];
     if (sid === undefined) return;
     const state = this.sids.get(sid);
@@ -144,7 +144,7 @@ export class VideoReceiver {
   }
 
   /** Rung switch (rung picker decision): out of the old rung, into the new. */
-  switchRung(peer: PeerVideo, rung: 1 | 2, canvas: HTMLCanvasElement): void {
+  switchRung(peer: PeerVideo, rung: Rung, canvas: HTMLCanvasElement): void {
     this.unsubscribe(peer, peer.activeRung);
     this.subscribe(peer, rung, canvas);
   }
@@ -218,7 +218,7 @@ export class VideoReceiver {
 
   /** Rung switch driven from inside the receiver (survival): the canvas is
    * the one already mounted for the tile — grabbed before the swap. */
-  private switchTo(peer: PeerVideo, rung: 1 | 2): void {
+  private switchTo(peer: PeerVideo, rung: Rung): void {
     const oldState = this.sids.get(peer.sids[peer.activeRung] ?? -1);
     const canvas = oldState?.ctx.canvas;
     if (!canvas) return;
@@ -241,18 +241,20 @@ export class VideoReceiver {
     if (!state) return 'not-subscribed';
     const peer = state.peer;
     const deadRung = state.rung;
-    const other: 1 | 2 = deadRung === 1 ? 2 : 1;
     const canvas = state.ctx.canvas;
     state.receiver.stop();
     this.sids.delete(sid);
     peer.sids[deadRung] = undefined;
-    const otherSid = peer.sids[other];
-    if (otherSid === undefined) {
+    // Fall back to the nearest surviving rung (any direction on the
+    // ladder): a rung ending must never blank a viewer that has another
+    // option (survival invariant, generalized to three rungs).
+    const surviving = ([3, 2, 1] as Rung[]).find((r) => peer.sids[r] !== undefined);
+    if (surviving === undefined) {
       this.stopListenersIfIdle();
       return 'dropped';
     }
-    this.subscribe(peer, other, canvas);
-    this.connection.send(Verbs.keyframeReq(otherSid));
+    this.subscribe(peer, surviving, canvas);
+    this.connection.send(Verbs.keyframeReq(peer.sids[surviving]!));
     return 'fell-back';
   }
 
@@ -477,9 +479,6 @@ export class VideoReceiver {
    * publisher's next KEYFRAME announcement opens it. */
   private adaptRung(state: SidState, lossPercent: number): void {
     const peer = state.peer;
-    const other: 1 | 2 = peer.activeRung === 1 ? 2 : 1;
-    const targetSid = peer.sids[other];
-    if (targetSid === undefined) return; // peer publishes a single rung
     const key = `${peer.name}:${peer.kind}`;
     let picker = this.pickers.get(key);
     if (!picker) {
@@ -488,9 +487,13 @@ export class VideoReceiver {
     }
     const decided = picker.feed(lossPercent);
     if (decided === peer.activeRung) return;
+    // The subscriber can only move along rungs the publisher actually
+    // publishes; if the decided rung has no sid, hold (a 240p publisher's
+    // ladder has no rung 3 — a viewer can never climb there).
+    if (peer.sids[decided] === undefined) return;
     this.switchRung(peer, decided, state.ctx.canvas);
     // Ask the publisher for a fast keyframe on the new rung (the SFU
     // buckets KEYFRAMEREQ to 1/s per requester).
-    this.connection.send(Verbs.keyframeReq(targetSid));
+    this.connection.send(Verbs.keyframeReq(peer.sids[decided]!));
   }
 }

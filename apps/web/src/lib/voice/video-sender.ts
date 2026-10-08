@@ -1,16 +1,29 @@
 /**
- * Dual-rung video sender (handoff §2 job 2): each camera frame fans out to
- * two QovEncoders — rung 1 (native capture size) and rung 2 (160×120 floor) —
- * each with its own QovStreamSender, sid, and seq/frame space. Keyframes are
- * forced every ~1 s and announced on the control channel. Merged subscriber
- * REPORTs (relayed by the SFU) feed the @qord/qov adaptation ladder, which
- * drives rung-1 quality.
+ * Camera video sender (wasm-encoder_20261008 Phase 4): capture modes
+ * (320×240@15 default, 320×240@30, 640×480@15, adaptive-by-encode-time)
+ * behind the WASM encoder path, with the verbatim TS encoder as the
+ * automatic fallback when WASM/SIMD is unavailable. Rung topology per mode
+ * (packages/voice cameraRungs): 240p → [1, 2], 480p → [3, 1, 2]; survival
+ * → [2] only. Combined publishes interleave the mic on EVERY rung sid, so
+ * viewers on any rung hear the capture (session recordings keep only the
+ * publisher's highest camera rung — RecordingManager). Merged subscriber
+ * REPORTs still feed the @qord/qov adaptation ladder for rung-1 quality.
  */
 
-import { SimulcastRouter, MULTIRATE } from '@qord/voice';
+import {
+  SimulcastRouter,
+  MULTIRATE,
+  EncodeTimeAdapter,
+  CAPTURE_SPECS,
+  captureConstraints,
+  type CaptureMode,
+  type ConcreteCaptureMode,
+  type Rung,
+} from '@qord/voice';
 import { Verbs } from '@qord/protocol';
 import type { SfuConnection } from '@qord/protocol';
 import { QovAdaptationController, QovEncoder, QovStreamSender } from '@qord/qov';
+import { QovWasmEncoder, wasmAvailable } from '@qord/qov-wasm';
 import { toBase64, VIDEO_MEDIA_TYPE } from './media-utils';
 
 const QOV_PACKET_VIDEO = 0x00;
@@ -26,37 +39,49 @@ export interface VideoSenderStats {
   framesEncoded: number;
   keyframesSent: number;
   currentQuality: number;
+  /** The capture the sender is actually running (honest machinery copy). */
+  capture: string;
 }
 
 export interface VideoSenderOptions {
-  /** Pre-allocated (published) sids: [rung1, rung2]. A 0 sid is never
-   * opened — survival passes 0 for rung 1, combined mode for rung 2. */
-  sids: [number, number];
-  /** Combined publish (mixed-recordings_20260925): ONE video sid whose
-   * encode loop interleaves the mic capture — the recorded file carries
-   * both media. The header declares the real audio fields so the probe
-   * classifies the recording `mixed`. */
+  /** Published rung sids (from cameraRungs): [{ rung, sid }]; a 0 sid is
+   * never opened. The list IS the topology — survival passes [{2, sid}]. */
+  rungs: Array<{ rung: Rung; sid: number }>;
+  /** Combined publish (mixed-recordings_20260925): the mic capture rides
+   * EVERY rung sid (interleaved Opus windows), so viewers on any rung hear
+   * the capture and each recorded track classifies `mixed`. */
   combined?: boolean;
-  /** Camera device pick (settings-screen_20261005): absent → browser
-   * default; applied at the next camera start (live sessions keep their
-   * capture). */
+  /** Camera device pick (settings-screen_20261005). */
   deviceId?: string | null;
+  /** Capture mode (this track). Non-240p15 modes require the WASM path —
+   * the caller degrades to '240p15' when wasm is unavailable. */
+  mode: CaptureMode;
+  /** Adaptation-driven topology change (240p ↔ 480p inside 'adaptive'):
+   * the session tears the sender down and rebuilds it in the new shape. */
+  onTopologyChange?: (mode: ConcreteCaptureMode) => void;
   onError?: (message: string) => void;
 }
 
 interface RungPipeline {
+  rung: Rung;
   sid: number;
   width: number;
   height: number;
   canvas: OffscreenCanvas;
   ctx: OffscreenCanvasRenderingContext2D;
-  encoder: QovEncoder;
+  encoder: QovEncoder | QovWasmEncoder;
   stream: QovStreamSender;
   headerBase64: string;
   headerSent: boolean;
 }
 
-const RUNG2_W = 160;
+/** The ladder's per-rung pipeline dimensions (spec: 1 = 320×240,
+ * 2 = 160×120, 3 = 640×480). */
+const RUNG_DIMS: Record<Rung, { width: number; height: number }> = {
+  1: { width: 320, height: 240 },
+  2: { width: 160, height: 120 },
+  3: { width: 640, height: 480 },
+};
 
 export class VideoSender {
   private router = new SimulcastRouter({ keyframeIntervalMs: 1000 });
@@ -66,19 +91,29 @@ export class VideoSender {
   private stream: MediaStream | null = null;
   private rafId: number | null = null;
   private running = false;
-  /** Survival mode (survival-mode_20260924): the native rung is dropped —
-   * no encode, no announce, no packets; only the 160×120 floor flows. */
-  private survival = false;
+  /** Encode-time adaptation — constructed only in 'adaptive' mode. */
+  private adapter: EncodeTimeAdapter | null = null;
+  /** The concrete capture the sender is running (adaptive resolves here). */
+  private concrete: ConcreteCaptureMode;
 
-  readonly stats: VideoSenderStats = { framesEncoded: 0, keyframesSent: 0, currentQuality: 60 };
+  readonly stats: VideoSenderStats;
 
   constructor(
     private readonly connection: SfuConnection,
     private readonly options: VideoSenderOptions,
   ) {
+    // Only 'adaptive' moves on its own; fixed modes are the user's pin.
+    this.concrete = options.mode === 'adaptive' ? '240p15' : options.mode;
+    this.adapter = options.mode === 'adaptive' ? new EncodeTimeAdapter() : null;
+    this.stats = {
+      framesEncoded: 0,
+      keyframesSent: 0,
+      currentQuality: 60,
+      capture: CAPTURE_SPECS[this.concrete].label,
+    };
     this.ladder.onQualityChanged = (q) => {
       this.stats.currentQuality = Math.round(q);
-      this.rungs[0]?.encoder.setQuality(Math.round(q));
+      for (const p of this.rungs) p?.encoder.setQuality(Math.round(q));
     };
   }
 
@@ -92,17 +127,15 @@ export class VideoSender {
   }
 
   async start(): Promise<void> {
-    // 320×240 @ ~15 fps: the JS QOV encoder at conference-call resolution —
-    // dual-rung (2× encode) stays inside browser-tab budgets.
+    // ideal-not-exact constraints (the Safari lesson): devices that cannot
+    // hit the numbers still capture instead of failing the publish.
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('camera unavailable: device access needs HTTPS or localhost');
     }
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: 320,
-          height: 240,
-          frameRate: 15,
+          ...captureConstraints(this.options.mode),
           ...(this.options.deviceId ? { deviceId: { exact: this.options.deviceId } } : {}),
         },
         audio: false,
@@ -123,27 +156,15 @@ export class VideoSender {
     video.play().catch(() => { /* mount-time play() covers it */ });
     this.video = video;
 
-    const w = video.videoWidth || 320;
-    const h = video.videoHeight || 240;
-    const rung2 = {
-      w: Math.min(RUNG2_W, w),
-      h: Math.round((Math.min(RUNG2_W, w) * h) / w),
-    };
-
-    // Rung 1: native capture size; rung 2: the 160×120 floor. Survival
-    // skips rung 1 entirely (sid 0 = never published) — the low rung is
-    // the only thing a survival sender emits. Combined mode is the inverse:
-    // ONE sid carrying video + interleaved mic audio, no second rung.
-    this.rungs = [
-      this.options.sids[0] === 0 ? null : await this.openRung(this.options.sids[0], w, h),
-      this.options.sids[1] === 0 ? null : await this.openRung(this.options.sids[1], rung2.w, rung2.h),
-    ];
+    // The topology IS the rungs list (caller built it from cameraRungs).
+    this.rungs = await Promise.all(
+      this.options.rungs.map(({ rung, sid }) => (sid === 0 ? null : this.openRung(rung, sid))),
+    );
 
     this.router.onFrame = (rung, _frameId, isKeyframe) => this.encodeFrame(rung, isKeyframe);
     this.router.onKeyframe = (rung, frameId) => {
-      const pipeline = this.rungs[rung - 1];
+      const pipeline = this.rungs.find((p) => p?.rung === rung);
       if (!pipeline) return;
-      if (this.survival && rung === 1) return; // sid unpublished — stay quiet
       this.stats.keyframesSent++;
       this.sendHeader(pipeline); // header re-sent each keyframe (idempotent)
       this.connection.send(Verbs.keyframe(pipeline.sid, frameId));
@@ -153,35 +174,51 @@ export class VideoSender {
     // Timer-driven (not rAF): background tabs pause rAF, killing the stream
     // for everyone else; intervals keep ticking (throttled to ~1 fps by the
     // browser when hidden, which still serves keyframe keepalives).
-    const minFrameMs = 66;
+    const minFrameMs = () => 1000 / CAPTURE_SPECS[this.concrete].fps;
     let lastPush = -Infinity;
     this.rafId = window.setInterval(() => {
       if (!this.running) return;
       const now = performance.now();
-      if (now - lastPush >= minFrameMs) {
+      if (now - lastPush >= minFrameMs()) {
         lastPush = now;
         this.router.push(now);
       }
-    }, minFrameMs);
+    }, 1000 / CAPTURE_SPECS[this.concrete].fps);
   }
 
-  private async openRung(sid: number, width: number, height: number): Promise<RungPipeline> {
+  /** The M2-era capture cap is superseded by the WASM path (spike verdict,
+   * conductor/tracks/wasm-encoder_20261008/notes/spike.md): the WASM encoder
+   * carries 640×480@15 and 320×240@30 inside frame budgets; the TS encoder
+   * remains the fallback (240p15 combined still fits TS budgets). */
+  private async openRung(rung: Rung, sid: number): Promise<RungPipeline> {
+    const { width, height } = RUNG_DIMS[rung];
     const canvas = new OffscreenCanvas(width, height);
     // Combined mode declares the real audio fields (mono 16 kHz) — the
     // honest header is what makes the recorded file classify `mixed` and
-    // what lets players extract the audio track (the video-only encoder's
-    // zero-channel header lies by omission, not by us).
+    // what lets players extract the audio track.
     const audio = this.options.combined === true;
-    const encoder = new QovEncoder(
-      width, height, 30, 1,
-      0x04 /* has index */, 0x10 /* sRGB */,
-      true /* compression */, 60,
-      undefined, audio ? 1 : 0, audio ? MULTIRATE.sampleRate : 0, false, false,
-    );
+    const fps = CAPTURE_SPECS[this.concrete].fps;
+    const quality = 60;
+    const makeArgs = [width, height, fps, 1, 0x04 /* has index */, 0x10 /* YUV420 */,
+      true /* compression */, quality, undefined, audio ? 1 : 0, audio ? MULTIRATE.sampleRate : 0,
+      false, false] as const;
+    // WASM path when the module loaded; any surprise falls back to the
+    // verbatim TS encoder (conformance reference) rather than failing.
+    let encoder: QovEncoder | QovWasmEncoder;
+    if (wasmAvailable()) {
+      try {
+        encoder = new QovWasmEncoder(...makeArgs);
+      } catch {
+        encoder = new QovEncoder(...makeArgs);
+      }
+    } else {
+      encoder = new QovEncoder(...makeArgs);
+    }
     encoder.writeHeader();
     // The envelope writer reads the pipeline's sid at SEND time — survival
     // retargeting must be able to move a live rung to a fresh sid.
     const pipeline: RungPipeline = {
+      rung,
       sid,
       width,
       height,
@@ -220,63 +257,63 @@ export class VideoSender {
     this.connection.send(Verbs.config(pipeline.sid, pipeline.headerBase64));
   }
 
-  /** Combined mode: interleaves one gated, Opus-encoded mic window into the
-   * rung's stream. Called per transmitted window (the VoiceSender's DTX/PTT
-   * gate has already decided this audio is going out); the sender's video
-   * chunks flush the pending audio batch first, so frame ids stay ordered.
-   * Suppression windows never arrive — combined recordings keep honest DTX
-   * gaps. */
+  /** Combined mode: interleaves one gated, Opus-encoded mic window into
+   * EVERY rung's stream (viewers on any rung hear the capture; each sid's
+   * recorded file classifies mixed). Called per transmitted window (the
+   * VoiceSender's DTX/PTT gate has already decided this audio is going
+   * out); video chunks flush the pending audio batch first, so frame ids
+   * stay ordered. Suppression windows never arrive — combined recordings
+   * keep honest DTX gaps. */
   feedAudio(packet: Uint8Array, timestampUs: number): void {
-    const pipeline = this.rungs[0];
-    if (!pipeline || !this.options.combined) return;
-    pipeline.encoder.encodeAudioOpus(packet, timestampUs);
+    if (!this.options.combined) return;
+    for (const pipeline of this.rungs) {
+      pipeline?.encoder.encodeAudioOpus(packet, timestampUs);
+    }
   }
 
-  private encodeFrame(rung: 1 | 2, isKeyframe: boolean): void {
+  private encodeFrame(rung: Rung, isKeyframe: boolean): void {
     if (!this.video) return;
-    const pipeline = this.rungs[rung - 1];
+    const pipeline = this.rungs.find((p) => p?.rung === rung);
     if (!pipeline) return;
-    if (this.survival && rung === 1) return; // survival: floor only
     pipeline.ctx.drawImage(this.video, 0, 0, pipeline.width, pipeline.height);
     const image = pipeline.ctx.getImageData(0, 0, pipeline.width, pipeline.height);
     const ts = Math.round(performance.now() * 1000);
+    const t0 = performance.now();
     if (isKeyframe) pipeline.encoder.encodeKeyframe(image.data, ts);
     else pipeline.encoder.encodePFrame(image.data, ts);
+    const encodeMs = performance.now() - t0;
     this.stats.framesEncoded++;
+
+    // 'adaptive' only: the rolling window watches the LADDER cost (all
+    // pipelines per pushed frame — the real frame-period load). A same-
+    // topology switch (fps) applies live; a topology change (240p ↔ 480p)
+    // hands the new mode to the session for a teardown+rebuild.
+    if (this.adapter) {
+      this.pendingEncodeMs += encodeMs;
+      if (rung === 2 || (rung === 1 && !this.rungs.some((p) => p?.rung === 2))) {
+        const total = this.pendingEncodeMs;
+        this.pendingEncodeMs = 0;
+        const before = this.concrete;
+        const decided = this.adapter.feed(total, performance.now());
+        if (decided !== before) {
+          this.concrete = decided;
+          this.stats.capture = CAPTURE_SPECS[decided].label;
+          const oldTopology = before === '480p15';
+          const newTopology = decided === '480p15';
+          if (oldTopology !== newTopology) this.options.onTopologyChange?.(decided);
+        }
+      }
+    }
   }
+
+  private pendingEncodeMs = 0;
 
   /** Merged REPORT relayed by the SFU → adaptation ladder → rung-1 quality. */
   onReport(lossPercent: number, rttMs: number, bufferMs: number): void {
     this.ladder.onReport(lossPercent, rttMs, bufferMs, 33, 1.0);
   }
 
-  /** Live topology switch: on drops the native rung (the sid is being
-   * unpublished by the session); off accepts the freshly published native
-   * sid, re-announces its CONFIG and forces a keyframe so subscribers
-   * resolve it immediately. Combined senders never live-switch — the
-   * session tears them down and builds the survival topology instead. */
-  setSurvival(on: boolean): void {
-    if (this.options.combined) return;
-    const was = this.survival;
-    this.survival = on;
-    if (was && !on) {
-      if (this.rungs[0]) {
-        this.rungs[0].headerSent = false;
-        this.sendHeader(this.rungs[0]);
-      }
-      this.router.forceKeyframe();
-    }
-  }
-
-  /** Points the native rung pipeline at a freshly published sid. */
-  retargetNative(sid: number): void {
-    const pipeline = this.rungs[0];
-    if (!pipeline) return;
-    pipeline.sid = sid;
-    this.sendHeader(pipeline);
-  }
-
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
     this.running = false;
     if (this.rafId !== null) clearInterval(this.rafId);
     for (const track of this.stream?.getTracks() ?? []) track.stop();
@@ -288,6 +325,7 @@ export class VideoSender {
     this.stream = null;
     this.video = null;
     this.rungs = [];
+    return Promise.resolve();
   }
 }
 

@@ -1751,6 +1751,10 @@ public sealed partial class WebSocketSession : ISfuSession, IAsyncDisposable
             return null;
         if (!Room().TryGetPublication(sid, out var pub) || pub is null)
             return null;
+        // Ladder publishers (wasm-encoder_20261008) keep ONE camera track in
+        // a session — the highest rung only; lower rungs are the same person.
+        if (!Room().IsTopCameraRung(sid))
+            return null;
         var publisherUid = pub.Publisher.User?.Id;
         if (publisherUid is null)
             return null; // anonymous publishers are refused (attribution)

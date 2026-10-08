@@ -12,6 +12,7 @@
     "@qord/clip-player": "workspace:*",
     "@qord/protocol": "workspace:*",
     "@qord/qov": "workspace:*",
+    "@qord/qov-wasm": "workspace:*",
     "@qord/voice": "workspace:*"
   },
   "devDependencies": {
