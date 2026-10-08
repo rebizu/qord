@@ -8,11 +8,24 @@
 // Run: pnpm --filter @qord/qov-wasm test
 
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { forwardDCT, DEFAULT_QUANT_LUMA, DEFAULT_QUANT_CHROMA, deriveLossyParams } from '@qord/qov';
 
 const req = createRequire(__filename);
-const wasmMod = req('@qord/qov-wasm') as typeof import('@qord/qov-wasm');
+
+// The generated wasm-pack glue (pkg/, gitignored) — typed locally so the
+// test never depends on generated .d.ts artifacts. The bundle lands in
+// test/, so the glue path is computed from the bundle's real location.
+interface PlaneEncoderLike {
+  encode(plane: Uint8Array, w: number, h: number, quant: Uint8Array, scale: number): void;
+  out_copy(dst: Uint8Array): number;
+}
+interface WasmGlue {
+  PlaneEncoder: new (simd: boolean) => PlaneEncoderLike;
+  build_info(): string;
+}
+const wasmMod = req(join(dirname(__filename), '..', 'pkg', 'qov_wasm.js')) as WasmGlue;
 
 const SCALE = 1.0 / (0.1 + deriveLossyParams(60).dctQp * 0.1);
 

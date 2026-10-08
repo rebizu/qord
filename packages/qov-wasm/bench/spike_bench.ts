@@ -14,6 +14,7 @@
 // Run: pnpm --filter @qord/qov-wasm bench  (esbuild → cjs → node)
 
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 // cjs bundle: node's module wrapper provides __filename.
@@ -29,7 +30,18 @@ import {
 } from '@qord/qov';
 
 const req = createRequire(__filename);
-const wasmMod = req('@qord/qov-wasm') as typeof import('@qord/qov-wasm');
+
+// The generated wasm-pack glue (pkg/, gitignored) — typed locally so the
+// bench never depends on generated .d.ts artifacts.
+interface PlaneEncoderLike {
+  encode(plane: Uint8Array, w: number, h: number, quant: Uint8Array, scale: number): void;
+  out_copy(dst: Uint8Array): number;
+}
+interface WasmGlue {
+  PlaneEncoder: new (simd: boolean) => PlaneEncoderLike;
+  build_info(): string;
+}
+const wasmMod = req(join(dirname(__filename), 'pkg', 'qov_wasm.js')) as WasmGlue;
 
 const QUALITY = 60; // video-sender quality
 const lossy = deriveLossyParams(QUALITY);
