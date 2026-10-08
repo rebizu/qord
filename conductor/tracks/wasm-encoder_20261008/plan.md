@@ -31,7 +31,7 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
   reference untouched; `npm run selftest` stays green — 2414325
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 3: Third rung — wire (dual contract, one commit)
+## Phase 3: Third rung — wire (dual contract, one commit) [checkpoint: f7e795e]
 
 - [x] Task: Write failing tests — golden transcript fixture gains rung=3
   lines (PUBLISH video rung=3, PUBLISHED/PUBS passthrough, SUBSCRIBE rung=3)
