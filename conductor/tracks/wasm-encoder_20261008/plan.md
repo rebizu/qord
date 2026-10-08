@@ -33,10 +33,10 @@ Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 
 ## Phase 3: Third rung — wire (dual contract, one commit)
 
-- [ ] Task: Write failing tests — golden transcript fixture gains rung=3
+- [x] Task: Write failing tests — golden transcript fixture gains rung=3
   lines (PUBLISH video rung=3, PUBLISHED/PUBS passthrough, SUBSCRIBE rung=3)
   executed by BOTH @qord/protocol and Qord.Sfu.Tests; server tests:
-  rung=3 accepted + routed count-agnostically, rung=4+ still ERR
+  rung=3 accepted + routed count-agnostically, rung=4+ still ERR — bc65d23
 - [ ] Task: Implement rung=3 acceptance (additive; 1|2 semantics untouched);
   extend @qord/protocol; docs/PROTOCOL.md SAME commit
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
