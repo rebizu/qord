@@ -29,12 +29,14 @@ VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
 [ -n "$VERSION" ] || VERSION="$(node -p "require('./apps/web/package.json').version")"
 RIDS="linux-x64 win-x64"
 SKIP_NATIVE=0
+SKIP_INNO=0
 DO_RELEASE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
     --rids) RIDS="$2"; shift 2 ;;
     --skip-native) SKIP_NATIVE=1; shift ;;
+    --no-inno) SKIP_INNO=1; shift ;;
     --release) DO_RELEASE=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -281,6 +283,40 @@ Docs: https://github.com/rebizu/qord/blob/main/docs/OPERATIONS.md
 (No .msi yet — a signed installer needs Windows tooling.)
 EOF
   (cd /tmp/qord-dist-stage-win && zip -qr "$OUT/qord-server_${VERSION}_win-x64.zip" "qord-$VERSION")
+
+  # ---- Inno Setup installer (Wine+ISCC in docker; skipped when absent) ----
+  if [ "$SKIP_INNO" != "1" ] && command -v docker > /dev/null 2>&1; then
+    echo "== windows installer (inno setup via wine)"
+    ISTALL="/tmp/qord-dist-stage-win-inno/qord-$VERSION"
+    rm -rf /tmp/qord-dist-stage-win-inno && mkdir -p "$ISTALL"
+    cp -r /tmp/qord-dist-win-x64/. "$ISTALL/"
+    # installer flavor: per-user install to %LOCALAPPDATA%\Programs\qord,
+    # so data goes to %LOCALAPPDATA%\qord\data (Program Files would not be writable)
+    cat > "$ISTALL/qord-server.bat" <<'BATEOF'
+@echo off
+rem qord server (installed) - data lands in %LOCALAPPDATA%\qord\data
+cd /d %~dp0
+set QORD_URLS=http://0.0.0.0:8080
+set QORD_DB=%LOCALAPPDATA%\qord\data\qord.db
+set QORD_RECORDINGS=%LOCALAPPDATA%\qord\data\recordings
+set QORD_CLIPS=%LOCALAPPDATA%\qord\data\clips
+set QORD_UPLOADS=%LOCALAPPDATA%\qord\data\uploads
+set DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+if not exist "%LOCALAPPDATA%\qord\data" mkdir "%LOCALAPPDATA%\qord\data"
+echo qord starting on http://localhost:8080 - first-boot tokens print below.
+Qord.Sfu.exe
+BATEOF
+    rm -f "$ISTALL/WINDOWS.txt" "$ISTALL/START-qord.bat"
+    docker image inspect qord-inno:6.0.5 > /dev/null 2>&1 \
+      || docker build -t qord-inno:6.0.5 -f tools/release/Dockerfile.inno tools/release > /tmp/qord-inno-build.log 2>&1 \
+      || { echo "inno image build failed:"; tail -10 /tmp/qord-inno-build.log; }
+    if docker image inspect qord-inno:6.0.5 > /dev/null 2>&1; then
+      docker run --rm -v "$ROOT":/repo -v /tmp:/tmp -e QORD_WIN_STAGE="Z:\tmp\qord-dist-stage-win-inno\qord-$VERSION" \
+        qord-inno:6.0.5 /DQordVersion=$VERSION /O"Z:\tmp" "Z:\repo\tools\release\windows.iss" > /tmp/qord-inno.log 2>&1 \
+        && { mv "/tmp/qord-server_${VERSION}_windows-setup.exe" "$OUT/" 2>/dev/null && echo "   installer: qord-server_${VERSION}_windows-setup.exe"; } \
+        || { echo "iscc failed:"; tail -15 /tmp/qord-inno.log; }
+    fi
+  fi
 fi
 
 # ------------------------------------------------ 7. desktop shell (current OS)

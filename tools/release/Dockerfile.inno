@@ -1,0 +1,34 @@
+# Inno Setup compiler under Wine — builds the qord Windows server installer
+# from Linux (dist-all.sh runs ISCC through this image; dist-all_20261006).
+# Pinned: Inno Setup 6.0.5 (freeware, github.com/jrsoftware/issrc releases).
+# The compiler never "installs" — innoextract unpacks the setup exe (6.0.5 is
+# the newest format bookworm's innoextract 1.9 reads; newer Inno versions use
+# a loader revision it rejects) and wine runs ISCC.exe directly. ISCC is
+# native — no .NET; mscoree/mshtml are stubbed off to keep wine quiet.
+FROM debian:bookworm-slim
+
+ARG INNO_VERSION=6.0.5
+# dash in RUN can't do ${VAR//./_}; keep the release tag spelled out
+ARG INNO_TAG=is-6_0_5
+ENV WINEDEBUG=-all \
+    WINEDLLOVERRIDES="mscoree=d;mshtml=d" \
+    WINEPREFIX=/root/.wine \
+    WINEARCH=win64
+
+# ISCC.exe is 32-bit: a wine64-only prefix fails it with c0000135 (hidden
+# by WINEDEBUG=-all) — multiarch i386 wine32 is required.
+RUN dpkg --add-architecture i386 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends wine wine64 wine32 innoextract ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# unpack the compiler (headless, no installer UI), init the wine prefix
+RUN curl -fsSL -o /tmp/innosetup.exe \
+        "https://github.com/jrsoftware/issrc/releases/download/${INNO_TAG}/innosetup-${INNO_VERSION}.exe" \
+    && innoextract -d /opt/is6 /tmp/innosetup.exe > /dev/null \
+    && rm /tmp/innosetup.exe \
+    && test -f /opt/is6/app/ISCC.exe \
+    && wineboot --init > /dev/null 2>&1 || true
+
+WORKDIR /build
+ENTRYPOINT ["wine", "/opt/is6/app/ISCC.exe"]

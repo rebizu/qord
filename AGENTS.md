@@ -1174,3 +1174,25 @@ presence, settings+switcher, message-editing, typing) + the release cut.
 - Verified: deb installed+booted in ubuntu:24.04, rpm built+installed+booted
   in rockylinux:9 (both via docker), tarball boots on the host, win zip
   structure inspected. All serve /, /welcome/, /docs/, /manifest.
+
+## Windows Inno installer notes (added after dist-all_20261006, same day)
+
+- `tools/release/dist-all.sh` now also builds `qord-server_<v>_windows-setup.exe`
+  via Inno Setup 6.0.5 compiled under Wine in docker (image
+  `tools/release/Dockerfile.inno`, auto-built on first use; `--no-inno` skips).
+  The `.iss` (tools/release/windows.iss) does a PER-USER install
+  ({localappdata}\Programs\qord, no UAC, Discord's pattern) with desktop
+  shortcut + login-autostart tasks; the packaged bat points data at
+  %LOCALAPPDATA%\qord\data. Fixed GUID in AppId → in-place upgrades.
+- Four traps, each cost a build: (1) downloads moved OFF files.jrsoftware.org
+  to the issrc GitHub releases (tag form `is-6_7_3`); (2) bookworm's
+  innoextract 1.9 reads installers only up to Inno 6.0.5 — newer loaders are
+  rejected, so 6.0.5 is the pin; the setup exe is EXTRACTED with innoextract
+  (silent install under xvfb quietly does nothing); (3) ISCC.exe is 32-bit —
+  a wine64-only prefix fails it with c0000135 hidden by WINEDEBUG=-all;
+  multiarch i386 wine32 is required; (4) /bin/sh (dash) in RUN can't do
+  `${VAR//./_}` — pass the release tag as its own ARG. Also: ISCC treats a
+  leading-slash script path as an option — pass `Z:\repo\...` wine paths.
+- Verify the built installer with innoextract -l (payload listing); exe
+  lands root-owned in /tmp (container) — copy, don't move, then clean the
+  tmp file via an alpine rm container.
