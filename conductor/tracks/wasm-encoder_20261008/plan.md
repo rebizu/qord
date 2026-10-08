@@ -5,7 +5,7 @@ Workflow: [conductor/workflow.md](../../../conductor/workflow.md) (TDD, phase
 checkpoints, git notes). packages/qov stays verbatim; parity is the gate.
 Rung=3 lands as golden fixture + BOTH sides + docs/PROTOCOL.md in ONE commit.
 
-## Phase 0: Spike — measure before committing [no code ships]
+## Phase 0: Spike — measure before committing [no code ships] [checkpoint: 6ad0a87]
 
 - [x] Task: Rust crate skeleton (wasm-pack, SIMD128) porting the DCT +
   quantize + run-length hot loops; microbench vs the TS loops on fixture
