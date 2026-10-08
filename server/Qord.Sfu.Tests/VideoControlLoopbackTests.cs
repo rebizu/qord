@@ -56,14 +56,30 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
 
         await alice.SendLineAsync("PUBLISH 4 video rung=3");
-        Assert.Equal("PUBLISHED name=alice sid=4 media=video rung=3", await bob.ReadLineAsync());
+        // BroadcastAsync excludes nobody — the publisher receives her own
+        // relay copy before the direct OK (reactions precedent).
+        Assert.Equal("PUBLISHED name=alice sid=4 media=video rung=3", await alice.ReadLineAsync());
         Assert.Equal("OK", await alice.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=4 media=video rung=3", await bob.ReadLineAsync());
 
         await bob.SendLineAsync("SUBSCRIBE 4 rung=3");
         Assert.Equal("OK", await bob.ReadLineAsync());
 
         // Media on the rung-3 sid reaches the subscriber untouched.
-        var packet = new byte[] { 0x51, 0x02, 0x00, 0x07, 0xAA, 0xBB };
+        var header = new QovpHeader
+        {
+            PacketType = (byte)QovPacketType.Video,
+            Version = QovpHeader.Version2,
+            Seq = 1,
+            FrameId = 1,
+            FragmentId = 0,
+            FragmentCount = 1,
+            PayloadSize = 2,
+        };
+        var packet = new byte[QovpHeader.Size + 2];
+        header.Write(packet);
+        packet[QovpHeader.Size] = 0xAA;
+        packet[QovpHeader.Size + 1] = 0xBB;
         var envelope = MediaEnvelope.Write(4, mediaType: 0, packet);
         var bytes = new byte[16 * 1024];
         await alice.SendBinaryAsync(new ArraySegment<byte>(envelope));
@@ -83,9 +99,12 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         await alice.SendLineAsync("PUBLISH 5 video rung=4");
         var reply = await alice.ReadLineAsync();
         Assert.StartsWith("ERR ", reply);
-        // The socket stays usable.
+        // The socket stays usable; the rung=1 publish relays to BOTH members
+        // (alice's own copy + OK, then bob's copy) before bob subscribes.
         await alice.SendLineAsync("PUBLISH 5 video rung=1");
-        await ConsumePublishedAsync(alice);
+        Assert.Equal("PUBLISHED name=alice sid=5 media=video rung=1", await alice.ReadLineAsync());
+        Assert.Equal("OK", await alice.ReadLineAsync());
+        Assert.Equal("PUBLISHED name=alice sid=5 media=video rung=1", await bob.ReadLineAsync());
 
         await bob.SendLineAsync("SUBSCRIBE 5 rung=4");
         Assert.StartsWith("ERR ", await bob.ReadLineAsync());

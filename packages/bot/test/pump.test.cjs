@@ -258,6 +258,14 @@ var Verbs = {
     const base = `HISTORY room=${encodeURIComponent(room)} before=${before}`;
     return limit === void 0 ? base : `${base} limit=${limit}`;
   },
+  /** Server-wide roster request (presence-status_20261005); doubles as a
+   * live-transition subscription for the session. */
+  roster() {
+    return "ROSTER";
+  },
+  rosterSet(state) {
+    return `ROSTER_SET state=${state}`;
+  },
   /** Per-channel permissions (channel-permissions_20260923): read a
    * room's action thresholds (member-visible). */
   settings(room) {
@@ -285,6 +293,16 @@ var Verbs = {
   },
   msg(text) {
     return `MSG text=${encodeURIComponent(text)}`;
+  },
+  /** Edits a message (message-editing_20261005) — author-only on the
+   * wire; the server refuses empty edits (removal is MSGDEL's job). */
+  msgEdit(room, msg, text) {
+    return `MSGEDIT room=${encodeURIComponent(room)} msg=${msg} text=${encodeURIComponent(text)}`;
+  },
+  /** Composition signal (typing-indicators_20261005): ephemeral, live
+   * only — the server buckets to ≈1 relay per 2s per session. */
+  typing(room) {
+    return `TYPING room=${encodeURIComponent(room)}`;
   },
   react(room, msg, emoji) {
     return `REACT room=${encodeURIComponent(room)} msg=${msg} emoji=${encodeURIComponent(emoji)}`;
@@ -333,7 +351,24 @@ function parseServerLine(line) {
       const idRaw = parsed.args["id"];
       const id = idRaw !== void 0 ? Number(idRaw) : void 0;
       const deleted = parsed.args["deleted"] === "1" || void 0;
-      return { kind: "msg", from, tsMs, text, user, id, deleted };
+      const editedRaw = parsed.args["edited_ms"];
+      const editedMs = editedRaw !== void 0 && editedRaw !== "" ? Number(editedRaw) : void 0;
+      return { kind: "msg", from, tsMs, text, user, id, deleted, editedMs };
+    }
+    case "TYPING": {
+      const room = decodeArg(parsed.args["room"] ?? "");
+      const userRaw = parsed.args["user"];
+      const user = userRaw !== void 0 ? Number(userRaw) : void 0;
+      const name = decodeArg(parsed.args["name"] ?? "");
+      return { kind: "typing", room, user, name };
+    }
+    case "MSGEDITED": {
+      const msg = Number(parsed.args["msg"] ?? "0");
+      const user = Number(parsed.args["user"] ?? "0");
+      const name = decodeArg(parsed.args["name"] ?? "");
+      const text = decodeArg(parsed.args["text"] ?? "");
+      const editedMs = Number(parsed.args["edited_ms"] ?? "0");
+      return { kind: "msgEdited", msg, user, name, text, editedMs };
     }
     case "ACTIVITY":
       return {
@@ -342,6 +377,16 @@ function parseServerLine(line) {
         user: parsed.args["user"] !== void 0 ? Number(parsed.args["user"]) : void 0,
         name: decodeArg(parsed.args["name"] ?? ""),
         mentioned: parsed.args["mentioned"] === "1"
+      };
+    case "ROSTER":
+      return { kind: "rosterCount", count: Number(parsed.args["count"] ?? "0") };
+    case "ROSTER_ROW":
+      return {
+        kind: "rosterRow",
+        user: Number(parsed.args["user"] ?? "0"),
+        name: decodeArg(parsed.args["name"] ?? ""),
+        state: parsed.args["state"] ?? "online",
+        bot: parsed.args["bot"] === "1" || void 0
       };
     case "HISTORY_DONE":
       return {
@@ -450,7 +495,7 @@ function parseServerLine(line) {
         const parts = entry.split(":");
         const [name, sid, media] = parts;
         const rawRung = parts[3];
-        const rung = rawRung === "1" || rawRung === "2" ? Number(rawRung) : null;
+        const rung = rawRung !== void 0 && /^\d+$/.test(rawRung) ? Number(rawRung) : null;
         const rawKind = parts[4];
         const kind = rawKind === "screen" ? "screen" : null;
         return {
@@ -493,7 +538,7 @@ function parseServerLine(line) {
       const sid = Number(parsed.args["sid"] ?? "0");
       const name = decodeArg(parsed.args["name"] ?? "");
       const rawRung = parsed.args["rung"];
-      const rung = rawRung === "1" || rawRung === "2" ? Number(rawRung) : null;
+      const rung = rawRung !== void 0 && /^\d+$/.test(rawRung) ? Number(rawRung) : null;
       const pubKind = parsed.args["kind"] === "screen" ? "screen" : null;
       return parsed.verb === "PUBLISHED" ? { kind: "published", name, sid, media, rung, pubKind } : { kind: "unpublished", name, sid, media, rung, pubKind };
     }
@@ -899,6 +944,12 @@ var SfuEvent = class {
     }
     for (const handler of [...this.handlers]) handler(value);
   }
+  /** Drops the replay buffer — "everything so far is seen". Gates and
+   * callers that attach a waiter AFTER living traffic call this first, or
+   * the replay hands them stale events (the moderation-gate lesson). */
+  clearBuffer() {
+    this.buffer.length = 0;
+  }
 };
 
 // ../protocol/src/auth.ts
@@ -916,6 +967,17 @@ function awaitIdent(connection, timeoutMs = 5e3) {
     });
   });
 }
+
+// ../protocol/src/uploads.ts
+var UPLOAD_ID_CLASS = "[0-9A-HJKMNP-TV-Z]";
+var UPLOAD_PATH = new RegExp(`^/u/(${UPLOAD_ID_CLASS}{8})/(.+)$`);
+
+// ../voice/src/capture.ts
+var CAPTURE_BUDGET_MS = {
+  "240p15": 1e3 / 15,
+  "240p30": 1e3 / 30,
+  "480p15": 1e3 / 15
+};
 
 // ../voice/src/index.ts
 var MULTIRATE = {
