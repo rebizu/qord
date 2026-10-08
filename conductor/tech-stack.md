@@ -44,6 +44,8 @@ From handoff §1. The full rationale lives there; this records the choices.
 ```
 qord/
   packages/qov/       # extracted from qov-sp src/ (see reuse map)
+  packages/qov-wasm/  # Rust/wasm-pack SIMD128 port of the encoder hot loops
+                      # (parity-gated vs TS; wasm-encoder_20261008)
   packages/protocol/  # client-side SFU control layer: text-line verbs, sid framing
   packages/bot-media/ # bot audio playback: PcmSource contract + native streaming
                       # WAV reader (bot-file-playback_20260925)
@@ -62,6 +64,26 @@ qord/
   by concern BEFORE feature work lands in them (see
   `code_styleguides/general.md` — enforced by review as a style
   violation). Triggered by `tools/editor/page.ts` (~1.2k lines).
+
+## Video encoder WASM path: Rust + wasm-pack (decision 2026-10-08, wasm-encoder_20261008 Phase 0)
+
+- The QOV encoder's hot loops (DCT, IDCT-Raw reconstruction, quantize +
+  run-length) move to **Rust compiled to WASM SIMD128** in the new
+  `packages/qov-wasm` workspace package (`@qord/qov-wasm`); built with
+  **wasm-pack** (`--target nodejs --release`), which joins the toolchain
+  (rustup stable + wasm32-unknown-unknown target + wasm-pack 0.15).
+- Scope guard: `packages/qov` stays **verbatim** (qov-sp extraction rule);
+  the WASM module is a NEW package wrapping the hot loops behind the
+  encoder surface consumers already use. The TS encoder remains the
+  conformance reference and the automatic fallback when WASM/SIMD is
+  unavailable (feature-detected, never UA-sniffed).
+- Parity gate: WASM output must decode (QovStreamingDecoder) to pixels
+  within the lossy epsilon of the TS encoder's output; spike anchors
+  already show byte-identical RLE streams (see
+  `conductor/tracks/wasm-encoder_20261008/notes/spike.md`).
+- Measured basis (spike, node v24 x64): SIMD kernel 21–22× the TS hot loop;
+  projected 320×240@30 ≈ 10 ms and 640×480@15 ≈ 49 ms full-frame — both
+  within frame budgets; three-rung sum fits at 15 fps.
 
 ## Carried from qov-sp (upstream)
 
