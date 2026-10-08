@@ -91,34 +91,38 @@ function main(): number {
   const burst = clock.schedule(now, 20);
   check(burst === third + 20, 'burst chunks queue instead of overlapping');
 
-  // --- Simulcast router: dual-rung fan-out with 1 s keyframe cadence
+  // --- Simulcast router: three-rung fan-out with 1 s keyframe cadence
   {
     const router = new SimulcastRouter({ keyframeIntervalMs: 1000 });
-    const frames: Array<{ rung: 1 | 2; frameId: number; isKeyframe: boolean }> = [];
+    const frames: Array<{ rung: number; frameId: number; isKeyframe: boolean }> = [];
     router.onFrame = (rung, frameId, isKeyframe) => frames.push({ rung, frameId, isKeyframe });
-    const announcements: Array<{ rung: 1 | 2; frameId: number }> = [];
+    const announcements: Array<{ rung: number; frameId: number }> = [];
     router.onKeyframe = (rung, frameId) => announcements.push({ rung, frameId });
 
     // 30 fps: frames at 0..33..966 ms (P-frames), then 1000 ms (keyframe).
     for (let t = 0; t < 970; t += 33) router.push(t);
-    check(frames.filter((f) => f.isKeyframe).length === 2, 'first frame is a keyframe per rung (2 rungs)');
+    check(frames.filter((f) => f.isKeyframe).length === 3, 'first frame is a keyframe per rung (3 rungs)');
     router.push(1000);
-    check(frames.length === 62, `every frame fans out to both rungs (got ${frames.length})`);
+    check(frames.length === 93, `every frame fans out to all three rungs (got ${frames.length})`);
     const kf1000 = frames.filter((f) => f.isKeyframe && f.frameId === 31);
-    check(kf1000.length === 2, 'frame at 1000 ms is a keyframe on both rungs');
-    check(announcements.length === 4, `keyframe announcements per rung (got ${announcements.length})`);
+    check(kf1000.length === 3, 'frame at 1000 ms is a keyframe on every rung');
+    check(announcements.length === 6, `keyframe announcements per rung (got ${announcements.length})`);
     const rung1Ids = frames.filter((f) => f.rung === 1).map((f) => f.frameId);
     check(rung1Ids.length === 31 && new Set(rung1Ids).size === 31, 'rung 1 frameIds increment independently');
+    const rung3Ids = frames.filter((f) => f.rung === 3).map((f) => f.frameId);
+    check(rung3Ids.length === 31 && new Set(rung3Ids).size === 31, 'rung 3 frameIds increment independently');
   }
 
-  // --- Rung picker: 5%/10% hysteresis
+  // --- Rung picker: 5%/10% hysteresis, one step per decision
   {
     const picker = new RungPicker();
-    check(picker.feed(1) === 1, 'healthy loss keeps rung 1');
-    check(picker.feed(7) === 1, 'mid loss (5..10) keeps current rung');
-    check(picker.feed(12) === 2, 'loss >= 10 downgrades to rung 2');
-    check(picker.feed(7) === 2, 'mid loss keeps rung 2 (hysteresis)');
-    check(picker.feed(3) === 1, 'loss < 5 upgrades back to rung 1');
+    check(picker.feed(1) === 2, 'healthy loss climbs one step (1 → 2)');
+    check(picker.feed(1) === 3, 'sustained healthy loss climbs to rung 3');
+    check(picker.feed(7) === 3, 'mid loss (5..10) keeps current rung');
+    check(picker.feed(12) === 2, 'loss >= 10 downgrades one step (3 → 2)');
+    check(picker.feed(12) === 1, 'sustained loss downgrades again (2 → 1)');
+    check(picker.feed(7) === 1, 'mid loss keeps rung 1 (hysteresis)');
+    check(picker.feed(3) === 2, 'loss < 5 upgrades back up one step');
   }
 
   // --- Keyframe gate: render only after the gate opens post-switch

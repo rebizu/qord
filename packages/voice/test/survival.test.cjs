@@ -1,5 +1,12 @@
 "use strict";
 
+// src/capture.ts
+var CAPTURE_BUDGET_MS = {
+  "240p15": 1e3 / 15,
+  "240p30": 1e3 / 30,
+  "480p15": 1e3 / 15
+};
+
 // src/index.ts
 var RungOverride = class {
   modes = /* @__PURE__ */ new Map();
@@ -24,8 +31,10 @@ var RungOverride = class {
       if (mode !== "auto") return mode === 1 ? "pinned high" : "pinned low";
       return activeRung === 2 ? "low bw \u2014 low rung" : "";
     }
-    if (mode !== "auto") return mode === 1 ? "pinned native" : "pinned 160\xD7120";
-    return activeRung === 2 ? "low bw \u2014 160\xD7120" : "";
+    if (mode !== "auto") {
+      return mode === 1 ? "pinned native" : mode === 3 ? "pinned 640\xD7480" : "pinned 160\xD7120";
+    }
+    return activeRung === 2 ? "low bw \u2014 160\xD7120" : activeRung === 3 ? "" : "";
   }
 };
 var SurvivalMode = class {

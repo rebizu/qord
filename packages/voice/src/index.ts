@@ -192,11 +192,15 @@ export function screenRungSpecs(
  * every `keyframeIntervalMs`, and each keyframe emits an announcement for
  * the control channel (the SFU never derives keyframes from payloads).
  */
-export class SimulcastRouter {
-  onFrame: ((rung: 1 | 2, frameId: number, isKeyframe: boolean) => void) | null = null;
-  onKeyframe: ((rung: 1 | 2, frameId: number) => void) | null = null;
+/** The simulcast ladder (wasm-encoder_20261008): 1 = 320×240,
+ * 2 = 160×120 floor, 3 = 640×480 (highest). Screen shares use 1 and 2. */
+export type Rung = 1 | 2 | 3;
 
-  private frameIds: Record<1 | 2, number> = { 1: 0, 2: 0 };
+export class SimulcastRouter {
+  onFrame: ((rung: Rung, frameId: number, isKeyframe: boolean) => void) | null = null;
+  onKeyframe: ((rung: Rung, frameId: number) => void) | null = null;
+
+  private frameIds: Record<Rung, number> = { 1: 0, 2: 0, 3: 0 };
   private lastKeyframeMs = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly options: { keyframeIntervalMs?: number } = {}) {}
@@ -211,7 +215,10 @@ export class SimulcastRouter {
     const isKeyframe = nowMs - this.lastKeyframeMs >= (this.options.keyframeIntervalMs ?? 1000);
     if (isKeyframe) this.lastKeyframeMs = nowMs;
 
-    for (const rung of [1, 2] as const) {
+    // Cheap rungs encode+send first, the heavy 640×480 last. Screen
+    // senders only open rungs 1 and 2 — the extra callback fires with no
+    // pipeline attached and is guarded there (no encode, no send).
+    for (const rung of [1, 2, 3] as const) {
       const frameId = ++this.frameIds[rung];
       this.onFrame?.(rung, frameId, isKeyframe);
       if (isKeyframe) this.onKeyframe?.(rung, frameId);
@@ -225,11 +232,13 @@ export class SimulcastRouter {
  * back to rung 1; anything in between keeps the current rung.
  */
 export class RungPicker {
-  private current: 1 | 2 = 1;
+  private current: Rung = 1;
 
-  feed(lossPercent: number): 1 | 2 {
-    if (this.current === 1 && lossPercent >= 10) this.current = 2;
-    else if (this.current === 2 && lossPercent < 5) this.current = 1;
+  feed(lossPercent: number): Rung {
+    // One step per decision (3→2→1 on loss, back up on clean loss) — the
+    // same hysteresis thresholds as the two-rung era, applied per step.
+    if (this.current > 1 && lossPercent >= 10) this.current = (this.current - 1) as Rung;
+    else if (this.current < 3 && lossPercent < 5) this.current = (this.current + 1) as Rung;
     return this.current;
   }
 }
@@ -258,7 +267,7 @@ export class KeyframeGate {
  * the loss-driven adapter; a pinned rung (1 = native, 2 = 160×120)
  * suppresses it until 'auto' resumes. Badges state the cause honestly —
  * the product rule is that adaptation is visible, never hidden. */
-export type RungMode = 'auto' | 1 | 2;
+export type RungMode = 'auto' | Rung;
 
 export class RungOverride {
   private modes = new Map<string, RungMode>();
@@ -281,14 +290,16 @@ export class RungOverride {
    * Kind-aware: camera rungs are native/160×120; screen rungs are
    * capture-capped/high-scale and half-scale — camera numbers on a screen
    * tile would be dishonest copy. */
-  badge(key: string, activeRung: 1 | 2, kind: 'camera' | 'screen' = 'camera'): string {
+  badge(key: string, activeRung: Rung, kind: 'camera' | 'screen' = 'camera'): string {
     const mode = this.mode(key);
     if (kind === 'screen') {
       if (mode !== 'auto') return mode === 1 ? 'pinned high' : 'pinned low';
       return activeRung === 2 ? 'low bw — low rung' : '';
     }
-    if (mode !== 'auto') return mode === 1 ? 'pinned native' : 'pinned 160×120';
-    return activeRung === 2 ? 'low bw — 160×120' : '';
+    if (mode !== 'auto') {
+      return mode === 1 ? 'pinned native' : mode === 3 ? 'pinned 640×480' : 'pinned 160×120';
+    }
+    return activeRung === 2 ? 'low bw — 160×120' : activeRung === 3 ? '' : '';
   }
 }
 
@@ -324,7 +335,7 @@ export class SurvivalMode {
 
   /** Badge for a tile: survival copy while forcing, otherwise the tile's
    * own cause (pin / low-bw / none). Kind-aware like RungOverride. */
-  badge(key: string, activeRung: 1 | 2, kind: 'camera' | 'screen'): string {
+  badge(key: string, activeRung: Rung, kind: 'camera' | 'screen'): string {
     if (!this.on) return this.overrides.badge(key, activeRung, kind);
     return kind === 'screen' ? 'survival low' : 'survival 160×120';
   }
@@ -347,3 +358,15 @@ export class SurvivalMode {
     return nowOn ? { unpublish: sids[0] } : { publish: sids[0] };
   }
 }
+
+// Capture modes + encode-time adaptation (wasm-encoder_20261008 Phase 4).
+export {
+  CAPTURE_SPECS,
+  CAPTURE_BUDGET_MS,
+  cameraRungs,
+  captureConstraints,
+  EncodeTimeAdapter,
+  type CaptureMode,
+  type ConcreteCaptureMode,
+  type CaptureSpec,
+} from './capture';
