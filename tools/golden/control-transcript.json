@@ -4,10 +4,12 @@
     "auth": "AUTH tok_abc123",
     "publish": "PUBLISH 3 video",
     "publishRung": "PUBLISH 5 video rung=1",
+    "publishRung3": "PUBLISH 8 video rung=3",
     "publishScreen": "PUBLISH 6 video rung=1 kind=screen",
     "unpublish": "UNPUBLISH 3",
     "subscribeAuto": "SUBSCRIBE 7 rung=auto",
     "subscribeRung2": "SUBSCRIBE 7 rung=2",
+    "subscribeRung3": "SUBSCRIBE 7 rung=3",
     "unsubscribe": "UNSUBSCRIBE 7",
     "keyframe": "KEYFRAME sid=3 frame_id=42",
     "config": "CONFIG sid=3 data=cXZvZg==",
@@ -80,7 +82,7 @@
     "typingAnon": "TYPING room=general name=ghost",
     "msgEditedReplay": "MSG from=rene ts=1789999999000 text=edited%20words user=7 id=41 edited_ms=1790000050000",
     "members": "MEMBERS names=alice,bob",
-    "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen",
+    "pubs": "PUBS entries=alice:3:audio,carol:5:video:2,dave:6:video:1:screen,erin:8:video:3",
     "presence": "PRESENCE name=alice muted=true deafened=false",
     "speaking": "SPEAKING name=alice state=on",
     "token": "TOKEN token=tok_abc123",
@@ -93,6 +95,7 @@
     "invite": "INVITE token=inv_abc123 room=gaming max_uses=2 uses=0 expires_ms=9999999999999",
     "published": "PUBLISHED name=alice sid=3 media=audio",
     "publishedVideo": "PUBLISHED name=alice sid=5 media=video rung=1",
+    "publishedRung3": "PUBLISHED name=alice sid=8 media=video rung=3",
     "publishedScreen": "PUBLISHED name=dave sid=6 media=video rung=1 kind=screen",
     "unpublished": "UNPUBLISHED name=alice sid=3 media=audio",
     "unpublishedScreen": "UNPUBLISHED name=dave sid=6 media=video rung=1 kind=screen",
@@ -235,6 +238,13 @@
           "media": "video",
           "rung": 1,
           "kind": "screen"
+        },
+        {
+          "name": "erin",
+          "sid": 8,
+          "media": "video",
+          "rung": 3,
+          "kind": null
         }
       ]
     },
@@ -325,6 +335,14 @@
       "sid": 5,
       "media": "video",
       "rung": 1,
+      "pubKind": null
+    },
+    "publishedRung3": {
+      "kind": "published",
+      "name": "alice",
+      "sid": 8,
+      "media": "video",
+      "rung": 3,
       "pubKind": null
     },
     "publishedScreen": {

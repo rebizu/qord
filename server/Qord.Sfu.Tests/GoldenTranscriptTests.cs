@@ -27,10 +27,12 @@ public class GoldenTranscriptTests
         Assert.Equal(lines.GetProperty("auth").GetString(), SfuLines.Auth("tok_abc123"));
         Assert.Equal(lines.GetProperty("publish").GetString(), SfuLines.Publish(3, SfuMedia.Video));
         Assert.Equal(lines.GetProperty("publishRung").GetString(), SfuLines.Publish(5, SfuMedia.Video, 1));
+        Assert.Equal(lines.GetProperty("publishRung3").GetString(), SfuLines.Publish(8, SfuMedia.Video, 3));
         Assert.Equal(lines.GetProperty("publishScreen").GetString(), SfuLines.Publish(6, SfuMedia.Video, 1, "screen"));
         Assert.Equal(lines.GetProperty("unpublish").GetString(), SfuLines.Unpublish(3));
         Assert.Equal(lines.GetProperty("subscribeAuto").GetString(), SfuLines.Subscribe(7, RungSelection.Auto));
         Assert.Equal(lines.GetProperty("subscribeRung2").GetString(), SfuLines.Subscribe(7, RungSelection.Rung2));
+        Assert.Equal(lines.GetProperty("subscribeRung3").GetString(), SfuLines.Subscribe(7, RungSelection.Rung3));
         Assert.Equal(lines.GetProperty("unsubscribe").GetString(), SfuLines.Unsubscribe(7));
         Assert.Equal(lines.GetProperty("keyframe").GetString(), SfuLines.Keyframe(3, 42));
         var msgEvent = Fixture().GetProperty("events").GetProperty("msg");
@@ -102,6 +104,8 @@ public class GoldenTranscriptTests
             SfuLines.Published("alice", 3, SfuMedia.Audio, null));
         Assert.Equal(serverLines.GetProperty("publishedVideo").GetString(),
             SfuLines.Published("alice", 5, SfuMedia.Video, 1));
+        Assert.Equal(serverLines.GetProperty("publishedRung3").GetString(),
+            SfuLines.Published("alice", 8, SfuMedia.Video, 3));
         Assert.Equal(serverLines.GetProperty("publishedScreen").GetString(),
             SfuLines.Published("dave", 6, SfuMedia.Video, 1, "screen"));
         Assert.Equal(serverLines.GetProperty("unpublished").GetString(),
@@ -114,6 +118,7 @@ public class GoldenTranscriptTests
             ("alice", 3, SfuMedia.Audio, null, null),
             ("carol", 5, SfuMedia.Video, 2, null),
             ("dave", 6, SfuMedia.Video, 1, "screen"),
+            ("erin", 8, SfuMedia.Video, 3, null),
         }));
 
         // Identity server lines (users-invites_20260922).

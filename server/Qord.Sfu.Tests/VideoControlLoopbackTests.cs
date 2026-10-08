@@ -1,7 +1,8 @@
 using System.Net.WebSockets;
 using System.Text;
-using Xunit;
 using Qord.Sfu;
+using Qord.Sfu.Protocol;
+using Xunit;
 
 namespace Qord.Sfu.Tests;
 
@@ -40,6 +41,56 @@ public class VideoControlLoopbackTests : IAsyncDisposable
     {
         Assert.StartsWith("PUBLISHED name=", await reader.ReadLineAsync());
         Assert.Equal("OK", await reader.ReadLineAsync());
+    }
+
+    [Fact]
+    public async Task ThirdRungPublishesSubscribesAndRoutes()
+    {
+        // Third rung (wasm-encoder_20261008): the ladder grows additively —
+        // rung=3 publishes, relays honestly, and routes media like any other
+        // rung (the SFU is envelope-only and rung-keyed maps are
+        // count-agnostic; verified here, not assumed).
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 4 video rung=3");
+        Assert.Equal("PUBLISHED name=alice sid=4 media=video rung=3", await bob.ReadLineAsync());
+        Assert.Equal("OK", await alice.ReadLineAsync());
+
+        await bob.SendLineAsync("SUBSCRIBE 4 rung=3");
+        Assert.Equal("OK", await bob.ReadLineAsync());
+
+        // Media on the rung-3 sid reaches the subscriber untouched.
+        var packet = new byte[] { 0x51, 0x02, 0x00, 0x07, 0xAA, 0xBB };
+        var envelope = MediaEnvelope.Write(4, mediaType: 0, packet);
+        var bytes = new byte[16 * 1024];
+        await alice.SendBinaryAsync(new ArraySegment<byte>(envelope));
+        var received = await bob.ReadBinaryAsync(bytes);
+        Assert.Equal(envelope, received);
+    }
+
+    [Fact]
+    public async Task FourthRungIsRefused()
+    {
+        // The ladder is exactly 1|2|3 — rung=4 stays an ERR, never an abort.
+        var wsUrl = await StartHostAsync();
+        var alice = await JoinAuthAsync(wsUrl, "alice");
+        var bob = await JoinAuthAsync(wsUrl, "bob");
+        Assert.Equal("JOINED name=bob", await alice.ReadLineAsync());
+
+        await alice.SendLineAsync("PUBLISH 5 video rung=4");
+        var reply = await alice.ReadLineAsync();
+        Assert.StartsWith("ERR ", reply);
+        // The socket stays usable.
+        await alice.SendLineAsync("PUBLISH 5 video rung=1");
+        await ConsumePublishedAsync(alice);
+
+        await bob.SendLineAsync("SUBSCRIBE 5 rung=4");
+        Assert.StartsWith("ERR ", await bob.ReadLineAsync());
+        await bob.SendLineAsync("SUBSCRIBE 5 rung=1");
+        Assert.Equal("OK", await bob.ReadLineAsync());
     }
 
     [Fact]
@@ -411,6 +462,33 @@ public class VideoControlLoopbackTests : IAsyncDisposable
         }
 
         public Task<string> ReadLineAsync(int timeoutMs = 5000) => NextLineAsync(timeoutMs);
+
+        public async Task SendBinaryAsync(ArraySegment<byte> envelope)
+        {
+            await _sendGate.WaitAsync();
+            try
+            {
+                await ws.SendAsync(envelope, WebSocketMessageType.Binary, true, CancellationToken.None);
+            }
+            finally
+            {
+                _sendGate.Release();
+            }
+        }
+
+        /// <summary>Reads messages until a BINARY one arrives (skipping any
+        /// stray text lines) — the media fan-out assertion helper.</summary>
+        public async Task<byte[]> ReadBinaryAsync(byte[] buffer, int timeoutMs = 5000)
+        {
+            using var cts = new CancellationTokenSource(timeoutMs);
+            while (true)
+            {
+                var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
+                Assert.NotEqual(WebSocketMessageType.Close, result.MessageType);
+                if (result.MessageType == WebSocketMessageType.Binary)
+                    return buffer[..result.Count];
+            }
+        }
 
         public async Task ExpectNoLineAsync(int windowMs)
         {
