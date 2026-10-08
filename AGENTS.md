@@ -1143,3 +1143,34 @@ presence, settings+switcher, message-editing, typing) + the release cut.
   headless Chrome CDP (captureBeyondViewport — the in-app browser stitcher
   repeats viewport 1). Chrome profiles cache assets across runs: wipe per
   run or cache-bust.
+
+## Release packaging notes (added after dist-all_20261006)
+
+- `tools/release/dist-all.sh` cuts installable artifacts in one run:
+  server `.deb` (systemd unit, data /var/lib/qord, conffile
+  /etc/qord/qord.env, runs as the `qord` system user), server `.rpm`
+  (needs rpmbuild — build inside a RHEL/Fedora container; the block is
+  extractable and runs verbatim), server Windows `.zip` (START-qord.bat,
+  data .\data — a signed .msi needs Windows tooling), generic tarball,
+  desktop shell AppImage/deb, sha256sums + MANIFEST. `--release` also
+  `gh release create`s. Landing page links the releases page.
+- Three packaging traps, all hit and fixed: (1) `dotnet publish -o` does
+  NOT clean the target — a stale webdist nests the fresh `cp -r
+  apps/web/dist .../webdist` one level down (webdist/dist) and ships an
+  old client; rm the staging dir per run. (2) rpm's default brp-strip
+  corrupts .NET single-file bundles ("Arithmetic overflow while reading
+  bundle", 99MB→12MB): the spec sets `%global __os_install_post %{nil}`.
+  (3) `%setup -q` expects Source0 to unpack as %{name}-%{version} — stage
+  as qord-server-<v> or pass `-n`; `%{_unitdir}` is from
+  systemd-rpm-macros, absent on minimal images (hardcode
+  /usr/lib/systemd/system).
+- The packaged server runs with DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+  (deb/rpm/zip) so no libicu dependency — diverges from the Docker image,
+  which installs libicu72 instead.
+- PWA: apps/web ships manifest.webmanifest + icon-192/512
+  (tools/native-icon/gen_icon.py now takes `[size] [output]`) so browsers
+  offer "install app" on the served client; no service worker on purpose
+  (the app is useless offline).
+- Verified: deb installed+booted in ubuntu:24.04, rpm built+installed+booted
+  in rockylinux:9 (both via docker), tarball boots on the host, win zip
+  structure inspected. All serve /, /welcome/, /docs/, /manifest.

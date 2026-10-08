@@ -429,6 +429,18 @@
     </div>
 
     <div class="straight">
+      <h3>Downloads</h3>
+      <ul>
+        <li>server · Debian/Ubuntu <a href="https://github.com/rebizu/qord/releases">.deb</a> — installs a systemd service (data in /var/lib/qord, config in /etc/qord), starts on boot</li>
+        <li>server · RHEL/Fedora <a href="https://github.com/rebizu/qord/releases">.rpm</a> — the same service story</li>
+        <li>server · Windows <a href="https://github.com/rebizu/qord/releases">.zip</a> — run START-qord.bat, data in .\data; a signed .msi needs Windows tooling</li>
+        <li>server · any linux <a href="https://github.com/rebizu/qord/releases">tar.gz</a> — run in place, no installer</li>
+        <li>desktop client · linux <a href="https://github.com/rebizu/qord/releases">AppImage / .deb</a> — optional; point it at your server, or just open qord:// invite links</li>
+        <li>the browser client needs none of these: it is served by your server, and updates with it</li>
+      </ul>
+    </div>
+
+    <div class="straight">
       <h3>Straight talk</h3>
       <ul>
         <li>v1 ships a WebSocket relay only. a datagram leg is specced for v2, behind the same control protocol.</li>

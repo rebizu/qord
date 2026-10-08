@@ -9,9 +9,10 @@ the motif:
     python3 tools/native-icon/gen_icon.py
 """
 import struct
+import sys
 import zlib
 
-SIZE = 512
+SIZE = int(sys.argv[1]) if len(sys.argv) > 1 else 512
 SS = 4  # supersampling factor
 N = SIZE * SS
 
@@ -112,7 +113,14 @@ def write_png(path: str, raw: bytes, size: int) -> None:
 
 
 if __name__ == "__main__":
+    # usage: gen_icon.py [size] [output] — defaults 512 apps/native/build/icon.png
     import os
 
-    os.makedirs("apps/native/build", exist_ok=True)
-    write_png("apps/native/build/icon.png", render(), SIZE)
+    out = sys.argv[2] if len(sys.argv) > 2 else None
+    png = render()
+    if out:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        write_png(out, png, SIZE)
+    else:
+        os.makedirs("apps/native/build", exist_ok=True)
+        write_png("apps/native/build/icon.png", png, SIZE)
