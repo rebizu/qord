@@ -67,3 +67,10 @@ deploy/data.*
 
 # impeccable verification captures (regenerable via the CDP capture script)
 .impeccable/review/
+
+# graphify knowledge graph output
+graphify-out/
+
+# local dev database + agent-tool config at repo root
+/qord.db
+/.zcode/
