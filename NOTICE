@@ -1,0 +1,13 @@
+QOV FORMAT NOTICE
+
+The media path of this project is built on the QOV format family (QOV
+video container, QOVP packet header, QOV-S streaming profile, and QOA
+"Quite OK Audio"). The format documentation, reference implementations,
+and conformance source of truth live in the QOV project:
+
+    https://github.com/rebizu/qov-sp  (MIT licensed)
+
+The QOV machinery under `packages/qov/` is extracted from the QOV
+project; see that repository for the format specifications
+(QOV-S streaming spec, chunk/packet layouts, QOA bitstream) and
+benchmarks.
