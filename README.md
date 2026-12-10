@@ -5,6 +5,8 @@ format family and a QOV-S SFU. **"Discord for bad internet"**: low-bandwidth
 video, royalty-free codecs, weak-hardware-friendly, with a self-host story
 Discord will never offer.
 
+![qord: channel sidebar, voice floor with honest rung badges, and chat with reactions](docs/guide/img/05-chat-messages-reactions.png)
+
 ## Quickstart
 
 ```bash
@@ -28,8 +30,9 @@ bootstrap` command with a copy button), claim — you land in `#general` as
 the owner. The token only ever lives in the server log.
 
 A walkthrough of every feature with screenshots lives in
-[docs/GUIDE.md](docs/GUIDE.md). Where the project is headed lives in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+[docs/GUIDE.md](docs/GUIDE.md); step-by-step recipes with the same
+screenshots live in [docs/HOWTO.md](docs/HOWTO.md). Where the project is
+headed lives in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How sign-in works
 
